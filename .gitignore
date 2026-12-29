@@ -1,0 +1,40 @@
+# Local-only context and secrets
+.local-context/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+secrets/
+.ssh/
+id_rsa*
+id_ed25519*
+id_ecdsa*
+nomi_display_ed25519*
+bridge-token
+credentials.json
+*credentials*.json
+*credential*.yaml
+*credential*.yml
+
+# Build outputs and dependencies
+build/
+.codex/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.bin
+*.elf
+*.map
+*.log
+CMakeCache.txt
+CMakeFiles/
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
