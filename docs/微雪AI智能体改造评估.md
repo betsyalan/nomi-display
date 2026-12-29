@@ -1,5 +1,6 @@
-# Dotii 固件借鉴微雪 AI 智能体的改造评估
+# 旧 dotii-display 固件借鉴微雪 AI 智能体的改造评估
 
+> 命名说明：本文为历史评估，文中 Dotii 指旧项目 `dotii-display` 的固件；新项目统一称 **Nomi Display**。  
 > 日期：2026-12-28  
 > 参考：Waveshare `ESP32-S3-Touch-AMOLED-1.75` 的 AI 应用教程、小智 AI、MimiClaw（OpenClaw）、ESP-Claw  
 > 当前项目：`dotii-display`（固件版本 1.2，ESP-IDF 6.0.2，目标 ESP32-S3）

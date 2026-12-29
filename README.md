@@ -14,7 +14,7 @@ Nomi Display 的新项目仓库：面向 466×466 AMOLED 显示屏和 AI 助手�
 4. [docs/待实现APP与功能清单.md](docs/待实现APP与功能清单.md) — 其余 APP、功能和设计任务。
 5. [docs/天气原生APP示例与执行流程.md](docs/天气原生APP示例与执行流程.md) — 原生模块示例。
 
-部分文档沿用旧工作名 **Dotii**；仓库名为 `nomi-display`，原 Voice APP 现在名为 **AI APP**。
+项目与产品统一称 **Nomi Display**（仓库 `nomi-display`）。文档中的 **Dotii** 指计划中的 Dotii 原生 APP（表情/状态机）；旧项目目录仍称 `dotii-display`。原 Voice APP 现在名为 **AI APP**。
 
 ## 当前方向
 
