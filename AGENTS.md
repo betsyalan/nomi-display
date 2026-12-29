@@ -1,20 +1,20 @@
-# Nomi Display — repository guidance for agents
+# Nomi Display — 代理工作规范
 
-Read [docs/CONTEXT_HANDOFF.md](docs/CONTEXT_HANDOFF.md) and the linked design documents before making changes.
+在改动前先阅读 [docs/CONTEXT_HANDOFF.md](docs/CONTEXT_HANDOFF.md) 及其链接的设计文档。
 
-## Current phase
+## 当前阶段
 
-- **Design/planning only.** Do not start firmware, management-center, or other product code until the user explicitly says to implement.
-- Next intended work after approval: framework first, then the native **Today** APP to validate it. Custom, Dotii, and AI are later.
+- **仅设计/计划。** 在用户明确要求实现之前，不要开始固件、管理中心或其他产品代码。
+- 批准后的下一步：先做框架，再完成原生 **Today** APP 来验证框架。Custom、Dotii、AI 在其后。
 
-## Non-negotiable project decisions
+## 不可更改的项目决策
 
-- APPs are native C modules compiled into firmware. Do not reintroduce Lua, `.dapp`, runtime APP upload/install, app stores, or per-APP rollback.
-- Low coupling comes from separate modules, private headers, the App SDK/Core API, and build dependencies; do not add cross-APP private includes or APP-specific branches in Core.
-- The old `dotii-display` codebase is reference only. Do not copy old implementation code or add legacy adapters. New work starts from scratch.
-- The management center only handles configuration, actions, state, and firmware flashing. It is not a runtime dependency and does not execute APP code.
-- APP configuration is edited in the management center. Devices read/apply saved config; they do not provide a generic APP settings page.
-- Do not break the user's privacy: the repository is public. Never commit private keys, tokens, passwords, `.env` files, local credentials, or historical conversation logs. `.local-context/` is local-only and must stay uncommitted.
-- Every validated code or documentation change should be committed and pushed to `main`.
-- Keep user-facing documentation in Chinese unless a file explicitly calls for another language.
-- Do not claim an implementation is done until it has been built/tested and the result is verified.
+- APP 是编译进固件的原生 C 模块。不要重新引入 Lua、`.dapp`、运行期 APP 上传/安装、应用商店或单 APP 回滚。
+- 低耦合来自独立模块、私有头文件、App SDK/核心 API 和构建依赖；不要增加跨 APP 私有头文件引用，也不要在核心中加入某个 APP 的专用分支。
+- 旧 `dotii-display` 代码仅作参考。不要复制旧实现代码或增加旧版兼容适配层。新工作从零开始。
+- 管理中心只负责配置、动作、状态和固件刷写；它不是运行时依赖，也不执行 APP 代码。
+- APP 配置在管理中心编辑。设备读取并应用已保存的配置，不提供通用 APP 设置页。
+- 不要破坏用户隐私：仓库是公开的。绝不提交私钥、令牌、密码、`.env` 文件、本机凭据或历史对话记录。`.local-context/` 仅限本机，必须保持未提交。
+- 每个经过验证的代码或文档改动都应提交并推送到 `main`。
+- 除非文件明确要求其他语言，用户可见文档保持中文。
+- 未经构建、测试并验证结果，不要声称实现完成。

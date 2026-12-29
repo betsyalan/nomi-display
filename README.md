@@ -1,38 +1,38 @@
 # Nomi Display
 
-New project repository for **Nomi Display** — a from-scratch ESP32-S3 firmware and optional management tool for a 466×466 AMOLED display and AI assistant.
+Nomi Display 的新项目仓库：面向 466×466 AMOLED 显示屏和 AI 助手、从零构建的 ESP32-S3 固件及可选管理中心。
 
-> **Status: design/planning phase.** No firmware or management-center code has been implemented yet. Do not start implementation until the user explicitly approves it.
+> **当前状态：设计/计划阶段。** 尚未实现任何固件或管理中心代码。未得到用户明确批准前，不要开始实现。
 >
-> The old `dotii-display` codebase is kept locally as a behavioral reference only. It is not part of this repository, and there is no legacy adapter or compatibility layer.
+> 旧 `dotii-display` 代码只保存在本机作为行为参考，不属于本仓库；不保留旧版兼容适配层，也不保留旧格式兼容。
 
-## Start here
+## 从这里开始
 
-1. [docs/CONTEXT_HANDOFF.md](docs/CONTEXT_HANDOFF.md) — current state, decisions, and next steps.
-2. [docs/APP平台需求与架构设计.md](docs/APP平台需求与架构设计.md) — v0.8 architecture and requirements.
-3. [docs/框架设计与首期实施计划.md](docs/框架设计与首期实施计划.md) — framework first, Today first.
-4. [docs/待实现APP与功能清单.md](docs/待实现APP与功能清单.md) — remaining apps, features, and design tasks.
-5. [docs/天气原生APP示例与执行流程.md](docs/天气原生APP示例与执行流程.md) — native module example.
+1. [docs/CONTEXT_HANDOFF.md](docs/CONTEXT_HANDOFF.md) — 当前状态、决策与下一步。
+2. [docs/APP平台需求与架构设计.md](docs/APP平台需求与架构设计.md) — v0.8 架构与需求。
+3. [docs/框架设计与首期实施计划.md](docs/框架设计与首期实施计划.md) — 先框架、先 Today。
+4. [docs/待实现APP与功能清单.md](docs/待实现APP与功能清单.md) — 其余 APP、功能和设计任务。
+5. [docs/天气原生APP示例与执行流程.md](docs/天气原生APP示例与执行流程.md) — 原生模块示例。
 
-Some documents retain the former working name **Dotii**; the repository name is `nomi-display`, and the original Voice APP is now **AI APP**.
+部分文档沿用旧工作名 **Dotii**；仓库名为 `nomi-display`，原 Voice APP 现在名为 **AI APP**。
 
-## Current direction
+## 当前方向
 
-- Native C APP modules compiled into firmware; no Lua, `.dapp`, runtime app installer, or app store.
-- Stable App Shell + App Descriptor/SDK + shared Core Services.
-- Priority native apps: **Today**, **Custom**, **Dotii**, **AI**. Framework first; Today first for framework validation.
-- Management center handles configuration, actions, status, and firmware flashing; it does not run an APP backend.
-- Device runtime is independent of the management center; APP configuration is still edited in the center.
-- DeepSeek is called directly from the device for the AI APP, with the key held by the core services; wake is always-on while enabled and suspends automatic deep sleep.
-- Bambu is out of scope.
+- APP 是编译进固件的原生 C 模块；不使用 Lua、`.dapp`、运行期 APP 安装器或应用商店。
+- 稳定的 App Shell、App Descriptor/SDK 和共享核心服务。
+- 优先原生 APP：**Today、Custom（自定义）、Dotii、AI**。先做框架，再先完成 Today 来验证框架。
+- 管理中心负责配置、动作、状态和固件刷写；不在管理中心运行 APP 后端。
+- 设备运行时独立于管理中心；APP 配置仍在管理中心编辑。
+- AI APP 由设备直接调用 DeepSeek，Key 由核心服务持有；唤醒启用时保持常开监听并暂停自动深睡。
+- Bambu 已移出范围。
 
-## Repository rules
+## 仓库规则
 
-- Never commit private keys, tokens, passwords, `.env` files, credentials, local configs, or build artifacts. See `.gitignore`.
-- Only design/planning documentation is present now. No old implementation code has been copied.
-- Every validated code or documentation change should be committed and pushed to `main`.
-- Full historical conversation/decision logs and legacy hardware notes are local-only and excluded from this public repository.
+- 绝不提交私钥、令牌、密码、`.env` 文件、凭据、本机配置或构建产物。见 `.gitignore`。
+- 当前只有设计/计划文档，没有复制旧实现代码。
+- 每个经过验证的代码或文档改动都应提交并推送到 `main`。
+- 完整历史对话记录、历史硬件/装配资料只保存在本机，不进入这个公开仓库。
 
-## License
+## 许可证
 
-GPL-3.0. See [LICENSE](LICENSE).
+GPL-3.0。见 [LICENSE](LICENSE)。
