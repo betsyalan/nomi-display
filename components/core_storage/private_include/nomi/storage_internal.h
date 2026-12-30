@@ -1,10 +1,12 @@
 #ifndef NOMI_STORAGE_INTERNAL_H
 #define NOMI_STORAGE_INTERNAL_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #include "nomi/errors.h"
+#include "nomi/storage.h"
 
 #define CORE_STORAGE_MANAGED_PATH_MAX 256
 
@@ -46,5 +48,12 @@ esp_err_t core_storage_managed_load(const core_storage_file_t *file,
                                     void *out_buf, size_t out_capacity,
                                     size_t *out_len,
                                     core_storage_recovery_source_t *out_source);
+
+bool core_storage_app_id_valid(const char *app_id);
+bool core_storage_rel_path_valid(const char *rel_path);
+esp_err_t core_storage_build_area_path(const char *app_id, core_storage_area_t area,
+                                       char *out, size_t out_size);
+esp_err_t core_storage_build_app_path(const char *app_id, core_storage_area_t area,
+                                      const char *rel_path, char *out, size_t out_size);
 
 #endif

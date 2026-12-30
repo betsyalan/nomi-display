@@ -12,6 +12,7 @@ function(nomi_add_host_test name)
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_common/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_config/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_config/private_include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_storage/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_storage/private_include)
   target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -UNDEBUG)
   add_test(NAME ${name} COMMAND ${name})
@@ -28,3 +29,6 @@ nomi_add_host_test(test_core_storage_managed
   test_core_storage_managed.c
   fake_storage_backend.c
   ../../components/core_storage/src/storage_managed_file.c)
+nomi_add_host_test(test_core_storage_path
+  test_core_storage_path.c
+  ../../components/core_storage/src/storage_path.c)
