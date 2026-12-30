@@ -763,6 +763,41 @@ static int test_load_main_short_read_returns_io_without_mutation(void)
     return 0;
 }
 
+static int test_load_backend_validation_error_on_main_returns_error(void)
+{
+    fixture_reset();
+    core_storage_file_t file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json", "main", 4));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_READ,
+                                  "/data/apps/today/config.json",
+                                  ESP_ERR_NOMI_VALIDATION, 0));
+    TEST_ASSERT(core_storage_managed_load(&file, io_buf, sizeof io_buf, &out_len, &source)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(out_len == 0);
+    TEST_ASSERT(source == CORE_STORAGE_RECOVERY_SOURCE_NONE);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json", "main", 4));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.corrupt"));
+    return 0;
+}
+
+static int test_load_backend_validation_error_on_candidate_returns_error(void)
+{
+    fixture_reset();
+    core_storage_file_t file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.tmp", "new", 3));
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_READ,
+                                  "/data/apps/today/config.json.tmp",
+                                  ESP_ERR_NOMI_VALIDATION, 0));
+    TEST_ASSERT(core_storage_managed_load(&file, io_buf, sizeof io_buf, &out_len, &source)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(out_len == 0);
+    TEST_ASSERT(source == CORE_STORAGE_RECOVERY_SOURCE_NONE);
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json"));
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -822,6 +857,10 @@ int main(void)
         {"test_load_ignores_corrupt_cleanup_error", test_load_ignores_corrupt_cleanup_error},
         {"test_load_main_short_read_returns_io_without_mutation",
          test_load_main_short_read_returns_io_without_mutation},
+        {"test_load_backend_validation_error_on_main_returns_error",
+         test_load_backend_validation_error_on_main_returns_error},
+        {"test_load_backend_validation_error_on_candidate_returns_error",
+         test_load_backend_validation_error_on_candidate_returns_error},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

@@ -5,6 +5,8 @@
 
 #include "nomi/storage_internal.h"
 
+#define CORE_STORAGE_INTERNAL_CONTENT_INVALID ((esp_err_t)0x7FFF0001)
+
 static bool append_suffix(const char *path, const char *suffix, char *out,
                           size_t out_size)
 {
@@ -70,7 +72,7 @@ static esp_err_t read_validated(const core_storage_file_t *file, const char *pat
         return error;
     }
     if (size > file->max_size) {
-        return ESP_ERR_NOMI_VALIDATION;
+        return CORE_STORAGE_INTERNAL_CONTENT_INVALID;
     }
     size_t read_len = 0;
     error = file->backend->read_file(file->backend->ctx, path, buf, size, &read_len);
@@ -81,7 +83,7 @@ static esp_err_t read_validated(const core_storage_file_t *file, const char *pat
         return ESP_ERR_NOMI_STORAGE_IO;
     }
     if (file->validate(buf, size, file->validate_ctx) != ESP_OK) {
-        return ESP_ERR_NOMI_VALIDATION;
+        return CORE_STORAGE_INTERNAL_CONTENT_INVALID;
     }
     *out_size = size;
     return ESP_OK;
@@ -120,10 +122,11 @@ esp_err_t core_storage_managed_load(const core_storage_file_t *file,
         remove_best_effort(file, tmp_path);
         return ESP_OK;
     }
-    if (error != ESP_ERR_NOMI_NOT_FOUND && error != ESP_ERR_NOMI_VALIDATION) {
+    if (error != ESP_ERR_NOMI_NOT_FOUND
+        && error != CORE_STORAGE_INTERNAL_CONTENT_INVALID) {
         return error;
     }
-    if (error == ESP_ERR_NOMI_VALIDATION) {
+    if (error == CORE_STORAGE_INTERNAL_CONTENT_INVALID) {
         remove_best_effort(file, corrupt_path);
         (void)file->backend->rename_file(file->backend->ctx, file->path,
                                          corrupt_path);
@@ -149,7 +152,8 @@ esp_err_t core_storage_managed_load(const core_storage_file_t *file,
             *out_source = candidate_sources[i];
             return ESP_OK;
         }
-        if (error == ESP_ERR_NOMI_NOT_FOUND || error == ESP_ERR_NOMI_VALIDATION) {
+        if (error == ESP_ERR_NOMI_NOT_FOUND
+            || error == CORE_STORAGE_INTERNAL_CONTENT_INVALID) {
             continue;
         }
         if (remembered_error == ESP_OK) {
