@@ -11,6 +11,7 @@
 - [框架主机基础](docs/superpowers/plans/2026-12-30-framework-host-config.md) 计划**已按 `executing-plans` 完成（2026-12-30）**：主机可测的 `core_common`/`core_config` schema 与单值校验基础、`tests/host` C 测试和 `host-tests` CI 已落地，主机 CTest 与设计门禁已验证；目标板/ESP-IDF 构建不在该计划范围。其它子计划未经确认不得执行。
 - [core_storage 受管文件](docs/superpowers/plans/2026-12-30-core-storage-managed-files.md) 计划**已按 `executing-plans` 完成（2026-12-30）**：主机可测的受管文件原子写/恢复内部层、可注入后端与 `tests/host` 故障注入测试已落地，主机 CTest 与设计门禁已验证；不含 ESP-IDF/NVS/FATFS、JSON/`core_config`、公共存储 API 或恢复日志。其它子计划未经确认不得执行。
 - [core_storage 受管文件评审遗留项修复](docs/superpowers/plans/2026-12-30-core-storage-followups.md) 计划**已按 `executing-plans` 完成（2026-12-30）**：只修复内部 sentinel、测试假后端标志语义与 03 错误优先级表述，不改变公开行为或目标范围。
+- 下一份 [core_storage 公共 APP 文件 API 与路径/配额](docs/superpowers/plans/2026-12-30-core-storage-public-api.md) 计划已编写、**待用户评审**；它覆盖 03 §7.1 三个公共文件 API、路径隔离、app 注册检查、配额与全局空间检查（仅主机假后端），不含目标 FATFS/FreeRTOS、App SDK 封装或 JSON/`core_config`。未经确认不得执行。
 
 ## 开发工作流（必须）
 
