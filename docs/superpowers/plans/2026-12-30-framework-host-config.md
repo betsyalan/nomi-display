@@ -1,6 +1,6 @@
 # 框架主机基础：配置 Schema 与单值校验 Implementation Plan
 
-> 评审/执行状态：已获用户确认（2026-12-30），按 `executing-plans` 本地内联执行。
+> 评审/执行状态：已获用户确认（2026-12-30），按 `executing-plans` 本地内联执行并完成（2026-12-30）；最终独立评审 2 项 Important 已修复并验证，结果见执行 ledger 与提交历史。
 > 执行校正（2026-12-30）：Task 2 的 int 范围反例由 `min_int=11` 改为 `min_int=181`，以真正构造 `min>max`；见执行 ledger 的 Task 2 Ruling。
 > 执行校正（2026-12-30）：Task 4 先运行 CTest/Python 测试，再提交本任务文件，然后运行 `run_all`；`check_docs_sync` 只读取已提交的 `base..HEAD`。见执行 ledger 的 Task 4 Ruling。
 > 最终评审校正（2026-12-30）：Task 2 测试用有效默认值隔离非法 ENUM 选项值，并增加 `has_default=false` 的 INT/NUMBER 范围与有限性用例；见执行 ledger 的 Final 行。

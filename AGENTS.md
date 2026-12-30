@@ -4,11 +4,11 @@
 
 ## 当前阶段
 
-- **固件、管理中心与 APP 仍为设计/计划阶段；框架主机基础实施已获批准。** 在用户明确批准对应计划之前，不要开始其它固件、管理中心或产品 APP 代码；已批准的设计门禁基础脚本/测试/CI 已完成并验证。
+- **固件、管理中心与 APP 仍为设计/计划阶段；框架主机校验基础已完成并验证。** 在用户明确批准对应计划之前，不要开始其它固件、管理中心或产品 APP 代码；已批准的设计门禁基础脚本/测试/CI 与框架主机校验基础均已完成并验证。
 - 工程实现与评审以 `docs/design/` 的规格为准；规格 v0.1 为设计基线，待用户评审/冻结。规格变更需同步更新对应版本、ADR 与测试条款，不静默偏离。
 - 批准后的下一步：先做框架，再完成原生 **Today** APP 来验证框架。Custom、Nomi APP、AI 在其后。
 - 第一份实施计划 [设计门禁与追溯基础](docs/superpowers/plans/2026-12-30-design-guardrails.md) 已按 `executing-plans` 完成（2026-12-30）；后续子计划未经用户确认前，不得开始对应实现。
-- 下一份 [框架主机基础](docs/superpowers/plans/2026-12-30-framework-host-config.md) 计划**已获用户确认（2026-12-30），正在按 `executing-plans` 执行**；它只覆盖主机可测的 `core_common`/`core_config` 校验基础，完整框架拆分为多份计划（见该计划 Scope）。其它子计划未经确认不得执行。
+- [框架主机基础](docs/superpowers/plans/2026-12-30-framework-host-config.md) 计划**已按 `executing-plans` 完成（2026-12-30）**：主机可测的 `core_common`/`core_config` schema 与单值校验基础、`tests/host` C 测试和 `host-tests` CI 已落地，主机 CTest 与设计门禁已验证；目标板/ESP-IDF 构建不在该计划范围。其它子计划未经确认不得执行。
 
 ## 开发工作流（必须）
 
