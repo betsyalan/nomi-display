@@ -1,6 +1,7 @@
 # 框架主机基础：配置 Schema 与单值校验 Implementation Plan
 
 > 评审/执行状态：已获用户确认（2026-12-30），按 `executing-plans` 本地内联执行。
+> 执行校正（2026-12-30）：Task 2 的 int 范围反例由 `min_int=11` 改为 `min_int=181`，以真正构造 `min>max`；见执行 ledger 的 Task 2 Ruling。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定 `executing-plans` 本地内联执行。
 
 **Goal:** 建立可主机编译和测试的框架第一块基础：`core_common` 错误码、`core_config` 设置 schema 校验与单值校验辅助函数，以及不依赖 ESP-IDF/硬件的 C11 主机测试与 CI。
@@ -495,7 +496,7 @@ static int test_rejects_bad_types_and_text(void)
 static int test_int_and_number_rules(void)
 {
     core_config_setting_t s = fixture_int_setting();
-    s.min_int = 11;
+    s.min_int = 181;
     TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
     s = fixture_int_setting();
     s.default_int = 9;
