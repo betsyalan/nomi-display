@@ -1,0 +1,38 @@
+# 设计追溯表
+
+> 状态：v0.1（随设计门禁计划建立；初始条目为 `planned`）
+> 依据：[09-开发流程与设计同步规范](../09-开发流程与设计同步规范.md)、[10-自动化门禁与追溯设计](../10-自动化门禁与追溯设计.md)
+
+本目录维护机器可读的设计条款、需求与测试追溯关系。
+
+## 文件格式
+
+每个 `.csv` 文件使用固定表头：
+
+```text
+id,kind,title,design_ref,test_ref,status,notes
+```
+
+字段规则：
+
+- `id`：唯一且非空；
+- `kind`：只能是 `requirement`、`design`、`test`；
+- `status`：只能是 `planned`、`implemented`、`deferred`；
+- `design_ref`：以 `;` 分隔的仓库根相对路径，每个路径都必须存在；
+- `test_ref`：测试 ID 或测试文件路径；`status=implemented` 时不得为空，也不得是 `TBD`、`TODO` 或 `-`；
+- 只有表头、没有数据行的 CSV 合法。
+
+## 当前文件
+
+- `guardrails.csv`：登记基础静态门禁对应的 `T-STATIC-01`、`T-STATIC-02`、`T-STATIC-04`。三项均保持 `planned`：基础脚本/CI 落地不等于条款完整覆盖；完整依赖矩阵、固件构建/契约检查、秘密扫描、资源与真机检查仍需后续计划。
+
+`planned` 不是“已覆盖”，也不表示对应测试已实现或通过。
+
+## 校验
+
+```bash
+python3 scripts/checks/check_traceability.py --repo-root .
+python3 -m unittest discover -s scripts/tests -v
+```
+
+覆盖完整性（文档中所有 P0 ID 都入表）尚未由本脚本强制；脚本先保证结构、字段、路径与状态合法，不伪造覆盖。

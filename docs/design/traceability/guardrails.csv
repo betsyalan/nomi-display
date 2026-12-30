@@ -1,0 +1,4 @@
+id,kind,title,design_ref,test_ref,status,notes
+T-STATIC-01,test,头文件与依赖边界,docs/design/07-测试与验收规范.md;docs/design/01-系统架构与线程模型.md;docs/design/02-App框架与SDK规范.md,scripts/tests/test_check_boundaries.py,planned,基础静态检查由设计门禁计划实现；完整依赖矩阵与构建检查后续补全
+T-STATIC-02,test,无具体 APP 业务分支,docs/design/07-测试与验收规范.md;docs/design/01-系统架构与线程模型.md,scripts/tests/test_check_boundaries.py,planned,基础静态检查由设计门禁计划实现
+T-STATIC-04,test,禁止模式扫描,docs/design/07-测试与验收规范.md,scripts/tests/test_check_boundaries.py,planned,基础静态检查由设计门禁计划实现；秘密扫描不在本次范围
