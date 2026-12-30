@@ -3,7 +3,7 @@
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#F9FBFF"/>
       <stop offset="0.55" stop-color="#EFF5FF"/>
-      <stop offset="1" stop-color="#F7F4FF"/>
+      <stop offset="1" stop-color="#F2FBFF"/>
     </linearGradient>
     <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.94"/>
@@ -21,9 +21,9 @@
       <stop offset="0" stop-color="#F7FAFF"/>
       <stop offset="1" stop-color="#ECF3FF"/>
     </linearGradient>
-    <linearGradient id="gViolet" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#F6F2FF"/>
-      <stop offset="1" stop-color="#EAE3FF"/>
+    <linearGradient id="gCyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EDF9FF"/>
+      <stop offset="1" stop-color="#D7F1FF"/>
     </linearGradient>
     <linearGradient id="gTeal" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#EFFBF7"/>
@@ -41,9 +41,9 @@
       <stop offset="0" stop-color="#BFD9FF" stop-opacity="0.34"/>
       <stop offset="1" stop-color="#BFD9FF" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="blobViolet" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#CDBDFF" stop-opacity="0.30"/>
-      <stop offset="1" stop-color="#CDBDFF" stop-opacity="0"/>
+    <radialGradient id="blobMint" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#BFEFE3" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#BFEFE3" stop-opacity="0"/>
     </radialGradient>
     <marker id="arrowBlue" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
       <polygon points="0 0, 10 4, 0 8" fill="#2563EB"/>
@@ -60,7 +60,7 @@
   </style>
   <rect x="0" y="0" width="1600" height="960" fill="url(#bg)"/>
   <circle cx="1500" cy="70" r="300" fill="url(#blobBlue)"/>
-  <circle cx="90" cy="910" r="330" fill="url(#blobViolet)"/>
+  <circle cx="90" cy="910" r="330" fill="url(#blobMint)"/>
   <text x="48" y="56" font-size="28" fill="#14213D" font-weight="600">Nomi Display · 系统架构与线程模型</text>
   <text x="48" y="82" font-size="14" fill="#64748B" font-weight="400">首期框架 + Today 验证 · 分层架构、任务与回调边界</text>
   <rect x="1372" y="36" width="180" height="30" rx="15" fill="url(#panel)" stroke="#D7E3F2" stroke-width="1"/>
@@ -117,30 +117,30 @@
   <text x="941" y="355" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle">后续</text>
   <text x="392" y="424" font-size="12" fill="#5B6B82" font-weight="600">Core Services（共享能力）</text>
   <text x="1016" y="424" font-size="10.5" fill="#94A3B8" font-weight="400" text-anchor="end">入口：core_control · core_net</text>
-  <rect x="392" y="438" width="150" height="56" rx="14" fill="url(#gViolet)" stroke="#C9BBEE" stroke-width="1.3"/>
-  <text x="404" y="460" font-size="12" fill="#2E2350" font-weight="600">core_ui</text>
-  <text x="404" y="478" font-size="10.5" fill="#5B4B86" font-weight="400">主题 / UI 任务 / 作用域</text>
-  <rect x="550" y="438" width="150" height="56" rx="14" fill="url(#gViolet)" stroke="#C9BBEE" stroke-width="1.3"/>
-  <text x="562" y="460" font-size="12" fill="#2E2350" font-weight="600">core_time</text>
-  <text x="562" y="478" font-size="10.5" fill="#5B4B86" font-weight="400">SNTP / 时区 / 农历</text>
-  <rect x="708" y="438" width="150" height="56" rx="14" fill="url(#gViolet)" stroke="#C9BBEE" stroke-width="1.3"/>
-  <text x="720" y="460" font-size="12" fill="#2E2350" font-weight="600">core_weather</text>
-  <text x="720" y="478" font-size="10.5" fill="#5B4B86" font-weight="400">天气源 / 缓存 / 订阅</text>
-  <rect x="866" y="438" width="150" height="56" rx="14" fill="url(#gViolet)" stroke="#C9BBEE" stroke-width="1.3"/>
-  <text x="878" y="460" font-size="12" fill="#2E2350" font-weight="600">core_net</text>
-  <text x="878" y="478" font-size="10.5" fill="#5B4B86" font-weight="400">Wi-Fi / HTTPS 客户端</text>
-  <rect x="392" y="504" width="150" height="56" rx="14" fill="url(#gViolet)" stroke="#C9BBEE" stroke-width="1.3"/>
-  <text x="404" y="526" font-size="12" fill="#2E2350" font-weight="600">core_config</text>
-  <text x="404" y="544" font-size="10.5" fill="#5B4B86" font-weight="400">schema / 校验 / 持久化</text>
-  <rect x="550" y="504" width="150" height="56" rx="14" fill="url(#gViolet)" stroke="#C9BBEE" stroke-width="1.3"/>
-  <text x="562" y="526" font-size="12" fill="#2E2350" font-weight="600">core_storage</text>
-  <text x="562" y="544" font-size="10.5" fill="#5B4B86" font-weight="400">NVS / FATFS / 恢复</text>
-  <rect x="708" y="504" width="150" height="56" rx="14" fill="url(#gViolet)" stroke="#C9BBEE" stroke-width="1.3"/>
-  <text x="720" y="526" font-size="12" fill="#2E2350" font-weight="600">core_log</text>
-  <text x="720" y="544" font-size="10.5" fill="#5B4B86" font-weight="400">日志 / 脱敏 / 诊断</text>
-  <rect x="866" y="504" width="150" height="56" rx="14" fill="url(#gViolet)" stroke="#C9BBEE" stroke-width="1.3"/>
-  <text x="878" y="526" font-size="12" fill="#2E2350" font-weight="600">core_control</text>
-  <text x="878" y="544" font-size="10.5" fill="#5B4B86" font-weight="400">USB+LAN / 鉴权 / 分派</text>
+  <rect x="392" y="438" width="150" height="56" rx="14" fill="url(#gCyan)" stroke="#93CCE6" stroke-width="1.3"/>
+  <text x="404" y="460" font-size="12" fill="#10394D" font-weight="600">core_ui</text>
+  <text x="404" y="478" font-size="10.5" fill="#3E6477" font-weight="400">主题 / UI 任务 / 作用域</text>
+  <rect x="550" y="438" width="150" height="56" rx="14" fill="url(#gCyan)" stroke="#93CCE6" stroke-width="1.3"/>
+  <text x="562" y="460" font-size="12" fill="#10394D" font-weight="600">core_time</text>
+  <text x="562" y="478" font-size="10.5" fill="#3E6477" font-weight="400">SNTP / 时区 / 农历</text>
+  <rect x="708" y="438" width="150" height="56" rx="14" fill="url(#gCyan)" stroke="#93CCE6" stroke-width="1.3"/>
+  <text x="720" y="460" font-size="12" fill="#10394D" font-weight="600">core_weather</text>
+  <text x="720" y="478" font-size="10.5" fill="#3E6477" font-weight="400">天气源 / 缓存 / 订阅</text>
+  <rect x="866" y="438" width="150" height="56" rx="14" fill="url(#gCyan)" stroke="#93CCE6" stroke-width="1.3"/>
+  <text x="878" y="460" font-size="12" fill="#10394D" font-weight="600">core_net</text>
+  <text x="878" y="478" font-size="10.5" fill="#3E6477" font-weight="400">Wi-Fi / HTTPS 客户端</text>
+  <rect x="392" y="504" width="150" height="56" rx="14" fill="url(#gCyan)" stroke="#93CCE6" stroke-width="1.3"/>
+  <text x="404" y="526" font-size="12" fill="#10394D" font-weight="600">core_config</text>
+  <text x="404" y="544" font-size="10.5" fill="#3E6477" font-weight="400">schema / 校验 / 持久化</text>
+  <rect x="550" y="504" width="150" height="56" rx="14" fill="url(#gCyan)" stroke="#93CCE6" stroke-width="1.3"/>
+  <text x="562" y="526" font-size="12" fill="#10394D" font-weight="600">core_storage</text>
+  <text x="562" y="544" font-size="10.5" fill="#3E6477" font-weight="400">NVS / FATFS / 恢复</text>
+  <rect x="708" y="504" width="150" height="56" rx="14" fill="url(#gCyan)" stroke="#93CCE6" stroke-width="1.3"/>
+  <text x="720" y="526" font-size="12" fill="#10394D" font-weight="600">core_log</text>
+  <text x="720" y="544" font-size="10.5" fill="#3E6477" font-weight="400">日志 / 脱敏 / 诊断</text>
+  <rect x="866" y="504" width="150" height="56" rx="14" fill="url(#gCyan)" stroke="#93CCE6" stroke-width="1.3"/>
+  <text x="878" y="526" font-size="12" fill="#10394D" font-weight="600">core_control</text>
+  <text x="878" y="544" font-size="10.5" fill="#3E6477" font-weight="400">USB+LAN / 鉴权 / 分派</text>
   <text x="392" y="626" font-size="12" fill="#5B6B82" font-weight="600">平台与驱动</text>
   <text x="1016" y="626" font-size="10.5" fill="#94A3B8" font-weight="400" text-anchor="end">ESP-IDF 6.0.2</text>
   <rect x="392" y="640" width="150" height="34" rx="10" fill="url(#gSlate)" stroke="#D2DCE8" stroke-width="1.3"/>
@@ -165,7 +165,7 @@
   <text x="392" y="814" font-size="10.5" fill="#64748B" font-weight="400">仅 ui 任务操作 LVGL</text>
   <text x="392" y="832" font-size="10.5" fill="#64748B" font-weight="400">跨任务经作用域投递</text>
   <rect x="598" y="760" width="210" height="100" rx="12" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1.3"/>
-  <circle cx="616" cy="786" r="3.2" fill="#7C3AED"/>
+  <circle cx="616" cy="786" r="3.2" fill="#0E9F9A"/>
   <text x="628" y="790" font-size="12" fill="#334155" font-weight="600">配置写入</text>
   <text x="614" y="814" font-size="10.5" fill="#64748B" font-weight="400">校验 -> 原子提交</text>
   <text x="614" y="832" font-size="10.5" fill="#64748B" font-weight="400">generation 递增 -> 通知</text>
@@ -190,16 +190,16 @@
   <rect x="1302" y="344" width="186" height="44" rx="12" fill="url(#gSlate)" stroke="#C8D3E0" stroke-width="1.3"/>
   <text x="1395" y="364" font-size="12" fill="#334155" font-weight="600" text-anchor="middle">control_http</text>
   <text x="1395" y="380" font-size="10" fill="#64748B" font-weight="400" text-anchor="middle">局域网 HTTP</text>
-  <rect x="1104" y="412" width="384" height="78" rx="14" fill="url(#gViolet)" stroke="#B7A6E8" stroke-width="1.3"/>
-  <text x="1122" y="440" font-size="14" fill="#2E2350" font-weight="600">control_work</text>
-  <text x="1470" y="439" font-size="10.5" fill="#6B5B95" font-weight="400" text-anchor="end">core 0 · prio 3</text>
-  <text x="1122" y="461" font-size="11.5" fill="#4B3D70" font-weight="400">串行：配置写 / 动作 / 切换 APP</text>
-  <text x="1122" y="477" font-size="11.5" fill="#4B3D70" font-weight="400">队列 8 · 超时受控</text>
-  <rect x="1104" y="512" width="384" height="72" rx="14" fill="url(#gViolet)" stroke="#B7A6E8" stroke-width="1.3"/>
-  <text x="1122" y="540" font-size="14" fill="#2E2350" font-weight="600">action_work</text>
-  <text x="1470" y="539" font-size="10.5" fill="#6B5B95" font-weight="400" text-anchor="end">core 0 · prio 3</text>
-  <text x="1122" y="560" font-size="11.5" fill="#4B3D70" font-weight="400">Descriptor 动作 · 无 LVGL</text>
-  <text x="1122" y="576" font-size="11.5" fill="#4B3D70" font-weight="400">目标 2 s 内 · 硬上限 5 s</text>
+  <rect x="1104" y="412" width="384" height="78" rx="14" fill="url(#gCyan)" stroke="#93CCE6" stroke-width="1.3"/>
+  <text x="1122" y="440" font-size="14" fill="#10394D" font-weight="600">control_work</text>
+  <text x="1470" y="439" font-size="10.5" fill="#4D788C" font-weight="400" text-anchor="end">core 0 · prio 3</text>
+  <text x="1122" y="461" font-size="11.5" fill="#3E6477" font-weight="400">串行：配置写 / 动作 / 切换 APP</text>
+  <text x="1122" y="477" font-size="11.5" fill="#3E6477" font-weight="400">队列 8 · 超时受控</text>
+  <rect x="1104" y="512" width="384" height="72" rx="14" fill="url(#gCyan)" stroke="#93CCE6" stroke-width="1.3"/>
+  <text x="1122" y="540" font-size="14" fill="#10394D" font-weight="600">action_work</text>
+  <text x="1470" y="539" font-size="10.5" fill="#4D788C" font-weight="400" text-anchor="end">core 0 · prio 3</text>
+  <text x="1122" y="560" font-size="11.5" fill="#3E6477" font-weight="400">Descriptor 动作 · 无 LVGL</text>
+  <text x="1122" y="576" font-size="11.5" fill="#3E6477" font-weight="400">目标 2 s 内 · 硬上限 5 s</text>
   <rect x="1104" y="600" width="384" height="72" rx="14" fill="url(#gTeal)" stroke="#8ED6BF" stroke-width="1.3"/>
   <text x="1122" y="628" font-size="14" fill="#143D32" font-weight="600">weather</text>
   <text x="1470" y="627" font-size="10.5" fill="#3D7A69" font-weight="400" text-anchor="end">core 0 · prio 3</text>
