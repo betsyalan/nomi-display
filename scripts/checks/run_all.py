@@ -67,11 +67,13 @@ def main(argv: list[str] | None = None) -> int:
     commands.append(("check_docs_sync.py", docs_command))
 
     failed: list[str] = []
+    environment_error = False
     for script, command in commands:
         code, out, err = _run_check(command, repo_root)
         if code == 0:
             continue
         failed.append(script)
+        environment_error = environment_error or code == 2
         print(f"FAIL {script} (exit {code})")
         if out.strip():
             print(out.rstrip())
@@ -83,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
             f"FAILED: {len(failed)} of {len(commands)} checks failed: "
             + ", ".join(failed)
         )
-        return 1
+        return 2 if environment_error else 1
     print(f"OK: {len(commands)} checks passed")
     return 0
 

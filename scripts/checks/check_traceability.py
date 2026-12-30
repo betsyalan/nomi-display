@@ -5,6 +5,10 @@ import sys
 from pathlib import Path
 
 
+class InputError(RuntimeError):
+    pass
+
+
 HEADER = ["id", "kind", "title", "design_ref", "test_ref", "status", "notes"]
 KINDS = {"requirement", "design", "test"}
 STATUSES = {"planned", "implemented", "deferred"}
@@ -52,17 +56,20 @@ def find_violations(repo_root: Path) -> list[str]:
         return ["docs/design/traceability: no CSV files"]
 
     violations: list[tuple[str, int, str]] = []
+    seen_ids: set[str] = set()
     for path in csv_files:
         rel = path.relative_to(repo_root).as_posix()
-        with path.open(encoding="utf-8", newline="") as handle:
-            rows = list(csv.reader(handle))
+        try:
+            with path.open(encoding="utf-8", newline="") as handle:
+                rows = list(csv.reader(handle))
+        except (OSError, UnicodeError, csv.Error) as exc:
+            raise InputError(f"cannot read {rel}: {exc}") from exc
         if not rows or rows[0] != HEADER:
             violations.append(
                 (rel, 1, f"invalid header; expected {','.join(HEADER)}")
             )
             continue
 
-        seen_ids: set[str] = set()
         for lineno, row in enumerate(rows[1:], 2):
             if len(row) != len(HEADER):
                 violations.append(
@@ -113,7 +120,11 @@ def main(argv: list[str] | None = None) -> int:
     if not repo_root.is_dir():
         print(f"error: not a directory: {repo_root}", file=sys.stderr)
         return 2
-    violations = find_violations(repo_root)
+    try:
+        violations = find_violations(repo_root)
+    except InputError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     if violations:
         print("\n".join(violations))
         return 1

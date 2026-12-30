@@ -5,6 +5,10 @@ import sys
 from pathlib import Path, PurePosixPath
 
 
+class InputError(RuntimeError):
+    pass
+
+
 SOURCE_SUFFIXES = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp"}
 EXCLUDED_PARTS = {".git", "build", "managed_components", "test", "tests"}
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
@@ -317,7 +321,10 @@ def find_violations(repo_root: Path) -> list[str]:
         rel = rel_path.as_posix()
         parts = rel_path.parts
         is_cmake = path.name == "CMakeLists.txt" or path.suffix == ".cmake"
-        original = path.read_text(encoding="utf-8")
+        try:
+            original = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise InputError(f"cannot read {rel}: {exc}") from exc
         text = _strip_cmake_comments(original) if is_cmake else _strip_c_comments(original)
 
         own_app = (
@@ -383,7 +390,11 @@ def main(argv: list[str] | None = None) -> int:
     if not repo_root.is_dir():
         print(f"error: not a directory: {repo_root}", file=sys.stderr)
         return 2
-    violations = find_violations(repo_root)
+    try:
+        violations = find_violations(repo_root)
+    except InputError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     if violations:
         print("\n".join(violations))
         return 1

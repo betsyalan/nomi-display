@@ -1,6 +1,7 @@
 # 设计门禁与追溯基础 Implementation Plan
 
 > 评审/执行状态：已获用户确认（2026-12-30），并按 `executing-plans` 本地内联完成；结果见设计门禁状态文档与 git 历史。
+> 最终评审修正（2026-12-30）：PR 范围改为 base/head 的 merge-base（见 10 §5）；`run_all` 传播子检查 exit 2（见 10 §4.6）；范围选择抽为可测试的 `scripts/checks/ci_range.py`。
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；不得改用 subagent-driven-development，除非用户另行明确授权。
 

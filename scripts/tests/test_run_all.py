@@ -56,6 +56,17 @@ class RunAllTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("error: not a directory:", err)
 
+    def test_child_environment_error_makes_aggregate_exit_2(self):
+        head = commit_all(self.root, "clean")
+        code, out, err = run_main(run_all, [
+            "--repo-root", str(self.root),
+            "--base", "no-such-ref",
+            "--head", head,
+        ])
+        self.assertEqual(code, 2)
+        self.assertIn("FAIL check_docs_sync.py (exit 2)", out)
+        self.assertNotIn("OK: 5 checks passed", out)
+
 
 if __name__ == "__main__":
     unittest.main()

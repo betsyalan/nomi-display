@@ -2,6 +2,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "checks"))
 import check_diagrams
@@ -41,6 +42,14 @@ class CheckDiagramsTests(unittest.TestCase):
         )
         self.assertEqual(code, 2)
         self.assertIn("error: not a directory:", err)
+
+    def test_cli_returns_2_for_unreadable_svg(self):
+        write(self.root, "docs/design/diagrams/a.svg", SVG)
+        write(self.root, "docs/design/diagrams/a.png", "placeholder")
+        with mock.patch.object(check_diagrams.ET, "parse", side_effect=OSError("denied")):
+            code, out, err = run_main(check_diagrams, ["--repo-root", str(self.root)])
+        self.assertEqual(code, 2)
+        self.assertIn("error:", err)
 
 
 if __name__ == "__main__":

@@ -34,19 +34,14 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           set -euo pipefail
-          HEAD_SHA="${PR_HEAD_SHA:-$PUSH_HEAD_SHA}"
-          if [ -n "$PR_BASE_SHA" ]; then
-            BASE_SHA="$PR_BASE_SHA"
-          else
-            BASE_SHA="$PUSH_BEFORE_SHA"
-          fi
-          if [ -z "$BASE_SHA" ] || [[ "$BASE_SHA" =~ ^0+$ ]]; then
-            if git rev-parse --verify -q "${HEAD_SHA}^" >/dev/null; then
-              BASE_SHA="$(git rev-parse "${HEAD_SHA}^")"
-            else
-              BASE_SHA="$(git hash-object -t tree /dev/null)"
-            fi
-          fi
+          RANGE="$(python3 scripts/checks/ci_range.py \
+            --repo-root . \
+            --pr-base "$PR_BASE_SHA" \
+            --pr-head "$PR_HEAD_SHA" \
+            --push-before "$PUSH_BEFORE_SHA" \
+            --push-head "$PUSH_HEAD_SHA")"
+          BASE_SHA="$(printf '%s\n' "$RANGE" | sed -n '1p')"
+          HEAD_SHA="$(printf '%s\n' "$RANGE" | sed -n '2p')"
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
           python3 scripts/checks/run_all.py \
             --repo-root . \

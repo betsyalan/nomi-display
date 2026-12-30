@@ -138,6 +138,14 @@ class CheckBoundariesTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("error: not a directory:", err)
 
+    def test_cli_returns_2_for_non_utf8_source(self):
+        write(
+            self.root, "components/apps/today/src/main.c", ""
+        ).write_bytes(b"\xff")
+        code, out, err = run_main(check_boundaries, ["--repo-root", str(self.root)])
+        self.assertEqual(code, 2)
+        self.assertIn("error:", err)
+
 
 if __name__ == "__main__":
     unittest.main()

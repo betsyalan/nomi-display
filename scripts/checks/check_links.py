@@ -9,6 +9,10 @@ LINK_RE = re.compile(r'!?\[[^\]]*\]\((<[^>]+>|[^)\s]+)(?:\s+"[^"]*")?\)')
 INLINE_CODE_RE = re.compile(r"(`+)(.*?)\1")
 
 
+class InputError(RuntimeError):
+    pass
+
+
 def _markdown_files(repo_root: Path) -> list[Path]:
     files: list[Path] = []
     for name in ("README.md", "AGENTS.md"):
@@ -38,8 +42,12 @@ def find_violations(repo_root: Path) -> list[str]:
     violations: list[tuple[str, int, str]] = []
     for path in _markdown_files(repo_root):
         rel = path.relative_to(repo_root).as_posix()
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeError) as exc:
+            raise InputError(f"cannot read {rel}: {exc}") from exc
         fence: tuple[str, int] | None = None
-        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        for lineno, line in enumerate(lines, 1):
             marker = _fence_marker(line)
             if fence is None:
                 if marker is not None:
@@ -74,7 +82,11 @@ def main(argv: list[str] | None = None) -> int:
     if not repo_root.is_dir():
         print(f"error: not a directory: {repo_root}", file=sys.stderr)
         return 2
-    violations = find_violations(repo_root)
+    try:
+        violations = find_violations(repo_root)
+    except InputError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     if violations:
         print("\n".join(violations))
         return 1

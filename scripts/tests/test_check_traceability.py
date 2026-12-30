@@ -66,6 +66,14 @@ class CheckTraceabilityTests(unittest.TestCase):
             "docs/design/traceability/registry.csv:1: invalid header; expected id,kind,title,design_ref,test_ref,status,notes",
         ])
 
+    def test_reports_duplicate_ids_across_csv_files(self):
+        row = "REQ-1,requirement,标题,docs/design/01.md,,planned,\n"
+        write(self.root, "docs/design/traceability/a.csv", HEADER + row)
+        write(self.root, "docs/design/traceability/b.csv", HEADER + row)
+        self.assertEqual(check_traceability.find_violations(self.root), [
+            "docs/design/traceability/b.csv:2: duplicate id: REQ-1",
+        ])
+
     def test_reports_missing_directory_or_csv(self):
         self.assertEqual(check_traceability.find_violations(self.root), [
             "docs/design/traceability: missing traceability directory",
@@ -81,6 +89,14 @@ class CheckTraceabilityTests(unittest.TestCase):
         )
         self.assertEqual(code, 2)
         self.assertIn("error: not a directory:", err)
+
+    def test_cli_returns_2_for_non_utf8_csv(self):
+        write(
+            self.root, "docs/design/traceability/registry.csv", ""
+        ).write_bytes(b"\xff")
+        code, out, err = run_main(check_traceability, ["--repo-root", str(self.root)])
+        self.assertEqual(code, 2)
+        self.assertIn("error:", err)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,10 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
+class InputError(RuntimeError):
+    pass
+
+
 def _svg_files(repo_root: Path) -> list[Path]:
     files: list[Path] = []
     diagrams = repo_root / "docs" / "design" / "diagrams"
@@ -34,6 +38,8 @@ def find_violations(repo_root: Path) -> list[str]:
             ET.parse(path)
         except ET.ParseError:
             violations.append((rel, "invalid SVG XML"))
+        except (OSError, UnicodeError) as exc:
+            raise InputError(f"cannot read {rel}: {exc}") from exc
         if not path.with_suffix(".png").is_file():
             violations.append((rel, "missing sibling PNG"))
 
@@ -49,7 +55,11 @@ def main(argv: list[str] | None = None) -> int:
     if not repo_root.is_dir():
         print(f"error: not a directory: {repo_root}", file=sys.stderr)
         return 2
-    violations = find_violations(repo_root)
+    try:
+        violations = find_violations(repo_root)
+    except InputError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     if violations:
         print("\n".join(violations))
         return 1
