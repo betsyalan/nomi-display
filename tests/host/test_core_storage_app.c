@@ -1,0 +1,229 @@
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "fake_storage_backend.h"
+#include "nomi/storage.h"
+#include "nomi/storage_internal.h"
+#include "test_support.h"
+
+#define TEST_WORK_BUF_SIZE CORE_STORAGE_APP_FILE_MAX
+#define TEST_FREE_BYTES (3u * 1024u * 1024u)
+
+static fake_storage_backend_t fake;
+static uint8_t work_buf[TEST_WORK_BUF_SIZE];
+static uint8_t read_buf[TEST_WORK_BUF_SIZE];
+static const char *const registered_apps[] = {"today", "custom", NULL};
+
+static bool app_is_registered(const char *app_id, void *ctx)
+{
+    const char *const *ids = (const char *const *)ctx;
+    for (size_t i = 0; ids[i] != NULL; ++i) {
+        if (strcmp(ids[i], app_id) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static core_storage_config_t make_config(void)
+{
+    core_storage_config_t config = {0};
+    config.backend = &fake.backend;
+    config.work_buf = work_buf;
+    config.work_buf_size = sizeof work_buf;
+    config.app_registered = app_is_registered;
+    config.app_registered_ctx = (void *)registered_apps;
+    return config;
+}
+
+static int fixture_configure(size_t free_bytes)
+{
+    fake_storage_init(&fake);
+    fake_storage_set_free_space(&fake, free_bytes);
+    core_storage_config_t config = make_config();
+    return core_storage_configure(&config) == ESP_OK ? 0 : 1;
+}
+
+static int fixture_reset(void)
+{
+    return fixture_configure(TEST_FREE_BYTES);
+}
+
+static int test_requires_configure(void)
+{
+    size_t len = 8;
+    TEST_ASSERT(core_storage_read_file("today", CORE_STORAGE_AREA_STATE, "a", read_buf, &len)
+                == ESP_ERR_NOMI_NOT_READY);
+    TEST_ASSERT(core_storage_delete_file("today", CORE_STORAGE_AREA_STATE, "a")
+                == ESP_ERR_NOMI_NOT_READY);
+    return 0;
+}
+
+static int test_configure_validates_and_preserves_previous(void)
+{
+    TEST_ASSERT(fixture_reset() == 0);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/a", "x", 1));
+    core_storage_config_t bad = make_config();
+    bad.backend = NULL;
+    TEST_ASSERT(core_storage_configure(&bad) == ESP_ERR_NOMI_VALIDATION);
+    bad = make_config();
+    bad.work_buf = NULL;
+    TEST_ASSERT(core_storage_configure(&bad) == ESP_ERR_NOMI_VALIDATION);
+    bad = make_config();
+    bad.work_buf_size = CORE_STORAGE_APP_FILE_MAX - 1;
+    TEST_ASSERT(core_storage_configure(&bad) == ESP_ERR_NOMI_VALIDATION);
+    bad = make_config();
+    bad.app_registered = NULL;
+    TEST_ASSERT(core_storage_configure(&bad) == ESP_ERR_NOMI_VALIDATION);
+    core_storage_backend_t broken = fake.backend;
+    broken.dir_stats = NULL;
+    bad = make_config();
+    bad.backend = &broken;
+    TEST_ASSERT(core_storage_configure(&bad) == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(core_storage_configure(NULL) == ESP_ERR_NOMI_VALIDATION);
+    size_t len = sizeof read_buf;
+    TEST_ASSERT(core_storage_read_file("today", CORE_STORAGE_AREA_STATE, "a", read_buf, &len)
+                == ESP_OK);
+    TEST_ASSERT(len == 1);
+    return 0;
+}
+
+static int test_app_registration_gates_public_api(void)
+{
+    TEST_ASSERT(fixture_reset() == 0);
+    size_t len = sizeof read_buf;
+    TEST_ASSERT(core_storage_read_file("unknown", CORE_STORAGE_AREA_STATE, "a", read_buf,
+                                       &len) == ESP_ERR_NOMI_NOT_FOUND);
+    TEST_ASSERT(core_storage_read_file("Today", CORE_STORAGE_AREA_STATE, "a", read_buf,
+                                       &len) == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(core_storage_delete_file("unknown", CORE_STORAGE_AREA_STATE, "a")
+                == ESP_ERR_NOMI_NOT_FOUND);
+    return 0;
+}
+
+static int test_read_copies_and_checks_capacity(void)
+{
+    TEST_ASSERT(fixture_reset() == 0);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/a/b.txt", "hello", 5));
+    size_t len = sizeof read_buf;
+    TEST_ASSERT(core_storage_read_file("today", CORE_STORAGE_AREA_STATE, "a/b.txt", read_buf,
+                                       &len) == ESP_OK);
+    TEST_ASSERT(len == 5);
+    TEST_ASSERT(memcmp(read_buf, "hello", 5) == 0);
+    len = 3;
+    TEST_ASSERT(core_storage_read_file("today", CORE_STORAGE_AREA_STATE, "a/b.txt", read_buf,
+                                       &len) == ESP_ERR_NOMI_BUFFER_TOO_SMALL);
+    TEST_ASSERT(len == 5);
+    return 0;
+}
+
+static int test_read_missing_zero_length_and_invalid_args(void)
+{
+    TEST_ASSERT(fixture_reset() == 0);
+    size_t len = sizeof read_buf;
+    TEST_ASSERT(core_storage_read_file("today", CORE_STORAGE_AREA_STATE, "missing", read_buf,
+                                       &len) == ESP_ERR_NOMI_NOT_FOUND);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/empty", "", 0));
+    len = 0;
+    TEST_ASSERT(core_storage_read_file("today", CORE_STORAGE_AREA_STATE, "empty", read_buf,
+                                       &len) == ESP_OK);
+    TEST_ASSERT(len == 0);
+    len = 1;
+    TEST_ASSERT(core_storage_read_file(NULL, CORE_STORAGE_AREA_STATE, "x", read_buf, &len)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(core_storage_read_file("today", CORE_STORAGE_AREA_STATE, "x", NULL, &len)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(core_storage_read_file("today", CORE_STORAGE_AREA_STATE, "x", read_buf, NULL)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(core_storage_read_file("today", (core_storage_area_t)7, "x", read_buf, &len)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(core_storage_read_file("today", CORE_STORAGE_AREA_STATE, "bad path",
+                                       read_buf, &len) == ESP_ERR_NOMI_VALIDATION);
+    return 0;
+}
+
+static int test_read_recovers_managed_file(void)
+{
+    TEST_ASSERT(fixture_reset() == 0);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/a.tmp", "new", 3));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/a.bak", "old", 3));
+    size_t len = sizeof read_buf;
+    TEST_ASSERT(core_storage_read_file("today", CORE_STORAGE_AREA_STATE, "a", read_buf, &len)
+                == ESP_OK);
+    TEST_ASSERT(len == 3);
+    TEST_ASSERT(memcmp(read_buf, "new", 3) == 0);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/state/a", "new", 3));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/state/a.bak", "old", 3));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/state/a.tmp"));
+    return 0;
+}
+
+static int test_delete_removes_all_managed_variants(void)
+{
+    TEST_ASSERT(fixture_reset() == 0);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/a", "main", 4));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/a.tmp", "tmp", 3));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/a.bak", "bak", 3));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/a.corrupt", "bad", 3));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/other", "keep", 4));
+    TEST_ASSERT(core_storage_delete_file("today", CORE_STORAGE_AREA_STATE, "a") == ESP_OK);
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/state/a"));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/state/a.tmp"));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/state/a.bak"));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/state/a.corrupt"));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/state/other", "keep", 4));
+    return 0;
+}
+
+static int test_delete_missing_backup_only_and_backend_error(void)
+{
+    TEST_ASSERT(fixture_reset() == 0);
+    TEST_ASSERT(core_storage_delete_file("today", CORE_STORAGE_AREA_CACHE, "a")
+                == ESP_ERR_NOMI_NOT_FOUND);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/cache/a.bak", "old", 3));
+    TEST_ASSERT(core_storage_delete_file("today", CORE_STORAGE_AREA_CACHE, "a") == ESP_OK);
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/cache/a.bak"));
+    TEST_ASSERT(fixture_reset() == 0);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/a", "main", 4));
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_REMOVE,
+                                  "/data/apps/today/state/a",
+                                  ESP_ERR_NOMI_STORAGE_IO, 0));
+    TEST_ASSERT(core_storage_delete_file("today", CORE_STORAGE_AREA_STATE, "a")
+                == ESP_ERR_NOMI_STORAGE_IO);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/state/a", "main", 4));
+    return 0;
+}
+
+int main(void)
+{
+    struct {
+        const char *name;
+        int (*run)(void);
+    } tests[] = {
+        {"test_requires_configure", test_requires_configure},
+        {"test_configure_validates_and_preserves_previous",
+         test_configure_validates_and_preserves_previous},
+        {"test_app_registration_gates_public_api", test_app_registration_gates_public_api},
+        {"test_read_copies_and_checks_capacity", test_read_copies_and_checks_capacity},
+        {"test_read_missing_zero_length_and_invalid_args",
+         test_read_missing_zero_length_and_invalid_args},
+        {"test_read_recovers_managed_file", test_read_recovers_managed_file},
+        {"test_delete_removes_all_managed_variants", test_delete_removes_all_managed_variants},
+        {"test_delete_missing_backup_only_and_backend_error",
+         test_delete_missing_backup_only_and_backend_error},
+    };
+    size_t failed = 0;
+    for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {
+        if (tests[i].run() != 0) {
+            fprintf(stderr, "FAIL: %s\n", tests[i].name);
+            failed += 1;
+        }
+    }
+    if (failed != 0) {
+        return 1;
+    }
+    printf("OK: test_core_storage_app\n");
+    return 0;
+}

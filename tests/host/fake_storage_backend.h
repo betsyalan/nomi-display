@@ -17,7 +17,10 @@ typedef enum {
     FAKE_STORAGE_OP_READ,
     FAKE_STORAGE_OP_WRITE,
     FAKE_STORAGE_OP_REMOVE,
-    FAKE_STORAGE_OP_RENAME
+    FAKE_STORAGE_OP_RENAME,
+    FAKE_STORAGE_OP_DIR_STATS,
+    FAKE_STORAGE_OP_ENSURE_DIR,
+    FAKE_STORAGE_OP_FREE_SPACE
 } fake_storage_op_t;
 
 typedef struct {
@@ -43,6 +46,7 @@ typedef struct {
     bool truncate_next_write;
     size_t truncate_to;
     bool short_read_next;
+    size_t free_space_bytes;
 } fake_storage_backend_t;
 
 void fake_storage_init(fake_storage_backend_t *fake);
@@ -57,5 +61,6 @@ bool fake_storage_fail(fake_storage_backend_t *fake, fake_storage_op_t op,
 void fake_storage_corrupt_next_write(fake_storage_backend_t *fake);
 void fake_storage_truncate_next_write(fake_storage_backend_t *fake, size_t len);
 void fake_storage_short_read_next(fake_storage_backend_t *fake);
+void fake_storage_set_free_space(fake_storage_backend_t *fake, size_t free_bytes);
 
 #endif

@@ -9,9 +9,15 @@
 #include "nomi/storage.h"
 
 #define CORE_STORAGE_MANAGED_PATH_MAX 256
+#define CORE_STORAGE_APP_FILE_MAX 65536u
+#define CORE_STORAGE_APP_QUOTA_BYTES (256u * 1024u)
+#define CORE_STORAGE_APP_QUOTA_FILES 64u
+#define CORE_STORAGE_DATA_RESERVE_BYTES (64u * 1024u)
 
 typedef esp_err_t (*core_storage_validate_fn_t)(const uint8_t *data, size_t len,
                                                 void *ctx);
+
+typedef bool (*core_storage_app_registered_fn_t)(const char *app_id, void *ctx);
 
 typedef struct {
     void *ctx;
@@ -22,6 +28,10 @@ typedef struct {
                             size_t len);
     esp_err_t (*remove_file)(void *ctx, const char *path);
     esp_err_t (*rename_file)(void *ctx, const char *from, const char *to);
+    esp_err_t (*dir_stats)(void *ctx, const char *path, size_t *out_bytes,
+                           size_t *out_files);
+    esp_err_t (*ensure_dir)(void *ctx, const char *path);
+    esp_err_t (*free_space)(void *ctx, const char *path, size_t *out_free_bytes);
 } core_storage_backend_t;
 
 typedef struct {
@@ -55,5 +65,15 @@ esp_err_t core_storage_build_area_path(const char *app_id, core_storage_area_t a
                                        char *out, size_t out_size);
 esp_err_t core_storage_build_app_path(const char *app_id, core_storage_area_t area,
                                       const char *rel_path, char *out, size_t out_size);
+
+typedef struct {
+    const core_storage_backend_t *backend;
+    uint8_t *work_buf;
+    size_t work_buf_size;
+    core_storage_app_registered_fn_t app_registered;
+    void *app_registered_ctx;
+} core_storage_config_t;
+
+esp_err_t core_storage_configure(const core_storage_config_t *config);
 
 #endif

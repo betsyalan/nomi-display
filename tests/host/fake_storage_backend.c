@@ -205,6 +205,64 @@ static esp_err_t fake_rename_file(void *ctx, const char *from, const char *to)
     return ESP_OK;
 }
 
+static esp_err_t fake_dir_stats(void *ctx, const char *path, size_t *out_bytes,
+                                size_t *out_files)
+{
+    fake_storage_backend_t *fake = ctx;
+    if (fake == NULL || path == NULL || path[0] == '\0' || out_bytes == NULL
+        || out_files == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    esp_err_t error = ESP_OK;
+    if (take_fault(fake, FAKE_STORAGE_OP_DIR_STATS, path, &error)) {
+        return error;
+    }
+    size_t bytes = 0;
+    size_t files = 0;
+    size_t prefix_len = strlen(path);
+    for (size_t i = 0; i < FAKE_STORAGE_MAX_FILES; ++i) {
+        const fake_storage_file_t *file = &fake->files[i];
+        if (file->used && strncmp(file->path, path, prefix_len) == 0
+            && file->path[prefix_len] == '/') {
+            bytes += file->size;
+            files += 1;
+        }
+    }
+    if (files == 0) {
+        return ESP_ERR_NOMI_NOT_FOUND;
+    }
+    *out_bytes = bytes;
+    *out_files = files;
+    return ESP_OK;
+}
+
+static esp_err_t fake_ensure_dir(void *ctx, const char *path)
+{
+    fake_storage_backend_t *fake = ctx;
+    if (fake == NULL || path == NULL || path[0] == '\0') {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    esp_err_t error = ESP_OK;
+    if (take_fault(fake, FAKE_STORAGE_OP_ENSURE_DIR, path, &error)) {
+        return error;
+    }
+    return ESP_OK;
+}
+
+static esp_err_t fake_free_space(void *ctx, const char *path, size_t *out_free_bytes)
+{
+    fake_storage_backend_t *fake = ctx;
+    if (fake == NULL || path == NULL || path[0] == '\0' || out_free_bytes == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    esp_err_t error = ESP_OK;
+    if (take_fault(fake, FAKE_STORAGE_OP_FREE_SPACE, path, &error)) {
+        return error;
+    }
+    *out_free_bytes = fake->free_space_bytes;
+    return ESP_OK;
+}
+
 void fake_storage_init(fake_storage_backend_t *fake)
 {
     memset(fake, 0, sizeof(*fake));
@@ -214,6 +272,10 @@ void fake_storage_init(fake_storage_backend_t *fake)
     fake->backend.write_file = fake_write_file;
     fake->backend.remove_file = fake_remove_file;
     fake->backend.rename_file = fake_rename_file;
+    fake->backend.dir_stats = fake_dir_stats;
+    fake->backend.ensure_dir = fake_ensure_dir;
+    fake->backend.free_space = fake_free_space;
+    fake->free_space_bytes = 3u * 1024u * 1024u;
 }
 
 bool fake_storage_seed(fake_storage_backend_t *fake, const char *path,
@@ -294,5 +356,12 @@ void fake_storage_short_read_next(fake_storage_backend_t *fake)
 {
     if (fake != NULL) {
         fake->short_read_next = true;
+    }
+}
+
+void fake_storage_set_free_space(fake_storage_backend_t *fake, size_t free_bytes)
+{
+    if (fake != NULL) {
+        fake->free_space_bytes = free_bytes;
     }
 }
