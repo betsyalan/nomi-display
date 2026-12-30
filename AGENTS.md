@@ -8,6 +8,7 @@
 - 工程实现与评审以 `docs/design/` 的规格为准；规格 v0.1 为设计基线，待用户评审/冻结。规格变更需同步更新对应版本、ADR 与测试条款，不静默偏离。
 - 批准后的下一步：先做框架，再完成原生 **Today** APP 来验证框架。Custom、Nomi APP、AI 在其后。
 - 第一份实施计划 [设计门禁与追溯基础](docs/superpowers/plans/2026-12-30-design-guardrails.md) 已按 `executing-plans` 完成（2026-12-30）；下一个计划（框架等）未经用户确认前，不得开始对应实现。
+- 下一份 [框架主机基础](docs/superpowers/plans/2026-12-30-framework-host-config.md) 计划已用 `writing-plans` 编写，**待用户评审**；它只覆盖主机可测的 `core_common`/`core_config` 校验基础，完整框架拆分为多份计划（见该计划 Scope）。未经确认不得执行。
 
 ## 开发工作流（必须）
 

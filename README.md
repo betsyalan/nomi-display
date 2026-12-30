@@ -16,6 +16,7 @@ Nomi Display 的新项目仓库：面向 466×466 AMOLED 显示屏和 AI 助手�
 6. [docs/天气原生APP示例与执行流程.md](docs/天气原生APP示例与执行流程.md) — 原生模块结构示例。
 7. [docs/apps/README.md](docs/apps/README.md) — APP 设计文档入口（每个 APP 一个目录；当前含 Today 首期设计草案）。
 8. [docs/design/09-开发流程与设计同步规范.md](docs/design/09-开发流程与设计同步规范.md) · [docs/design/10-自动化门禁与追溯设计.md](docs/design/10-自动化门禁与追溯设计.md) — 开发流程、设计同步规则与自动化门禁设计；第一份实施计划见 [设计门禁计划](docs/superpowers/plans/2026-12-30-design-guardrails.md)（已完成；门禁脚本/测试/CI 配置已落地）。
+9. [docs/superpowers/plans/2026-12-30-framework-host-config.md](docs/superpowers/plans/2026-12-30-framework-host-config.md) — **框架主机基础实施计划（待评审）**：`core_common` 错误码、`core_config` schema/单值校验与主机 C 测试；完整框架按计划 Scope 拆分为多份计划。
 
 项目与产品统一称 **Nomi Display**（仓库 `nomi-display`）。计划中的原生 APP 为 Today、Custom、**Nomi APP**（表情/状态机，内部 id `nomi`）与 AI（原 Voice 改名）。旧项目仅作本机行为参考。
 
