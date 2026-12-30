@@ -1,0 +1,281 @@
+# 02 App 框架与 SDK 规范
+
+> 状态：v0.1 设计基线（待评审）  
+> 相关：[01-系统架构与线程模型](01-系统架构与线程模型.md)、[03-Core服务接口规范](03-Core服务接口规范.md)、[05-数据与存储格式规范](05-数据与存储格式规范.md)、[ADR-0004](adr/0004-系统页面与APP回退.md)
+
+## 1. 目标与范围
+
+定义原生 APP 的编译期描述、注册、生命周期、激活作用域、配置/动作接口、线程/内存所有权与边界检查。所有首期及后续 APP 必须遵守；增删或修改 APP 不得要求修改已有 APP 的内部源码（`FR-APP-15`、`NFR-02`）。
+
+不包含：具体 APP 页面内容、Today 配置字段的最终清单、管理中心表单外观（分别属于 APP UI 规范、06）。
+
+## 2. 公共头与命名
+
+```c
+/* APP 作者唯一入口；内部 include 公开 Core 头 */
+#include "app_sdk.h"
+```
+
+`app_sdk.h` 应转出 APP 所需的公开类型与 API：
+
+- `nomi/errors.h`：错误码（`core_common`）；
+- `nomi/config.h`：`core_config_setting_t` 等 schema 类型与核心/APP 配置只读接口；
+- `nomi/ui.h`：主题/字体/安全区/UI 投递与作用域；
+- `nomi/weather.h`、`nomi/time.h`、`nomi/storage.h`、`nomi/log.h`：Core 服务公开 API。
+
+APP 自己的私有头只能放在 `components/apps/<id>/` 的私有 include 目录；不得被其他 APP/Core include（见 01 ARC-01/05）。
+
+## 3. Descriptor（编译期静态描述）
+
+**SDK-01** 每个 APP 必须导出一个 `const app_descriptor_t` 静态常量，符号名由 APP 自己定义，并在 `main/app_registry.c` 中登记；不得在运行时构造/修改 Descriptor。
+
+```c
+/* 接口草案；最终字段名在 Phase 0 冻结 */
+#define APP_SDK_VERSION 1u
+#define APP_ID_MAX_LEN 24
+#define APP_SETTINGS_MAX 32
+#define APP_ACTIONS_MAX 8
+
+typedef struct app_descriptor {
+    uint32_t sdk_version;                /* 必须等于 APP_SDK_VERSION */
+    const char *id;                      /* [a-z][a-z0-9_]{0,23}，全局唯一 */
+    const char *version;                 /* 语义化版本；随固件发布 */
+    const char *name_zh;                 /* 非空、UTF-8 */
+    const char *name_en;                 /* 非空、UTF-8 */
+    const char *icon;                    /* 资源名；可 NULL */
+
+    int default_order;                   /* 默认排序值，较小在前 */
+    bool default_enabled;                /* 默认是否启用 */
+
+    uint32_t settings_version;           /* 配置 schema 版本；>=1 */
+    const core_config_setting_t *settings; /* 可 NULL（count=0） */
+    size_t settings_count;               /* <= APP_SETTINGS_MAX */
+
+    const app_action_desc_t *actions;    /* 可 NULL（count=0） */
+    size_t actions_count;                /* <= APP_ACTIONS_MAX */
+
+    esp_err_t (*activate)(app_ctx_t *ctx);
+    void (*deactivate)(app_ctx_t *ctx);
+    void (*on_config)(app_ctx_t *ctx);   /* 可 NULL */
+} app_descriptor_t;
+
+typedef struct app_action_desc {
+    const char *id;                      /* [a-z][a-z0-9_]{0,31}，APP 内唯一 */
+    const char *title_zh;
+    const char *title_en;
+    const char *confirm_zh;              /* 可 NULL；非空表示管理中心需二次确认 */
+    const char *confirm_en;
+    esp_err_t (*handler)(app_action_ctx_t *ctx);
+} app_action_desc_t;
+```
+
+字段约束（**SDK-02**）：
+
+- `id`：正则 `^[a-z][a-z0-9_]{0,23}$`，不超过 24 字节；APP 集合内唯一；固件发布后应保持稳定（配置/数据按 id 寻址）。
+- `version`：`MAJOR.MINOR.PATCH` 形式的语义化版本；只用于诊断/管理展示，不构成运行时兼容承诺。
+- `name_zh`/`name_en`：非空 UTF-8，单条 ≤ 96 字节；`icon` 可为空。
+- `settings_version` ≥ 1；配置 schema 的每个字段由 `core_config_setting_t` 描述（见 03 §5）；字段 id 在 APP 内唯一，正则 `^[a-z][a-z0-9_]{0,31}$`。
+- settings 上限：32 个字段；序列化 `values` 上限 8 KiB；文件上限 16 KiB。枚举选项不超过 8 个；标签/帮助文本长度由 03 的 schema 限制约束。
+- actions 上限 8 个；id 正则 `^[a-z][a-z0-9_]{0,31}$` 且 APP 内唯一；`title_*` 非空；`handler` 非空。
+- 所有字符串、schema、actions 数组必须是静态生命周期（编译期常量或只读存储），不得指向运行期堆/栈。
+
+**SDK-03** 启动时 App Shell/`core_config` 必须校验 Descriptor：sdk 版本、id 格式与唯一性、必填回调/字符串、schema 自洽（默认值在范围/选项内、枚举值唯一、类型合法）、动作唯一性、数量/字节上限。校验失败的 APP 必须被排除并记录错误，不影响其他 APP；重复 id 时保留先登记项并排除后续项（Phase 0 可在构建期用静态检查提前失败）。
+
+**SDK-04** Descriptor 的 `settings`/`actions` 是唯一设备上报给管理中心的 APP 配置/动作来源；管理中心不得手写某个 APP 的专用表单（`FR-CFG-03`、`FR-CFG-08`）。
+
+### 3.1 `app_ctx_t` 与 SDK 入口
+
+`app_ctx_t` 是不透明句柄，由 App Shell 在一次激活中创建，只能在 UI 任务中使用（除非 API 明确说明可跨任务）。SDK 提供：
+
+```c
+/* 生命周期/上下文 */
+const char *app_ctx_app_id(const app_ctx_t *ctx);
+lv_obj_t *app_ctx_root(const app_ctx_t *ctx);
+
+/* 只读配置（值来自当前生效配置；线程安全，可在 UI 任务调用） */
+esp_err_t app_config_get_bool(const app_ctx_t *ctx, const char *key, bool *out);
+esp_err_t app_config_get_int(const app_ctx_t *ctx, const char *key, int32_t *out);
+esp_err_t app_config_get_number(const app_ctx_t *ctx, const char *key, double *out);
+esp_err_t app_config_get_string(const app_ctx_t *ctx, const char *key,
+                                char *out, size_t *inout_len);
+esp_err_t app_config_get_enum(const app_ctx_t *ctx, const char *key,
+                              char *out, size_t *inout_len);
+
+/* UI 投递：任意任务可调用；回调在 UI 任务执行；队列满返回错误 */
+typedef void (*app_ui_fn_t)(void *arg);
+esp_err_t app_post_ui(app_ctx_t *ctx, app_ui_fn_t fn, void *arg);
+
+/* 天气订阅（见 03 §6；回调在 UI 任务执行） */
+esp_err_t app_weather_subscribe(app_ctx_t *ctx, core_weather_cb_t cb,
+                                void *user_ctx, core_weather_sub_t *sub);
+esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
+
+/* APP 自己的状态/缓存（只能访问自己的命名空间；见 03 §7、05） */
+esp_err_t app_storage_read(const app_ctx_t *ctx, core_storage_area_t area,
+                           const char *rel_path, void *buf, size_t *len);
+esp_err_t app_storage_write(const app_ctx_t *ctx, core_storage_area_t area,
+                            const char *rel_path, const void *data, size_t len);
+esp_err_t app_storage_delete(const app_ctx_t *ctx, core_storage_area_t area,
+                             const char *rel_path);
+```
+
+- `app_ctx_app_id` 返回的字符串在激活期间有效；APP 可在 `deactivate` 前使用。
+- `app_ctx_root` 返回 Shell 提供的 LVGL 容器；APP 只能在该子树内创建/管理控件，不得删除/重建根或修改系统级对象（SDK-05）。
+- `inout_len` 是输入/输出长度：调用方传入缓冲区容量，成功时写回实际字节长度（含 NUL 终止符）；缓冲区不足必须返回 `ESP_ERR_NOMI_BUFFER_TOO_SMALL` 并写回所需长度（03 API-03）。配置读取不访问磁盘，不阻塞（SDK-06）。
+- `app_post_ui` 等价于把回调投递到当前激活作用域；`ctx` 在作用域销毁后无效，调用方不得再使用（见 [01 ARC-15](01-系统架构与线程模型.md)）。
+- 存储 API 只允许 `state`/`cache` 区域，路径校验与大小限制由 `core_storage` 执行；`config` 不在可写范围（SDK-07）。
+
+## 4. 生命周期
+
+### 4.1 状态机
+
+App Shell 为 App Registry 中每个有效 APP 维护状态（APP 自身无需实现状态机）：
+
+| 状态 | 含义 | 进入条件/动作 |
+| --- | --- | --- |
+| `REGISTERED` | 编译进固件且 Descriptor 有效 | 启动校验完成后；尚未启用 |
+| `DISABLED` | 被本地配置禁用 | 配置禁用；代码仍在固件，不显示、不激活 |
+| `INACTIVE` | 启用但不在前台 | 未激活或已 `deactivate` 完成 |
+| `ACTIVATING` | 正在创建 UI/订阅 | Shell 创建激活作用域，UI 任务调用 `activate(ctx)` |
+| `ACTIVE` | 当前前台 APP | `activate` 返回 `ESP_OK`；可接收 `on_config`、输入和投递回调 |
+| `DEACTIVATING` | 正在释放 | 任何切换到系统页面/启动器/其他 APP/禁用时；UI 任务调用 `deactivate(ctx)` |
+| `FAILED` | 激活失败 | `activate` 返回错误/校验失败；已清理，记录错误；回到启动器 |
+
+允许的转换（单一路径，禁止跳步）：
+
+```text
+REGISTERED ──(启用)──> INACTIVE ──(打开)──> ACTIVATING ──成功──> ACTIVE
+     │                     ▲                     │失败              │
+     └──(禁用)──> DISABLED │                     ▼                  │(系统页面/切换/禁用/返回)
+                           └── DEACTIVATING <──────┘                  │
+ACTIVE ──(请求退出/切换/系统页面/禁用)──> DEACTIVATING ──完成──> INACTIVE（或 DISABLED）
+ACTIVATING ──失败──> FAILED ──(记录/回启动器)──> INACTIVE
+```
+
+**SDK-08** 进入 `ACTIVATING` 前必须已创建新的激活作用域；进入 `DEACTIVATING` 时必须先阻止新的 UI 投递/订阅生效。`deactivate` 返回后销毁作用域并删除 UI 根子树的所有子对象；不要求 APP 在 `deactivate` 中手动删除作用域内的 LVGL 对象（但 APP 必须删除自己创建的 LVGL timer 和非根子树资源）。
+
+**SDK-09** 同一时刻只允许一个 `ACTIVE` APP；`activate`/`deactivate` 必须在 UI 任务串行调用，不得重入。Shell 在 `activate` 返回错误后仍调用 `deactivate` 进行清理；因此 `deactivate` 必须能处理“active 从未成功”的部分初始化状态。`deactivate` 不得阻塞/等待可能再次投递的回调。
+
+### 4.2 回调契约
+
+| 回调 | 调用任务/时机 | 必须/禁止 |
+| --- | --- | --- |
+| `activate(ctx)` | UI 任务；作用域有效、`ctx->root` 为空容器 | 创建 UI（全部对象为 `root` 后代）、读取配置、订阅天气；返回 `ESP_OK` 或错误；不得阻塞网络/磁盘长操作；目标耗时 ≤ 100 ms（Phase 0 校准） |
+| `deactivate(ctx)` | UI 任务；进入时不再接受新投递；可处理部分初始化 | 释放非 LVGL 资源、删除自己创建的 LVGL timer、取消订阅（作用域也会兜底取消）；不得访问已释放对象；不得调用会阻塞的 API |
+| `on_config(ctx)` | UI 任务；仅在 `ACTIVE` 且一次配置成功持久化并生效后调用；可 NULL | 用 SDK 读取新配置并刷新 UI；不得写配置/触发阻塞操作；可被多次调用；可为空（则下次激活时才读取新值） |
+| 动作 `handler(action_ctx)` | `action_work` 任务；可能在 APP 非激活时调用 | 不得操作 LVGL；只使用 Core/APP 数据；用 `app_action_ctx_post_ui` 更新活动 UI；有界完成（目标 ≤ 2 s，硬超时 5 s） |
+
+**SDK-10** 显式传入的 `user_ctx`/`arg` 的生命周期由 APP 负责：APP 在 `deactivate`/取消订阅后不得依赖尚未执行的回调；作用域销毁会丢弃待处理回调，但 APP 自己分配并传给回调的内存必须在释放前处理（或在回调中使用受作用域保护的对象）。推荐把 UI 对象作为游标，在回调执行时校验作用域/对象仍有效；不得假设投递一定执行。
+
+### 4.3 配置变更时序
+
+```text
+管理中心/LAN或USB请求 app.patch_config
+  → control_work：校验 → core_config 持久化（原子写）→ 更新内存有效值/generation
+  → 返回 RPC 成功（含新 generation）
+  → 若 APP 当前 ACTIVE：Shell 向 UI 任务投递一次 on_config（可靠、可重试/合并）
+  → UI 任务调用 on_config(ctx)；APP 重新读取配置并刷新
+```
+
+- **SDK-11** 持久化成功之前，有效配置不得对 APP 可见；写入失败时保持旧值。`on_config` 可能在 RPC 响应之后执行，管理中心不得假设响应返回时 UI 已刷新。
+- **SDK-12** 配置变更通知按 APP 合并：同一 APP 的多次连续更新可由一次 `on_config` 覆盖；APP 必须以“读取当前有效值”为准，不依赖回调次数或旧值。
+- **SDK-13** APP 非激活时收到配置更新只持久化，不回调；下次 `activate` 时通过 `app_config_get_*` 读取新值。
+
+## 5. 动作
+
+- **SDK-14** 动作只能在 Descriptor 中静态声明；每个动作必须是 APP 实现的 C 函数。管理中心/设备只能触发已声明动作，不能发送自由脚本/命令（`FR-CFG-07/08`）。
+- **SDK-15** 动作在 `action_work` 执行，可能没有活动 UI；`app_action_ctx_app_id()` 总可用；`app_action_ctx_get_active()` 获取当前活动 `app_ctx_t`（无则 NULL，仅回调期间有效）；`app_action_ctx_post_ui()` 仅在有活动 UI 时投递。动作内部可以调用 Core 服务（配置只读、存储读写等），但不得阻塞超过预算。
+- **SDK-16** 动作调用不自动重试；可能非幂等（如清除记忆），控制面只在用户/中心显式请求时调用。动作结果通过 RPC 返回；错误码和可读错误信息由 control backend/APP 映射，日志不得包含敏感数据。
+- **SDK-17** 若动作可能修改核心秘密/敏感配置，应改为控制面专门的 USB-only 方法或要求管理中心二次确认；不得通过通用动作绕过传输策略（见 04 方法元数据）。
+
+## 6. 注册、启用/排序与当前 APP
+
+### 6.1 注册表
+
+```c
+/* main/app_registry.c：唯一登记处（示意） */
+extern const app_descriptor_t today_app;
+const app_descriptor_t *const g_app_registry[] = { &today_app, NULL };
+```
+
+- **SDK-18** APP 集合在固件构建时固定；不存在运行期安装/卸载/更新或单 APP 回滚。新增 APP 需要：新建模块、导出 Descriptor、在 `app_registry.c` 登记一行、更新构建依赖；不得修改已有 APP 内部文件（`FR-APP-01/14/15`）。
+- **SDK-19** App Registry 提供只读迭代 API（由 `app_shell` 持有实现）：`app_registry_count()`、`app_registry_get(index)`；返回的 Descriptor 指针在固件生命周期内有效。不得通过外部符号直接遍历具体 APP。
+
+### 6.2 启用/排序/当前 APP
+
+- 本地持久化状态在 NVS `nomi_cfg`/`apps`（格式见 05）；包含每个 APP 的启用覆盖（未设置用 Descriptor `default_enabled`）、显示顺序（未在顺序列表中的 APP 排在其后，按 `default_order` 升序、id 字典序升序）、`current`（最后一次成功激活的 APP id，可为空）。
+- **SDK-20** 启动器显示：仅显示有效且启用的 APP，按有效顺序排列；禁用只是隐藏/停止 UI，代码不卸载（`FR-APP-07/11`）。系统页面不进入注册表。
+- **SDK-21** 禁用当前 APP 必须先让 Shell 回到启动器并完成 `deactivate`，再持久化禁用；重新启用不自动切回该 APP。排序改变不干扰当前激活的 APP。
+- **SDK-22** 当前 APP 在激活成功后持久化；激活失败/APP 不存在/被禁用/被新固件移除时，启动恢复回启动器并清除当前记录。系统页面/启动器的临时打开不清空“最后成功 APP”记录（ADR-0004）。
+- **SDK-23** `app.set_current` 等控制面方法不直接操作 LVGL；由 Shell 在 UI 任务执行切换并在完成后回报（见 04）。设备本地启动器与中心请求使用同一生命周期入口。
+
+## 7. 线程、内存与所有权
+
+- **SDK-24** APP 不创建任何持久任务/线程；只使用 UI 任务上的 LVGL timer、提供的 Core 服务，以及作为 Descriptor 动作被调用的 `action_work` 执行。违反者视为缺陷。
+- **SDK-25** APP 的所有 LVGL 对象必须是 `app_ctx_root(ctx)` 的后代；Shell 在 `deactivate` 返回后删除整个子树。APP 若自行提前删除部分对象，必须确保不再使用；不得删除根或把对象挂到根之外的父级。
+- **SDK-26** APP 在 `deactivate` 必须释放：自己创建的 LVGL timer、自己分配的堆内存、文件句柄（若使用了受管流式 API，首期无）、以及任何非作用域资源；作用域自动丢弃待处理投递和订阅，但 APP 不应依赖其执行顺序。
+- **SDK-27** 配置 getter 返回副本或只读内部快照，所有权属于 Core，APP 不得释放/修改；字符串指针在回调/调用期间有效，跨调用需复制。Descriptor 的字符串/数组为静态生命周期。
+- **SDK-28** APP 的编译/运行资源预算在 Phase 0 记录（栈无 APP 任务；LVGL/堆由 UI 任务统计）；运行期监测集成到框架测试，不提供每 APP 硬隔离。
+
+## 8. 最小 APP 结构（示意，不是实现）
+
+```text
+components/apps/today/
+├── CMakeLists.txt          # REQUIRES app_sdk；不依赖其他 APP
+├── include/today_app.h     # 仅导出 descriptor 声明，给 app_registry 使用
+└── src/
+    ├── today_app.c         # descriptor、activate/deactivate/on_config、schema
+    └── today_ui.c          # 本 APP 的 LVGL 页面（private）
+```
+
+```c
+/* 仅示意形态；最终签名在 Phase 0 冻结 */
+static esp_err_t today_activate(app_ctx_t *ctx)
+{
+    lv_obj_t *root = app_ctx_root(ctx);
+    /* 在 root 内创建 Today UI；订阅 Core Weather；读取配置 */
+    return ESP_OK;
+}
+
+static void today_deactivate(app_ctx_t *ctx) { (void)ctx; /* 删除 timer/释放非 LVGL 资源 */ }
+static void today_on_config(app_ctx_t *ctx)  { (void)ctx; /* 读取新配置并刷新 */ }
+
+const app_descriptor_t today_app = {
+    .sdk_version = APP_SDK_VERSION,
+    .id = "today",
+    .version = "1.0.0",
+    .name_zh = "Today",
+    .name_en = "Today",
+    .default_order = 10,
+    .default_enabled = true,
+    .settings_version = 1,
+    .settings = today_settings,
+    .settings_count = sizeof(today_settings) / sizeof(today_settings[0]),
+    .activate = today_activate,
+    .deactivate = today_deactivate,
+    .on_config = today_on_config,
+};
+```
+
+## 9. 边界检查与验收
+
+**SDK-29** 构建/静态检查必须验证以下内容（Phase 1 实现脚本，07 定义测试项）：
+
+1. `apps/*` 只能 include 自己的私有头和 `app_sdk`/公开 Core 头；不得 include 其他 APP 私有头。
+2. `core_*` 与 `app_shell` 不 include `apps/*` 私有头；`core_*` 不 include `app_sdk` 或 `app_shell`。
+3. App Shell/Core 不含具体 APP id 的业务分支；APP 集合唯一来源是 `app_registry.c`。
+4. 每个 APP 的 Descriptor/schema 通过合法性校验；schema 限制满足 03 §5。
+5. 切换/退出后 APP 订阅、timer、UI 子对象无泄漏/悬挂回调（测试项见 07）。
+
+**SDK-30** 首期 Today 验收相关约束：Today 必须只依赖公开 SDK/Core；其激活/停用可重复执行；管理中心离线时仍可通过 Core 读取本地时间/农历与天气缓存；其它 APP（Custom/Dotii/AI）未实现时不注册、不显示、不加载 legacy adapter。
+
+## 10. 需求追溯
+
+| 需求 | 本规格条款 |
+| --- | --- |
+| FR-APP-01/02/14/15 | SDK-01/02/04/18 |
+| FR-APP-03/04/05/06 | SDK-08/09/21/22/23/25、01 ARC-20/22 |
+| FR-APP-07/08/09/10/11 | SDK-07/20/24/26、01 ARC-09/10 |
+| FR-APP-12/13/16/17 | SDK-10/12/13/14/24、01 ARC-11/12 |
+| FR-CFG-01..08 | SDK-04/11/12/14/15/16/17、03 §5 |
+| NFR-02/03/04 | SDK-29、ARC-01/02/32/34 |

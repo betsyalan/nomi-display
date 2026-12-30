@@ -4,6 +4,8 @@
 > 说明：本文是原生模块架构示例，不是已实现代码；App Descriptor/App SDK 的精确签名在 Phase 0 冻结。旧的 Lua 天气示例已被本稿取代。  
 > 示例 APP：`weather_detail`（“天气详情”），作为独立的原生 APP，不替代内置 Today 天气页。
 
+> 工程规格见 [design/README.md](design/README.md)（v0.1，2026-12-30，待评审）。本文代码块是结构示意，不是最终 API；正式接口/线程/数据格式以规格为准，`weather_detail` 仍不是首期产品 APP。
+
 ## 1. 这个例子是什么
 
 `weather_detail` 是一个**编译进固件的原生 C APP 模块**：

@@ -2,17 +2,18 @@
 
 Nomi Display 的新项目仓库：面向 466×466 AMOLED 显示屏和 AI 助手、从零构建的 ESP32-S3 固件及可选管理中心。
 
-> **当前状态：设计/计划阶段。** 尚未实现任何固件或管理中心代码。未得到用户明确批准前，不要开始实现。
+> **当前状态：设计/计划阶段。** 已建立 [docs/design/](docs/design/README.md) 工程规格 v0.1（待评审）；尚未实现任何固件或管理中心代码。未得到用户明确批准前，不要开始实现。
 >
 > 旧 `dotii-display` 代码只保存在本机作为行为参考，不属于本仓库；不保留旧版兼容适配层，也不保留旧格式兼容。
 
 ## 从这里开始
 
 1. [docs/CONTEXT_HANDOFF.md](docs/CONTEXT_HANDOFF.md) — 当前状态、决策与下一步。
-2. [docs/APP平台需求与架构设计.md](docs/APP平台需求与架构设计.md) — v0.8 架构与需求。
-3. [docs/框架设计与首期实施计划.md](docs/框架设计与首期实施计划.md) — 先框架、先 Today。
-4. [docs/待实现APP与功能清单.md](docs/待实现APP与功能清单.md) — 其余 APP、功能和设计任务。
-5. [docs/天气原生APP示例与执行流程.md](docs/天气原生APP示例与执行流程.md) — 原生模块示例。
+2. [docs/design/README.md](docs/design/README.md) — **工程规格**：系统架构与线程、App 框架/SDK、Core 接口、控制面协议、数据与存储格式、管理中心、测试验收；实现与评审以规格为准。
+3. [docs/APP平台需求与架构设计.md](docs/APP平台需求与架构设计.md) — v0.8 产品需求与架构背景。
+4. [docs/框架设计与首期实施计划.md](docs/框架设计与首期实施计划.md) — 先框架、先 Today 的阶段计划。
+5. [docs/待实现APP与功能清单.md](docs/待实现APP与功能清单.md) — 其余 APP、功能和设计任务。
+6. [docs/天气原生APP示例与执行流程.md](docs/天气原生APP示例与执行流程.md) — 原生模块结构示例。
 
 项目与产品统一称 **Nomi Display**（仓库 `nomi-display`）。文档中的 **Dotii** 指计划中的 Dotii 原生 APP（表情/状态机）；旧项目目录仍称 `dotii-display`。原 Voice APP 现在名为 **AI APP**。
 

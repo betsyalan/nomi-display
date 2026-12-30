@@ -1,0 +1,519 @@
+# 03 Core 服务接口规范
+
+> 状态：v0.1 设计基线（待评审）  
+> 相关：[01-系统架构与线程模型](01-系统架构与线程模型.md)、[02-App框架与SDK规范](02-App框架与SDK规范.md)、[04-控制面协议规范](04-控制面协议规范.md)、[05-数据与存储格式规范](05-数据与存储格式规范.md)
+
+本文中的结构体/函数签名是**接口契约草案**，最终签名在 Phase 0 冻结。任何破坏兼容的修改必须升 API/协议/数据版本并更新测试。
+
+## 1. 约定
+
+### 1.1 错误与返回值
+
+- **API-01** 公共 API 返回 `esp_err_t`；成功 `ESP_OK`，失败用 ESP-IDF 标准错误或本项目的 `ESP_ERR_NOMI_*`。调用方必须处理错误。禁止以特殊值（如返回 NULL 且无错误码）静默失败。
+- 自定义错误码定义在 `core_common`（`components/core_common/include/nomi/errors.h`）：
+
+```c
+#define ESP_ERR_NOMI_BASE                 0x20000
+#define ESP_ERR_NOMI_NOT_READY           (ESP_ERR_NOMI_BASE + 1)  /* 未初始化/作用域失效/无数据 */
+#define ESP_ERR_NOMI_NOT_FOUND           (ESP_ERR_NOMI_BASE + 2)  /* 键/APP/文件不存在 */
+#define ESP_ERR_NOMI_QUEUE_FULL          (ESP_ERR_NOMI_BASE + 3)  /* UI 投递队列满 */
+#define ESP_ERR_NOMI_BUFFER_TOO_SMALL    (ESP_ERR_NOMI_BASE + 4)  /* 输出缓冲不足 */
+#define ESP_ERR_NOMI_VALIDATION          (ESP_ERR_NOMI_BASE + 5)  /* schema/值校验失败 */
+#define ESP_ERR_NOMI_SCHEMA_VERSION      (ESP_ERR_NOMI_BASE + 6)  /* schema/格式版本不匹配 */
+#define ESP_ERR_NOMI_CONFLICT            (ESP_ERR_NOMI_BASE + 7)  /* generation 冲突 */
+#define ESP_ERR_NOMI_STORAGE_IO          (ESP_ERR_NOMI_BASE + 8)  /* 存储 I/O/挂载异常 */
+#define ESP_ERR_NOMI_STORAGE_FULL        (ESP_ERR_NOMI_BASE + 9)  /* 全局空间不足 */
+#define ESP_ERR_NOMI_QUOTA               (ESP_ERR_NOMI_BASE + 10) /* 单 APP/单文件配额超限 */
+#define ESP_ERR_NOMI_BUSY                (ESP_ERR_NOMI_BASE + 11) /* 资源忙/限流 */
+#define ESP_ERR_NOMI_UNAVAILABLE         (ESP_ERR_NOMI_BASE + 12) /* 服务/网络/提供方不可用 */
+#define ESP_ERR_NOMI_TIMEOUT             (ESP_ERR_NOMI_BASE + 13) /* 超时 */
+#define ESP_ERR_NOMI_FORBIDDEN           (ESP_ERR_NOMI_BASE + 14) /* 归属/传输权限拒绝 */
+#define ESP_ERR_NOMI_UNSUPPORTED         (ESP_ERR_NOMI_BASE + 15) /* 不支持的能力/范围 */
+#define ESP_ERR_NOMI_SECRET_MISSING      (ESP_ERR_NOMI_BASE + 16) /* 所需秘密未配置 */
+```
+
+- **API-02** 值/参数校验必须在修改任何状态之前完成；失败调用不得留下部分更新。持久化写失败时，内存中的有效配置/状态保持旧值（见 05）。
+- **API-03** 输出参数在失败时不得被调用方依赖；需要返回长度的 API 在缓冲不足时返回 `ESP_ERR_NOMI_BUFFER_TOO_SMALL` 并写出所需长度（本规范的 `size_t *len` 为输入/输出）；不得越界写。
+
+### 1.2 线程归属（总表）
+
+| API/服务 | 允许调用任务 | 阻塞 | 回调/异步入队 |
+| --- | --- | --- | --- |
+| `core_ui` 大部分函数（创建/修改 LVGL、theme/font 等） | **仅 UI 任务** | 否（应短） | — |
+| `core_ui_scope_post` | 任意任务 | 否 | 回调在 UI 任务执行 |
+| `core_ui_scope_create/destroy`（Shell 内部） | UI 任务（destroy 必须在 UI 任务） | 否 | — |
+| `core_config` 读取/校验 | 任意任务（读取为内存快照） | 否 | — |
+| `core_config` 写入（控制面内部） | `control_work`（串行） | 可阻塞（文件写） | 提交后触发 listener/UI 投递 |
+| `core_storage` 文件 API | 任意任务（阻塞）；APP 不得从 UI 回调执行大文件 I/O | 是 | — |
+| `core_storage` NVS（内部） | Core 服务 | 是（短） | — |
+| `core_time` 查询/农历 | 任意任务 | 否 | SNTP 在 IDF 内部任务更新状态 |
+| `core_weather_get_snapshot` | 任意任务 | 否 | — |
+| `core_weather_subscribe/unsubscribe` | UI 任务（与作用域绑定） | 否 | 回调在 UI 任务；由 scope 投递 |
+| `core_weather_request_refresh` | 任意任务 | 否 | 工作线程异步刷新 |
+| `core_net_get_status` | 任意任务 | 否 | — |
+| `core_net_http_get` | 工作线程（weather/其他 Core 后台任务），**不得在 UI 任务** | 是（受超时/大小限制） | — |
+| `app_sdk` 的 `app_config_get_*` | UI 任务（也可在动作上下文读取） | 否 | — |
+| `app_sdk` 的 `app_post_ui` | 任意任务 | 否 | 回调在 UI 任务，受作用域取消 |
+| 动作 handler | `action_work` | 允许有界阻塞 | 不得操作 LVGL |
+| 控制面 handler | `control_work` | 允许有界阻塞 | 不直接操作 LVGL；需要时向 UI 投递 |
+
+**API-04** 除表中明确允许的函数外，其他任务调用会被视为违反规格；Debug 构建应在 UI 入口做任务归属断言（`core_ui_is_ui_task()`）。
+
+### 1.3 内存所有权
+
+- **API-05** 所有 API 的输入缓冲区在调用返回前由调用方持有；除明确说明外，Core 不保留调用方指针。异步回调携带的数据：由 Core 提供的只读快照在回调期间有效，需要跨回调保存的由回调方复制。
+- **API-06** Descriptor 的静态字符串/schema/动作数组必须为静态生命周期；配置 getter 返回的字符串/值由 Core 拥有，只在调用期间/回调期间有效，APP 需跨调用保存时自行复制（`app_config_get_string/enum` 写入调用方缓冲）。
+- **API-07** 订阅/作用域句柄在销毁后不得再次使用；APP/调用方负责不访问已释放的 `app_ctx_t`/句柄。Core 必须防御性地拒绝已销毁句柄的投递（返回 `ESP_ERR_NOMI_NOT_READY`），不得访问已释放内存。
+
+## 2. `core_ui`
+
+### 2.1 职责与 API
+
+职责：LVGL 初始化与唯一 UI 任务、显示/输入驱动接入、主题/字体/安全区、共享控件、激活作用域与线程安全投递。不负责 APP 业务布局。
+
+```c
+/* nomi/ui.h（APP/Core 公共部分；内部 init 在 core_ui_internal.h） */
+typedef struct core_ui_scope core_ui_scope_t;
+typedef void (*core_ui_cb_t)(void *arg);
+
+bool core_ui_is_ui_task(void);
+
+/* 屏幕/安全区（初始化后只读，任意任务可调用） */
+typedef struct {
+    uint16_t width, height;              /* 466x466（以实际面板配置为准） */
+    uint16_t safe_x, safe_y, safe_w, safe_h; /* 内容安全矩形；圆屏时由主题计算 */
+    bool round;
+} core_ui_screen_info_t;
+const core_ui_screen_info_t *core_ui_screen_info(void);
+
+/* 主题/字体（UI 任务；返回值在主题切换前有效，只读） */
+typedef enum {
+    CORE_UI_FONT_BODY, CORE_UI_FONT_TITLE, CORE_UI_FONT_H1, CORE_UI_FONT_CAPTION,
+    CORE_UI_FONT_LABEL_BOLD
+} core_ui_font_role_t;
+const lv_font_t *core_ui_font(core_ui_font_role_t role);
+typedef enum {
+    CORE_UI_COLOR_BG, CORE_UI_COLOR_TEXT, CORE_UI_COLOR_TEXT_MUTED,
+    CORE_UI_COLOR_ACCENT, CORE_UI_COLOR_SURFACE, CORE_UI_COLOR_DANGER,
+    CORE_UI_COLOR_SUCCESS, CORE_UI_COLOR_WARNING
+} core_ui_color_role_t;
+lv_color_t core_ui_color(core_ui_color_role_t role);
+
+/* 共享控件（位于 core_ui_widgets.h；v1 清单语义见 2.2） */
+/* 例：nomi_button_create(parent, text, cb, user_ctx) 等，Phase 0 冻结具体签名 */
+
+/* 作用域：app_shell 在 activate 前创建、deactivate 返回后销毁（UI 任务） */
+core_ui_scope_t *core_ui_scope_create(void);       /* 内部/Shell 使用；可失败返回 NULL */
+void core_ui_scope_destroy(core_ui_scope_t *scope);/* 必须在 UI 任务调用；丢弃待处理投递 */
+
+/* 投递：任意任务可调用；非阻塞；回调在 UI 任务串行执行 */
+esp_err_t core_ui_scope_post(core_ui_scope_t *scope, core_ui_cb_t cb, void *arg);
+```
+
+- **API-08** UI 任务由 `core_ui` 创建并拥有；所有 LVGL 调用（除 `core_ui_scope_post`/查询类）必须在 UI 任务。`core_ui_scope_post` 必须非阻塞、可跨任务调用；队列满返回 `ESP_ERR_NOMI_QUEUE_FULL`；scope 已销毁返回 `ESP_ERR_NOMI_NOT_READY`。队列深度基线 32，单条投递不复制 `arg` 指向的数据。
+- **API-09** `core_ui_scope_destroy` 必须在 UI 任务调用，且必须在 APP `deactivate` 返回之后执行；销毁时丢弃该 scope 中尚未执行的回调并阻止后续投递。销毁后队列中遗留的 `arg` 指向的 APP 资源不由 Core 释放。
+- **API-10** 主题/字体/颜色/安全区由 `core_ui` 提供，APP 可以读取并组合；APP 不得修改全局主题/系统对象。修改字体/主题的来源为本地配置/系统页面（后续）；首期允许固定主题，但 API 形态保留。
+- **API-11** UI 任务栈、LVGL 周期、刷新策略、对象预算为 Phase 0 测量项；任何驱动/控件不得在非 UI 任务创建 LVGL 对象或调用 LVGL API。
+
+### 2.2 共享 UI Kit（v1 范围）
+
+提供可复用的 C/LVGL 封装，至少覆盖：文本/标签样式、按钮（触摸与按键焦点）、列表/滚动容器、卡片/面板、进度环、图标/状态占位、加载/错误/空状态。控件必须：
+
+- 使用 `core_ui` 主题/字体/安全区，不把颜色/字号写死在 APP 业务中（APP 可覆盖局部样式）；
+- 仅创建在传入的 parent 子树内，不操作系统级对象/全屏层；
+- 提供明确的创建/销毁/更新 API 和线程约定（全部 UI 任务）；
+- 不提供运行时白名单/脚本渲染路径；APP 可直接使用 LVGL 作自定义布局（`FR-APP-17`）。
+
+具体函数签名在 Phase 0 的 UI PoC 后冻结，并补充到本规格/独立 UI 控件文档；在这之前不得在代码中把未冻结的示意签名当作最终契约。
+
+## 3. `core_time`
+
+职责：SNTP 同步、时区、本地日期/时间、农历/干支本地计算；为 Today 与其它服务提供无中心依赖的时间源。
+
+```c
+/* nomi/time.h */
+typedef struct {
+    int16_t year;          /* 公历；完整年份 */
+    uint8_t month;         /* 1..12 */
+    uint8_t day;           /* 1..31 */
+    uint8_t hour, minute, second;
+    uint8_t weekday;       /* 0=Sunday .. 6=Saturday */
+    int32_t utc_offset_sec;/* 当前生效时区偏移（含夏令时，若有） */
+    bool valid;            /* 系统时间可信（本次上电已校准/有效 RTC） */
+    bool synced;           /* 本次上电 SNTP 最近一次成功或之后保持同步 */
+} core_time_local_t;
+
+typedef struct {
+    int16_t year;          /* 农历年 */
+    uint8_t month;         /* 1..12 */
+    uint8_t day;           /* 1..30 */
+    bool leap_month;
+    /* UTF-8 字符串，NUL 结尾；容量足够容纳常见值 */
+    char year_ganzhi[16];
+    char month_ganzhi[16];
+    char day_ganzhi[16];
+    char zodiac[8];
+} core_lunar_t;
+
+typedef enum {
+    CORE_TIME_SYNC_NONE = 0, /* 尚未尝试/无网络 */
+    CORE_TIME_SYNC_OK,
+    CORE_TIME_SYNC_FAILED
+} core_time_sync_state_t;
+
+typedef struct {
+    bool time_valid;
+    bool synced;
+    core_time_sync_state_t last_sync_state;
+    int64_t last_sync_epoch;   /* UTC 秒；从未成功为 0 */
+    int64_t last_sync_attempt_epoch;
+    esp_err_t last_error;      /* 最近一次同步错误；无则 ESP_OK */
+} core_time_status_t;
+
+esp_err_t core_time_get_local(core_time_local_t *out);     /* 任意任务，非阻塞 */
+esp_err_t core_time_get_status(core_time_status_t *out);   /* 任意任务，非阻塞 */
+esp_err_t core_time_get_lunar(const core_time_local_t *local, core_lunar_t *out);
+esp_err_t core_time_request_sync(void);                    /* 触发一次受控 SNTP 同步；非阻塞/限流 */
+```
+
+- **API-12** SNTP 是时间来源；启动/网络恢复时尝试同步，之后按固定周期（基线 6 小时，Phase 0 校准）重试；时间有效前不得让 TLS 校验使用错误时间（见 core_net/weather）。断网/同步失败保留本次上电已校准的 RTC 时间并标记 `synced=false`；无有效时间时 `valid=false`，UI 必须显示占位/未同步状态，不得把 1970 时间当作有效时间显示。
+- **API-13** 农历/干支由设备本地计算/查表，不访问网络/管理中心；支持公历范围基线 1900–2100（包含边界校验；越界返回 `ESP_ERR_NOMI_UNSUPPORTED`）。中文干支/生肖用 UTF-8 字符串返回；本地化展示文案由 APP 决定。
+- **API-14** 时区由核心配置 `timezone` 控制（初始枚举至少 `Asia/Shanghai`、`UTC`，映射到 POSIX TZ；后续新增时区按固件版本扩展并相应升级 schema）。时区变化后立即生效；不改变已同步的 UTC 时钟。手动校时不在首期默认能力内；若后续本地配置要求手动校时，必须单独规定来源/权限和同步状态语义。
+- **API-15** 时间/农历/状态查询可在任意任务调用，不阻塞；SNTP 回调只更新内部状态，不直接访问 LVGL/APP 回调。
+
+## 4. `core_net`
+
+职责：Wi-Fi STA 连接与状态、受控 HTTPS 客户端；为 `core_time`/`core_weather` 等提供网络能力。控制面服务器/鉴权在 `core_control`（04）。
+
+```c
+/* nomi/net.h */
+typedef enum {
+    CORE_NET_WIFI_UNCONFIGURED = 0,
+    CORE_NET_WIFI_DISCONNECTED,
+    CORE_NET_WIFI_CONNECTING,
+    CORE_NET_WIFI_CONNECTED,
+    CORE_NET_WIFI_GOT_IP,
+    CORE_NET_WIFI_FAILED
+} core_net_wifi_state_t;
+
+typedef struct {
+    core_net_wifi_state_t state;
+    bool configured;
+    bool ip_ready;
+    char ip_address[16];      /* 仅在 ip_ready 时有效 */
+    int8_t rssi;              /* 仅在连接时有效；无效为 0 */
+} core_net_status_t;
+
+esp_err_t core_net_get_status(core_net_status_t *out); /* 任意任务，非阻塞 */
+
+/* 同步 HTTPS GET；仅工作线程调用（不得在 UI 任务）；响应上限由调用方缓冲决定 */
+typedef struct {
+    const char *url;          /* 只允许 https://；<=512 字节 */
+    const char *accept;       /* 可 NULL；如 "application/json" */
+    uint32_t timeout_ms;      /* 建议 1000..15000；0 取默认；上限 15000 */
+    uint8_t *response_buf;    /* 调用方提供；可 NULL 仅查询? 首期要求非空 */
+    size_t response_cap;      /* <= 65536 */
+    size_t response_len;      /* 输出：实际写入字节数 */
+    int http_status;          /* 输出：HTTP 状态码；失败可 0 */
+} core_net_http_get_t;
+
+esp_err_t core_net_http_get(core_net_http_get_t *io);
+```
+
+- **API-16** `core_net_http_get` 必须只使用 HTTPS 并验证服务器证书（ESP-IDF 证书包；校验依赖有效系统时间，时间无效时应返回错误而不是跳过校验）。不跟随重定向；请求/响应大小与超时受上表约束；失败返回明确错误码，不得无限重试。
+- **API-17** `core_net` 负责 Wi-Fi STA 启动、自动重连（有界退避）与状态上报；启动不等待网络成功。凭据由管理中心/设备配置流程经内部 API 写入 ESP-IDF Wi-Fi 配置存储；API/日志/协议响应不得回显密码。控制面写凭据仅允许 USB（04）。
+- **API-18** 网络不可用/未配置时，依赖网络的服务必须报告不可用状态而不是阻塞系统；Wi-Fi 状态变化通过内部事件通知 `core_time`/`core_weather`/`core_control`，不直接调用 APP 回调。
+- **API-19** 网络客户端不得被 APP 直接用于任意 URL/上传；Today 只通过 `core_weather` 获取天气，不直接调用 `core_net`（主设计 3.3 节/框架计划 4.4）。
+
+## 5. `core_config`
+
+职责：配置 schema 定义/校验、核心配置与 APP 配置的读写、版本与 generation、持久化封装、变更通知。
+
+### 5.1 Schema 类型
+
+```c
+/* nomi/config.h */
+typedef enum {
+    CORE_CFG_TYPE_BOOL = 0,
+    CORE_CFG_TYPE_INT,      /* int32_t，闭区间 [min_int, max_int] */
+    CORE_CFG_TYPE_NUMBER,   /* 有限 double，闭区间 [min_number, max_number] */
+    CORE_CFG_TYPE_STRING,   /* UTF-8，字节长度 <= max_length */
+    CORE_CFG_TYPE_ENUM      /* 值必须为 options 中的一个 value */
+} core_cfg_type_t;
+
+typedef struct {
+    const char *value;      /* 稳定 ASCII 值；[a-z][a-z0-9_.-]{0,31} */
+    const char *label_zh;
+    const char *label_en;
+} core_cfg_option_t;
+
+typedef struct core_config_setting {
+    const char *id;         /* [a-z][a-z0-9_]{0,31} */
+    core_cfg_type_t type;
+    bool has_default;       /* APP schema 必须为 true；核心 schema 允许 false(可选) */
+    bool default_bool;
+    int32_t default_int;
+    double default_number;
+    const char *default_string; /* STRING 默认值或 ENUM 默认 value */
+
+    int32_t min_int, max_int;
+    double min_number, max_number;
+    uint32_t max_length;    /* STRING 必填，<=1024 字节 */
+
+    const core_cfg_option_t *options; /* ENUM 必填 */
+    uint8_t option_count;             /* 1..8 */
+
+    const char *unit;       /* 可 NULL；<=16 字节 */
+    const char *label_zh;   /* 非空；<=64 字节 */
+    const char *label_en;   /* 非空；<=64 字节 */
+    const char *help_zh;    /* 可 NULL；<=160 字节 */
+    const char *help_en;    /* 可 NULL；<=160 字节 */
+} core_config_setting_t;
+
+/* 供内部/控制面序列化与 patch 使用的值 */
+typedef struct {
+    const char *id;
+    bool reset_to_default;  /* 对应 JSON null：重置（APP 回默认；核心可选字段变为未设置） */
+    core_cfg_type_t type;   /* 不匹配 schema 时校验失败 */
+    bool b;
+    int32_t i;
+    double n;
+    const char *s;
+} core_config_value_t;
+
+typedef struct {
+    uint32_t generation;
+    uint32_t schema_version;
+} core_config_patch_result_t;
+```
+
+**API-20** Schema 校验必须检查：字段数量、id 格式/唯一性、类型合法、默认值合法（若 `has_default`）、INT/NUMBER 范围有限且包含默认值、STRING `max_length`、ENUM 选项非空/唯一/default 在选项内、标签/帮助/单位长度限制。APP schema 的 `has_default` 必须为 true。校验失败视为 Descriptor 无效（02 SDK-03）。
+
+### 5.2 核心配置 schema（v1 初始集合）
+
+核心设置由固件定义；`core.get_schema` 向管理中心上报同一份 schema。初始集合（Phase 0/产品评审可增加字段并升 schema 版本）：
+
+| id | 类型 | 默认/可选 | 约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `language` | enum | `zh-CN` | `zh-CN`/`en-US` | 系统/APP 本地化语言 |
+| `timezone` | enum | `Asia/Shanghai` | 初始 `Asia/Shanghai`/`UTC`，可随固件扩展 | 设备时区 |
+| `weather_enabled` | bool | `true` | — | 是否启用天气抓取 |
+| `weather_provider` | enum | `auto` | `auto`/`tencent`/`open_meteo` | `auto` 表示腾讯优先、Open-Meteo 回退 |
+| `weather_latitude` | number | **可选（无默认）** | -90..90 | 与经度同时存在才视为位置已配置 |
+| `weather_longitude` | number | **可选（无默认）** | -180..180 | 同上 |
+| `weather_location_name` | string | **可选（无默认）** | 空或 UTF-8，<=64 字节 | 仅供显示；不参与请求必需参数 |
+| `weather_units` | enum | `metric` | `metric`/`imperial` | 温度/风速单位展示（内部可统一为 SI） |
+| `weather_refresh_minutes` | int | `30` | 10..180 | 自动刷新周期（分钟） |
+
+位置配置必须由经纬度成对设置；仅有一个或坐标范围非法时，控制面校验失败。位置未设置时天气服务状态为 `LOCATION_UNSET`，不得猜测默认城市。
+
+### 5.3 读取 API
+
+```c
+/* 核心设置（任意任务，内存读取，不阻塞） */
+esp_err_t core_config_get_core_bool(const char *id, bool *out);
+esp_err_t core_config_get_core_int(const char *id, int32_t *out);
+esp_err_t core_config_get_core_number(const char *id, double *out);
+esp_err_t core_config_get_core_string(const char *id, char *out, size_t *inout_len);
+esp_err_t core_config_get_core_enum(const char *id, char *out, size_t *inout_len);
+esp_err_t core_config_get_core_generation(uint32_t *generation);
+```
+
+```c
+/* APP 配置（由 app_sdk 封装为 app_config_get_*；app_id 必须已注册） */
+esp_err_t core_config_get_app_bool(const char *app_id, const char *key, bool *out);
+esp_err_t core_config_get_app_int(const char *app_id, const char *key, int32_t *out);
+esp_err_t core_config_get_app_number(const char *app_id, const char *key, double *out);
+esp_err_t core_config_get_app_string(const char *app_id, const char *key, char *out, size_t *inout_len);
+esp_err_t core_config_get_app_enum(const char *app_id, const char *key, char *out, size_t *inout_len);
+esp_err_t core_config_get_app_generation(const char *app_id, uint32_t *generation);
+esp_err_t core_config_get_app_schema_version(const char *app_id, uint32_t *version);
+```
+
+- **API-21** 读取只返回当前有效值（已校验/已提交）；未知 key 返回 `ESP_ERR_NOMI_NOT_FOUND`；类型用错返回 `ESP_ERR_NOMI_VALIDATION`。APP 必须通过 `app_sdk` 的 `app_config_get_*` 读取自身配置（由 `app_ctx_t` 取得自身 app_id）；`core_config_get_app_*` 传入的 app_id 必须先注册，APP 代码不得传入其他 APP 的 id。归属隔离由 SDK/API 约定、代码评审和测试保证，不是运行期沙箱（`NFR-04`）。
+- **API-22** 核心可选字段未设置时，读取返回 `ESP_ERR_NOMI_NOT_FOUND`；APP 配置因默认值必填，不会出现未设置（除非加载失败时回退默认并记录）。
+
+### 5.4 内部写 API（仅 `app_shell`/`core_control` 使用）
+
+```c
+/* nomi/config_internal.h */
+esp_err_t core_config_register_app(const char *app_id, uint32_t settings_version,
+                                   const core_config_setting_t *settings, size_t count);
+esp_err_t core_config_app_patch(const char *app_id, uint32_t schema_version,
+                                bool has_expected_generation, uint32_t expected_generation,
+                                const core_config_value_t *values, size_t count,
+                                core_config_patch_result_t *result);
+esp_err_t core_config_core_patch(uint32_t schema_version,
+                                 bool has_expected_generation, uint32_t expected_generation,
+                                 const core_config_value_t *values, size_t count,
+                                 core_config_patch_result_t *result);
+```
+
+**API-23** Patch 语义：
+
+1. 校验目标（APP 已注册/核心 schema）、`schema_version` 匹配、`expected_generation`（若提供）、所有 value（未知 id、类型、范围、长度、枚举、跨字段约束如经纬度成对）——全部通过后才写入。
+2. 支持部分更新：`values` 只含要修改的 id；`reset_to_default=true` 重置该字段（APP 回默认值；核心可选字段变为未设置）。空 patch 不改变任何值，仍应返回当前 generation（不得写入/递增）。
+3. 持久化成功（NVS/原子文件）后，更新内存有效值与 generation（递增 1；0 保留给“尚无持久化配置”）；失败保持旧值/旧 generation。
+4. 成功后按注册顺序调用 Core listener（不含 APP 回调）；由 App Shell 负责对活动 APP 投递 `on_config`（02 SDK-11..13）。
+5. 同一配置写入必须串行化；`expected_generation` 冲突返回 `ESP_ERR_NOMI_CONFLICT` 并在结果中返回当前 generation（控制面层组装当前值/冲突详情）。
+6. 版本不匹配/加载到更高版本文件返回 `ESP_ERR_NOMI_SCHEMA_VERSION`，不修改文件。
+
+**API-24** 核心配置变更 listener：内部 API，注册的 listener 在提交成功的调用任务上下文被调用；listener 不得阻塞、不得访问 LVGL、不得重入 patch。用于 `core_time` 重新应用时区、`core_weather` 重新读取天气设置等。
+
+**API-25** `core_config` 负责调用 `core_storage` 完成文件/NVS 原子写与恢复（格式见 05）；不在 API 层暴露裸文件路径。核心配置在 NVS 的 blob 超过上限或校验失败时按 05 回退默认并记录；不得扩大 NVS 用途到 APP 大配置。
+
+### 5.5 核心设置值生效
+
+- 配置提交成功后：`language` 由 App Shell/System UI 在 UI 任务应用；`timezone` 由 `core_time` listener 立即应用；天气相关由 `core_weather` listener 重新配置并视情况触发刷新。上述副作用失败必须记录并让配置仍保持已持久化的有效值；下次启动重新应用。
+- 管理中心/控制面响应在持久化成功且内存有效值更新后返回；不等待 APP `on_config` UI 刷新（SDK-11）。
+
+## 6. `core_weather`
+
+### 6.1 归一化模型
+
+```c
+/* nomi/weather.h */
+typedef enum {
+    CORE_WEATHER_COND_UNKNOWN = 0,
+    CORE_WEATHER_COND_CLEAR,
+    CORE_WEATHER_COND_PARTLY_CLOUDY,
+    CORE_WEATHER_COND_CLOUDY,
+    CORE_WEATHER_COND_OVERCAST,
+    CORE_WEATHER_COND_RAIN,
+    CORE_WEATHER_COND_SHOWER,
+    CORE_WEATHER_COND_SNOW,
+    CORE_WEATHER_COND_SLEET,
+    CORE_WEATHER_COND_FOG,
+    CORE_WEATHER_COND_HAZE,
+    CORE_WEATHER_COND_WINDY,
+    CORE_WEATHER_COND_THUNDERSTORM
+} core_weather_cond_t;
+
+typedef enum {
+    CORE_WEATHER_PROVIDER_NONE = 0,
+    CORE_WEATHER_PROVIDER_TENCENT,
+    CORE_WEATHER_PROVIDER_OPEN_METEO
+} core_weather_provider_t;
+
+typedef enum {
+    CORE_WEATHER_ERROR_NONE = 0,
+    CORE_WEATHER_ERROR_LOCATION_UNSET,
+    CORE_WEATHER_ERROR_WAITING_NETWORK,
+    CORE_WEATHER_ERROR_WAITING_TIME,
+    CORE_WEATHER_ERROR_PROVIDER,
+    CORE_WEATHER_ERROR_PARSE,
+    CORE_WEATHER_ERROR_STORAGE,
+    CORE_WEATHER_ERROR_TIMEOUT,
+    CORE_WEATHER_ERROR_UNSUPPORTED
+} core_weather_error_t;
+
+typedef struct {
+    bool available;               /* 存在最后有效数据（可能过期） */
+    bool fresh;                   /* available 且 now < valid_until */
+    bool fetching;                /* 正在刷新 */
+    core_weather_provider_t provider;
+    int64_t fetched_at;           /* 上次成功抓取的 UTC 秒 */
+    int64_t observed_at;          /* 提供方观测时间（UTC 秒）；未知为 0 */
+    int64_t valid_until;          /* 过期时间（UTC 秒）；由刷新策略/TTL 决定 */
+    core_weather_error_t last_error;
+    core_weather_cond_t condition;
+    int16_t provider_condition_code; /* 提供方原始天气码；未知 -1 */
+    float temperature_c;
+    float temp_min_c;             /* 当天最低；未知用 NAN */
+    float temp_max_c;             /* 当天最高；未知用 NAN */
+    uint8_t humidity_pct;         /* 0..100；未知用 0 且 available 语义下以数据为准 */
+    float wind_speed_kmh;
+    uint16_t wind_direction_deg;  /* 0..359；未知 0xFFFF */
+    char location_name[64];       /* UTF-8，空串表示未知 */
+} core_weather_snapshot_t;
+
+typedef struct core_weather_sub core_weather_sub_t;
+typedef void (*core_weather_cb_t)(const core_weather_snapshot_t *snapshot, void *user_ctx);
+
+esp_err_t core_weather_get_snapshot(core_weather_snapshot_t *out); /* 任意任务，非阻塞 */
+esp_err_t core_weather_request_refresh(void);                      /* 任意任务，非阻塞 */
+esp_err_t core_weather_subscribe(core_ui_scope_t *scope, core_weather_cb_t cb,
+                                 void *user_ctx, core_weather_sub_t *sub); /* UI 任务 */
+esp_err_t core_weather_unsubscribe(core_weather_sub_t *sub);        /* UI 任务 */
+```
+
+- **API-26** `get_snapshot` 复制快照；无数据时返回 `ESP_OK` 且 `available=false`，用 `last_error` 表达原因（位置未设/等网络/等时间等）；不得返回管理中心数据，不得静默把错误显示为成功。`fresh` 在系统时间无效时不得标记为真（视为过期/未知）。
+- **API-27** 订阅回调由 `scope` 投递到 UI 任务；同一订阅的回调不得并发；允许合并/丢弃中间快照，保证至少最终状态（或最新状态）可达；回调指针只在回调期间有效；`unsubscribe` 返回后不得再启动该订阅的新回调（已开始的一次可完成）；scope 销毁自动取消订阅。`core_weather_sub_t` 的存储由调用方提供，注册/退订都在 UI 任务调用。
+- **API-28** 刷新策略：配置 `weather_enabled` 为 false 时不请求；`weather_provider=auto` 时按腾讯→失败回退 Open-Meteo；强制 provider 时只使用该源，失败显示错误而不静默换源（可显示 provider 状态）。刷新周期取 `weather_refresh_minutes`；失败采用有界退避（基线 1/5/15 分钟封顶，Phase 0 校准）；手动刷新合并进行中的请求；只有位置已设置、Wi-Fi/IP 可用且系统时间有效（TLS 校验需要）时才发起请求。失败保留最后有效缓存（`available=true`，按 `valid_until` 显示 stale，并置 `last_error`）；成功写入缓存（05）。
+- **API-29** 提供方适配器必须是 `core_weather` 私有实现；对上层只暴露归一化模型。适配器契约：输入经纬度/位置配置/超时/响应缓冲；输出归一化数据或明确错误；不直接调用 LVGL/APP 回调；不访问管理中心；请求 URL/请求头/字段解析/图标/天气码映射和证书依赖在天气实现规格（Phase 0 PoC）中冻结并验证，当前不把未核验的接口字段写入本规格。
+- **API-30** 天气配置变化（位置/单位/提供方/刷新周期/开关）由 `core_config` listener 通知；位置变化后不得把旧位置缓存标记为新位置可用，应清空有效位置标记并等待新刷新；单位转换属于展示层/Core 约定，缓存统一存 SI/摄氏度。
+
+## 7. `core_storage`
+
+### 7.1 APP 数据 API
+
+```c
+/* nomi/storage.h */
+typedef enum {
+    CORE_STORAGE_AREA_STATE = 0, /* /data/apps/<app_id>/state/ */
+    CORE_STORAGE_AREA_CACHE       /* /data/apps/<app_id>/cache/ */
+} core_storage_area_t;
+
+esp_err_t core_storage_read_file(const char *app_id, core_storage_area_t area,
+                                 const char *rel_path, void *buf, size_t *inout_len);
+esp_err_t core_storage_write_file_atomic(const char *app_id, core_storage_area_t area,
+                                         const char *rel_path, const void *data, size_t len);
+esp_err_t core_storage_delete_file(const char *app_id, core_storage_area_t area,
+                                   const char *rel_path);
+```
+
+- **API-31** `app_id` 必须属于已注册 APP；路径是相对该 APP 的 `state`/`cache` 根目录；路径规则：最多 4 层、每段 `[A-Za-z0-9._-]{1,64}`、不得 `.`/`..`、不得绝对路径、总长 ≤160 字节；写入自动建立所需目录。不得访问 `config.json`、其他 APP、`/data/weather`、`/data/system` 或任意 VFS 路径。
+- **API-32** 配额（基线）：每 APP `state`+`cache` 合计 ≤256 KiB、文件数 ≤64、单文件 ≤64 KiB；超过返回 `ESP_ERR_NOMI_QUOTA`；全局剩余空间不足返回 `ESP_ERR_NOMI_STORAGE_FULL`；`config.json` 不计入 APP 配额但计入全局。写入采用 05 的原子写/恢复流程（临时文件 + 备份）；失败不得留下半文件或影响旧版本。
+- **API-33** 文件 API 可阻塞，默认只读小文件（≤4 KiB）可在 UI 任务快速调用；大文件/写入必须从工作线程/动作上下文执行（不得在 UI 回调长时间阻塞）。首期 Today 不依赖 APP 状态文件；后续 Custom 等的大资源使用独立资源方案（见 05）。
+- **API-34** 删除/覆盖写入后 APP 进程内读写一致性由 Core 保证；断电/异常重启一致性由 05 的恢复流程保证。`core_storage` 必须检查 FreeRTOS 语义与 FATFS 挂载状态，在挂载失败/降级模式下返回 `ESP_ERR_NOMI_STORAGE_IO`。
+
+### 7.2 核心内部存储 API（不对 APP 公开）
+
+- `core_storage_nvs_*`（打开/读/写/擦除，带命名空间/长度校验）：只允许 `core_config`、`core_net`、`core_control` 等核心服务在内部头中使用；命名空间和键见 05。
+- 受管文件原子写/恢复（`/data/apps/<id>/config.json`、`/data/weather/cache.json`）由 `core_storage` 内部接口提供；`core_config`/`core_weather` 不得自己拼路径或直接调用 FATFS。
+- 秘密读写（`nomi_sec`）只提供内部受控 API；不得有公开读接口；错误/日志不回显值。
+
+## 8. `core_log`
+
+- 公开宏：`NOMI_LOGE(tag, fmt, ...)`、`NOMI_LOGW`、`NOMI_LOGI`、`NOMI_LOGD`，映射到 ESP-IDF 日志；编译期级别可裁剪。
+- **API-35** 标签使用 `nomi.<层>[.<模块/APP>]`（01 ARC-25）；日志宏不得自动打印秘密。调用方必须在传入前移除/替换秘密；禁止的字段见 01 ARC-26。
+- 首期不提供运行时业务日志上传/远程日志命令；控制面只返回结构化状态/错误，不返回原始日志。诊断日志文件不在首期范围。
+
+## 9. `core_control`（内部边界）
+
+`core_control` 提供给 `main/app_shell` 的内部 API 形态（完整协议见 04）：
+
+```c
+typedef struct control_backend control_backend_t;
+/* app_shell 在启动时实现 handler 表并注册；core_control 不 include app_shell/apps */
+esp_err_t core_control_init(const control_backend_t *backend);
+esp_err_t core_control_start_usb(void);
+esp_err_t core_control_start_lan(void); /* 在 IP ready 后调用/由 core_control 监听网络状态 */
+```
+
+- **API-36** `core_control` 的传输、鉴权、限流、方法元数据和信封错误码必须符合 04；任何 handler 不得直接操作 LVGL；`core_control` 不得引用 APP 私有符号。
+- **API-37** `core_control` 不提供任意命令/文件执行、APP 安装/更新、固件 OTA/远程刷写数据通道；刷写边界见 04/06。
+
+## 10. 限制汇总（接口级）
+
+| 项目 | 上限/约束 | 条款 |
+| --- | --- | --- |
+| APP id / setting id | 24 / 32 字节；下划线小写 | 02、API-20 |
+| APP 设置 | ≤32 字段；values ≤8 KiB；文件 ≤16 KiB | 02、05 |
+| core/config 字符串 | ≤1024 字节；标签/帮助/单位见 schema | API-20 |
+| UI 投递队列 | 32 项基线；非阻塞；scope 取消 | API-08/09 |
+| 配置冲突 | generation 单调递增；不匹配返回 CONFLICT | API-23 |
+| HTTP GET | HTTPS、≤512 字节 URL、≤64 KiB 响应、≤15 s | API-16 |
+| APP 存储 | 每 APP 256 KiB / 64 文件 / 单文件 64 KiB | API-32 |
+| 天气缓存 | ≤8 KiB；只存最后有效快照 | 05、API-28 |
+| 控制面请求/响应 | 请求 ≤16 KiB；响应 ≤128 KiB（详见 04） | 04 |
+
+## 11. 需求追溯
+
+| 需求 | 本规格条款 |
+| --- | --- |
+| FR-APP-08/09/16 | API-04/05/06/08/09/31/32 |
+| FR-CFG-01..07 | API-20/21/22/23/24/25、02 SDK-11/12 |
+| FR-STANDALONE-04/05/06/07/08/09/10 | API-12/13/14/16/26/27/28/29/30 |
+| FR-STANDALONE-18/21 | API-26/28、01 ARC-07 |
+| NFR-03/04/06/08/10/11 | API-01/02/07/20/23/25/35 |

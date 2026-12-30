@@ -1,10 +1,11 @@
 # Nomi Display — 代理工作规范
 
-在改动前先阅读 [docs/CONTEXT_HANDOFF.md](docs/CONTEXT_HANDOFF.md) 及其链接的设计文档。
+在改动前先阅读 [docs/CONTEXT_HANDOFF.md](docs/CONTEXT_HANDOFF.md)、[docs/design/README.md](docs/design/README.md) 及其链接的设计/规格文档。
 
 ## 当前阶段
 
 - **仅设计/计划。** 在用户明确要求实现之前，不要开始固件、管理中心或其他产品代码。
+- 工程实现与评审以 `docs/design/` 的规格为准；规格 v0.1 为设计基线，待用户评审/冻结。规格变更需同步更新对应版本、ADR 与测试条款，不静默偏离。
 - 批准后的下一步：先做框架，再完成原生 **Today** APP 来验证框架。Custom、Dotii、AI 在其后。
 
 ## 不可更改的项目决策

@@ -5,6 +5,8 @@
 > 命名：原 Voice APP 已统一改名为 **AI APP**。Bambu 已移出范围。
 > 全新项目：新代码从零实现，旧 `dotii-display` 仅作参考；不导入旧实现、旧协议或旧数据，不做 legacy adapter。
 
+> 工程规格见 [design/README.md](design/README.md)（v0.1，2026-12-30，待评审）；各 APP 的接口/数据/线程要求以规格与对应阶段设计为准。
+
 ## 1. 优先 APP（全部转成原生独立 APP）
 
 | APP | 目标/保留功能 | 依赖 | 当前计划 |
