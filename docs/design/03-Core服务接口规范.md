@@ -491,6 +491,68 @@ esp_err_t core_storage_delete_file(const char *app_id, core_storage_area_t area,
 - 受管文件原子写/恢复（`/data/apps/<id>/config.json`、`/data/weather/cache.json`）由 `core_storage` 内部接口提供；`core_config`/`core_weather` 不得自己拼路径或直接调用 FATFS。
 - 秘密读写（`nomi_sec`）只提供内部受控 API；不得有公开读接口；错误/日志不回显值。
 
+**受管文件内部辅助（内部，不暴露给 APP）**
+
+以下声明位于 `components/core_storage/private_include/nomi/storage_internal.h`：
+
+```c
+#ifndef NOMI_STORAGE_INTERNAL_H
+#define NOMI_STORAGE_INTERNAL_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "nomi/errors.h"
+
+#define CORE_STORAGE_MANAGED_PATH_MAX 256
+
+typedef esp_err_t (*core_storage_validate_fn_t)(const uint8_t *data, size_t len,
+                                                void *ctx);
+
+typedef struct {
+    void *ctx;
+    esp_err_t (*file_size)(void *ctx, const char *path, size_t *out_size);
+    esp_err_t (*read_file)(void *ctx, const char *path, uint8_t *buf, size_t len,
+                           size_t *out_len);
+    esp_err_t (*write_file)(void *ctx, const char *path, const uint8_t *data,
+                            size_t len);
+    esp_err_t (*remove_file)(void *ctx, const char *path);
+    esp_err_t (*rename_file)(void *ctx, const char *from, const char *to);
+} core_storage_backend_t;
+
+typedef struct {
+    const core_storage_backend_t *backend;
+    const char *path;
+    size_t max_size;
+    core_storage_validate_fn_t validate;
+    void *validate_ctx;
+} core_storage_file_t;
+
+typedef enum {
+    CORE_STORAGE_RECOVERY_SOURCE_NONE = 0,
+    CORE_STORAGE_RECOVERY_SOURCE_MAIN,
+    CORE_STORAGE_RECOVERY_SOURCE_TMP,
+    CORE_STORAGE_RECOVERY_SOURCE_BAK
+} core_storage_recovery_source_t;
+
+esp_err_t core_storage_managed_write(const core_storage_file_t *file,
+                                     const void *data, size_t len,
+                                     void *verify_buf, size_t verify_capacity);
+
+esp_err_t core_storage_managed_load(const core_storage_file_t *file,
+                                    void *out_buf, size_t out_capacity,
+                                    size_t *out_len,
+                                    core_storage_recovery_source_t *out_source);
+
+#endif
+```
+
+- 后端 `core_storage_backend_t` 只暴露 `file_size`/`read_file`/`write_file`/`remove_file`/`rename_file` 五种原始操作：`file_size` 与 `rename_file` 缺失源路径返回 `ESP_ERR_NOMI_NOT_FOUND`；`remove_file` 幂等；`write_file` 仅在完整写入并完成同步/关闭后返回 `ESP_OK`；`rename_file` 目标存在时替换。真实 ESP-IDF/VFS 实现由后续目标计划提供；不得绕过该函数表直接访问文件系统。
+- `core_storage_managed_write` 先校验参数/输入数据（含 `len <= max_size`、校验回调、路径与派生后缀容纳于 `CORE_STORAGE_MANAGED_PATH_MAX`），再按 05 §7.3 恢复目标既有状态；随后写 `.tmp`、读回校验大小/字节/校验回调、删除旧 `.bak`、按需将主文件改名 `.bak`、再将 `.tmp` 改名主文件。最终改名失败时保留 `.tmp` 并尝试用 `.bak` 恢复主文件，返回 `ESP_ERR_NOMI_STORAGE_IO`；此前失败必须清理 `.tmp` 并返回原始错误。
+- `core_storage_managed_load` 依次检查主文件、`.tmp`、`.bak`，返回有效数据与 `core_storage_recovery_source_t`；主文件内容无效时尽力保留一份 `.corrupt`；候选顺序固定 `.tmp` → `.bak`；没有有效版本返回 `ESP_ERR_NOMI_NOT_FOUND`。主文件读取/大小查询 I/O 错误不得当作内容无效；无可用候选时返回候选的 I/O 错误。
+- 调用方提供 `verify_buf`/`out_buf`，容量必须至少为 `max_size`，不足时在任何后端调用前返回 `ESP_ERR_NOMI_BUFFER_TOO_SMALL`；校验回调 `core_storage_validate_fn_t` 使用传入数据与字节长度。该层不分配堆内存、不持有全局状态、不实现 JSON/schema 校验或恢复日志。
+- 本接口仅内部使用，不暴露给 APP，也不代表 03 §7.1 的 `core_storage_*` 公共文件 API、路径隔离或配额已经实现（分别由后续计划完成）。
+
 ## 8. `core_log`
 
 - 公开宏：`NOMI_LOGE(tag, fmt, ...)`、`NOMI_LOGW`、`NOMI_LOGI`、`NOMI_LOGD`，映射到 ESP-IDF 日志；编译期级别可裁剪。
