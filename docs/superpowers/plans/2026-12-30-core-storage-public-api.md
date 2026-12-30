@@ -1,6 +1,6 @@
 # core_storage 公共 APP 文件 API 与路径/配额 Implementation Plan
 
-> 评审/执行状态：已获用户确认（2026-12-30），按 `executing-plans` 本地内联执行。
+> 评审/执行状态：已获用户确认（2026-12-30），按 `executing-plans` 本地内联执行并完成（2026-12-30）；结果见提交历史与最终验证报告。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定 `executing-plans` 本地内联执行；计划确认后才执行。
 
 **Goal:** 实现 03 §7.1 的 `core_storage_read_file`、`core_storage_write_file_atomic`、`core_storage_delete_file` 三个公共 APP 文件 API，以及 host 可测的 app_id/rel_path 校验、app 注册检查、目录创建、配额与全局剩余空间检查；错误码与 03/05/07 对齐。

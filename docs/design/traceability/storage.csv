@@ -1,4 +1,4 @@
 id,kind,title,design_ref,test_ref,status,notes
 T-UNIT-RECOVER-01,test,受管文件原子写与恢复,docs/design/03-Core服务接口规范.md;docs/design/05-数据与存储格式规范.md;docs/design/07-测试与验收规范.md,tests/host/test_core_storage_managed.c,implemented,主机算法与故障注入已实现；无有效版本时调用方默认/丢弃/日志策略与 ESP-IDF FATFS/NVS、目标断电注入仍待后续计划
-T-UNIT-PATH-01,test,存储路径与配额,docs/design/03-Core服务接口规范.md;docs/design/05-数据与存储格式规范.md;docs/design/07-测试与验收规范.md,,planned,不在本计划；由后续 core_storage 路径/配额与公共 API 计划实现
+T-UNIT-PATH-01,test,存储路径与配额,docs/design/03-Core服务接口规范.md;docs/design/05-数据与存储格式规范.md;docs/design/07-测试与验收规范.md,tests/host/test_core_storage_app.c,implemented,主机路径/配额/公共 API 已实现（路径辅助测试见 tests/host/test_core_storage_path.c）；真实 FATFS/FreeRTOS 与目标挂载/配额统计待后续计划
 T-COMP-ATOMIC-01,test,真机原子写与恢复,docs/design/05-数据与存储格式规范.md;docs/design/07-测试与验收规范.md,,planned,需要 ESP-IDF/FATFS 目标环境与故障注入工具

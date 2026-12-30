@@ -26,7 +26,7 @@ id,kind,title,design_ref,test_ref,status,notes
 
 - `guardrails.csv`：登记基础静态门禁对应的 `T-STATIC-01`、`T-STATIC-02`、`T-STATIC-04`。三项均保持 `planned`：基础脚本/CI 已落地，但不等于条款完整覆盖；完整依赖矩阵、固件构建/契约检查、秘密扫描、资源与真机检查仍需后续计划。
 - `framework.csv`：登记 `T-UNIT-SCHEMA-01`（`implemented`：schema 校验辅助与主机测试）与 `T-UNIT-SCHEMA-02`（`planned`：单值校验子集已有测试；patch 合并/跨字段/持久化待后续）。
-- `storage.csv`：登记 `T-UNIT-RECOVER-01`（`implemented`：主机受管文件写/恢复算法与故障注入）、`T-UNIT-PATH-01` 与 `T-COMP-ATOMIC-01`（`planned`：路径/配额与真机原子写/断电注入待后续计划）。
+- `storage.csv`：登记 `T-UNIT-RECOVER-01`、`T-UNIT-PATH-01`（均为 `implemented`：主机受管文件写/恢复与故障注入、路径/配额/公共 APP 文件 API）与 `T-COMP-ATOMIC-01`（`planned`：真机原子写/断电注入待后续计划）。
 
 `planned` 不是“已覆盖”，也不表示对应测试已实现或通过。
 

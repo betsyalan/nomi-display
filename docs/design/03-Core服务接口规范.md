@@ -3,6 +3,7 @@
 > 状态：v0.1 设计基线（待评审）  
 > 相关：[01-系统架构与线程模型](01-系统架构与线程模型.md)、[02-App框架与SDK规范](02-App框架与SDK规范.md)、[04-控制面协议规范](04-控制面协议规范.md)、[05-数据与存储格式规范](05-数据与存储格式规范.md)
 > 修订（2026-12-30）：枚举选项值允许大小写 ASCII；STRING max_length 为 1..1024；补充内部 schema/单值校验辅助函数。
+> 修订（2026-12-30）：补充 `core_storage` 公共 APP 文件 API 的错误/配额/读写删语义、内部运行时配置与后端扩展。
 
 本文中的结构体/函数签名是**接口契约草案**，最终签名在 Phase 0 冻结。任何破坏兼容的修改必须升 API/协议/数据版本并更新测试。
 
@@ -480,10 +481,16 @@ esp_err_t core_storage_delete_file(const char *app_id, core_storage_area_t area,
                                    const char *rel_path);
 ```
 
-- **API-31** `app_id` 必须属于已注册 APP；路径是相对该 APP 的 `state`/`cache` 根目录；路径规则：最多 4 层、每段 `[A-Za-z0-9._-]{1,64}`、不得 `.`/`..`、不得绝对路径、总长 ≤160 字节；写入自动建立所需目录。不得访问 `config.json`、其他 APP、`/data/weather`、`/data/system` 或任意 VFS 路径。
-- **API-32** 配额（基线）：每 APP `state`+`cache` 合计 ≤256 KiB、文件数 ≤64、单文件 ≤64 KiB；超过返回 `ESP_ERR_NOMI_QUOTA`；全局剩余空间不足返回 `ESP_ERR_NOMI_STORAGE_FULL`；`config.json` 不计入 APP 配额但计入全局。写入采用 05 的原子写/恢复流程（临时文件 + 备份）；失败不得留下半文件或影响旧版本。
+- **API-31** `app_id` 必须属于已注册 APP；路径是相对该 APP 的 `state`/`cache` 根目录；路径规则：最多 4 层、每段 `[A-Za-z0-9._-]{1,64}`、不得 `.`/`..`、不得绝对路径、总长 ≤160 字节；写入自动建立所需目录。不得访问 `config.json`、其他 APP、`/data/weather`、`/data/system` 或任意 VFS 路径。任意路径段等于 `config.json` 的 `rel_path` 均视为保留名并返回 `ESP_ERR_NOMI_VALIDATION`。
+- **API-32** 配额（基线）：每 APP `state`+`cache` 合计 ≤256 KiB、文件数 ≤64、单文件 ≤64 KiB；超过返回 `ESP_ERR_NOMI_QUOTA`；全局剩余空间不足返回 `ESP_ERR_NOMI_STORAGE_FULL`；`config.json` 不计入 APP 配额但计入全局。写入采用 05 的原子写/恢复流程（临时文件 + 备份）；失败不得留下半文件或影响旧版本。实现口径（2026-12-30）：APP 配额按 `state`+`cache` 下实际普通文件统计（含 `.bak`/`.corrupt`/残留 `.tmp`，不含目录）；`write` 先恢复目标，再检查 `len ≤ 64 KiB`、当前文件数 + 1 ≤ 64、当前字节 + `len` ≤ 256 KiB；全局要求 `free("/data") ≥ len + 64 KiB`。
 - **API-33** 文件 API 可阻塞，默认只读小文件（≤4 KiB）可在 UI 任务快速调用；大文件/写入必须从工作线程/动作上下文执行（不得在 UI 回调长时间阻塞）。首期 Today 不依赖 APP 状态文件；后续 Custom 等的大资源使用独立资源方案（见 05）。
 - **API-34** 删除/覆盖写入后 APP 进程内读写一致性由 Core 保证；断电/异常重启一致性由 05 的恢复流程保证。`core_storage` 必须检查 FreeRTOS 语义与 FATFS 挂载状态，在挂载失败/降级模式下返回 `ESP_ERR_NOMI_STORAGE_IO`。
+
+**公共 API 错误与读写删语义（2026-12-30）**
+
+- 未配置运行时返回 `ESP_ERR_NOMI_NOT_READY`；app_id/area/rel_path/函数参数非法返回 `ESP_ERR_NOMI_VALIDATION`；格式合法但注册回调返回 false 返回 `ESP_ERR_NOMI_NOT_FOUND`。归属隔离由后续 App SDK 封装保证（`core_storage` 只验证已注册 app_id）。
+- `core_storage_read_file` 的 `*inout_len` 为输入容量/输出实际长度；容量不足返回 `ESP_ERR_NOMI_BUFFER_TOO_SMALL` 并写回所需长度（API-03）；首次访问按 §7.2 受管层恢复；文件缺失返回 `ESP_ERR_NOMI_NOT_FOUND`。
+- `core_storage_delete_file` 删除主文件及 `.tmp`/`.bak`/`.corrupt` 四个受管变体；至少存在一个返回 `ESP_OK`，全部不存在返回 `ESP_ERR_NOMI_NOT_FOUND`，后端删除错误原样返回。
 
 ### 7.2 核心内部存储 API（不对 APP 公开）
 
@@ -491,23 +498,31 @@ esp_err_t core_storage_delete_file(const char *app_id, core_storage_area_t area,
 - 受管文件原子写/恢复（`/data/apps/<id>/config.json`、`/data/weather/cache.json`）由 `core_storage` 内部接口提供；`core_config`/`core_weather` 不得自己拼路径或直接调用 FATFS。
 - 秘密读写（`nomi_sec`）只提供内部受控 API；不得有公开读接口；错误/日志不回显值。
 
-**受管文件内部辅助（内部，不暴露给 APP）**
+**core_storage 内部接口（内部，不暴露给 APP）**
 
-以下声明位于 `components/core_storage/private_include/nomi/storage_internal.h`：
+以下为 `components/core_storage/private_include/nomi/storage_internal.h` 的主机层当前契约：
 
 ```c
 #ifndef NOMI_STORAGE_INTERNAL_H
 #define NOMI_STORAGE_INTERNAL_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #include "nomi/errors.h"
+#include "nomi/storage.h"
 
 #define CORE_STORAGE_MANAGED_PATH_MAX 256
+#define CORE_STORAGE_APP_FILE_MAX 65536u
+#define CORE_STORAGE_APP_QUOTA_BYTES (256u * 1024u)
+#define CORE_STORAGE_APP_QUOTA_FILES 64u
+#define CORE_STORAGE_DATA_RESERVE_BYTES (64u * 1024u)
 
 typedef esp_err_t (*core_storage_validate_fn_t)(const uint8_t *data, size_t len,
                                                 void *ctx);
+
+typedef bool (*core_storage_app_registered_fn_t)(const char *app_id, void *ctx);
 
 typedef struct {
     void *ctx;
@@ -518,6 +533,10 @@ typedef struct {
                             size_t len);
     esp_err_t (*remove_file)(void *ctx, const char *path);
     esp_err_t (*rename_file)(void *ctx, const char *from, const char *to);
+    esp_err_t (*dir_stats)(void *ctx, const char *path, size_t *out_bytes,
+                           size_t *out_files);
+    esp_err_t (*ensure_dir)(void *ctx, const char *path);
+    esp_err_t (*free_space)(void *ctx, const char *path, size_t *out_free_bytes);
 } core_storage_backend_t;
 
 typedef struct {
@@ -545,14 +564,33 @@ esp_err_t core_storage_managed_load(const core_storage_file_t *file,
                                     size_t *out_len,
                                     core_storage_recovery_source_t *out_source);
 
+bool core_storage_app_id_valid(const char *app_id);
+bool core_storage_rel_path_valid(const char *rel_path);
+esp_err_t core_storage_build_area_path(const char *app_id, core_storage_area_t area,
+                                       char *out, size_t out_size);
+esp_err_t core_storage_build_app_path(const char *app_id, core_storage_area_t area,
+                                      const char *rel_path, char *out, size_t out_size);
+
+typedef struct {
+    const core_storage_backend_t *backend;
+    uint8_t *work_buf;
+    size_t work_buf_size;
+    core_storage_app_registered_fn_t app_registered;
+    void *app_registered_ctx;
+} core_storage_config_t;
+
+esp_err_t core_storage_configure(const core_storage_config_t *config);
+
 #endif
 ```
 
-- 后端 `core_storage_backend_t` 只暴露 `file_size`/`read_file`/`write_file`/`remove_file`/`rename_file` 五种原始操作：`file_size` 与 `rename_file` 缺失源路径返回 `ESP_ERR_NOMI_NOT_FOUND`；`remove_file` 幂等；`write_file` 仅在完整写入并完成同步/关闭后返回 `ESP_OK`；`rename_file` 目标存在时替换。真实 ESP-IDF/VFS 实现由后续目标计划提供；不得绕过该函数表直接访问文件系统。
+- 后端 `core_storage_backend_t` 暴露八种原始操作：`file_size`/`read_file`/`write_file`/`remove_file`/`rename_file`/`dir_stats`/`ensure_dir`/`free_space`。`file_size` 与 `rename_file` 缺失源路径返回 `ESP_ERR_NOMI_NOT_FOUND`；`remove_file` 幂等；`write_file` 仅在完整写入并完成同步/关闭后返回 `ESP_OK`；`rename_file` 目标存在时替换。`dir_stats` 递归统计目录下普通文件的总字节数和文件数（包含 `.bak`/`.corrupt`/残留 `.tmp`），目录不存在返回 `ESP_ERR_NOMI_NOT_FOUND`；`ensure_dir` 递归创建目录（已存在返回 OK）；`free_space` 返回指定路径所在文件系统的剩余字节数。真实 ESP-IDF/VFS 实现由后续目标计划提供；不得绕过该函数表直接访问文件系统。
 - `core_storage_managed_write` 先校验参数/输入数据（含 `len <= max_size`、校验回调、路径与派生后缀容纳于 `CORE_STORAGE_MANAGED_PATH_MAX`），再按 05 §7.3 恢复目标既有状态；随后写 `.tmp`、读回校验大小/字节/校验回调、删除旧 `.bak`、按需将主文件改名 `.bak`、再将 `.tmp` 改名主文件。最终改名失败时保留 `.tmp` 并尝试用 `.bak` 恢复主文件，返回 `ESP_ERR_NOMI_STORAGE_IO`；此前失败必须清理 `.tmp` 并返回原始错误。
 - `core_storage_managed_load` 依次检查主文件、`.tmp`、`.bak`，返回有效数据与 `core_storage_recovery_source_t`；主文件内容无效时尽力保留一份 `.corrupt`；候选顺序固定 `.tmp` → `.bak`。主文件读取/大小查询的后端错误（含 I/O 与 `ESP_ERR_NOMI_VALIDATION`）不得当作内容无效，应原样返回。候选读取/大小查询的后端错误继续尝试后续候选；没有有效版本时，若候选出现后端错误（含 `ESP_ERR_NOMI_VALIDATION`）则返回第一个此类错误（优先于 `NOT_FOUND`），否则返回 `ESP_ERR_NOMI_NOT_FOUND`。
-- 调用方提供 `verify_buf`/`out_buf`，容量必须至少为 `max_size`，不足时在任何后端调用前返回 `ESP_ERR_NOMI_BUFFER_TOO_SMALL`；`data` 与 `verify_buf` 不得重叠，重叠时在任何后端调用前返回 `ESP_ERR_NOMI_VALIDATION`；校验回调 `core_storage_validate_fn_t` 使用传入数据与字节长度。该层不分配堆内存、不持有全局状态、不实现 JSON/schema 校验或恢复日志。
-- 本接口仅内部使用，不暴露给 APP，也不代表 03 §7.1 的 `core_storage_*` 公共文件 API、路径隔离或配额已经实现（分别由后续计划完成）。
+- 调用方提供 `verify_buf`/`out_buf`，容量必须至少为 `max_size`，不足时在任何后端调用前返回 `ESP_ERR_NOMI_BUFFER_TOO_SMALL`；`data` 与 `verify_buf` 不得重叠，重叠时在任何后端调用前返回 `ESP_ERR_NOMI_VALIDATION`；校验回调 `core_storage_validate_fn_t` 使用传入数据与字节长度。受管文件层不分配堆内存、不持有全局状态、不实现 JSON/schema 校验或恢复日志。
+- 公共 APP 文件 API 使用文件内单例运行时配置：`core_storage_configure` 接管 `core_storage_config_t`（backend、调用方提供的至少 64 KiB `work_buf`、`app_registered` 回调及上下文）；任一项无效返回 `ESP_ERR_NOMI_VALIDATION` 且不覆盖先前有效配置；公共 API 未配置返回 `ESP_ERR_NOMI_NOT_READY`。运行时配置是唯一的静态状态；不分配堆内存、当前不实现并发/重入锁（目标 FreeRTOS 计划负责）。
+- 公共 `write` 在参数/注册检查后，先用配置的 `work_buf` 恢复目标既有文件，再调用 `dir_stats` 汇总 `state`+`cache`（`ESP_ERR_NOMI_NOT_FOUND` 视为 0 字节/0 文件，其他错误传播），按 §7.1 的物理配额检查 `len`/文件数/字节，再调用 `free_space("/data")` 检查全局预留、`ensure_dir` 创建父目录，最后复用 `core_storage_managed_write`；任何配额/空间/目录检查失败都不得创建目标或 `.tmp`。公共 `read`/`delete` 使用同一 app 注册与路径校验。
+- 本接口仅内部使用，不暴露给 APP；真实 ESP-IDF/VFS 后端、FreeRTOS 锁与目标配额统计仍由后续目标计划提供。归属隔离由后续 App SDK 封装保证（`core_storage` 只验证 app_id 已注册）。
 
 ## 8. `core_log`
 
