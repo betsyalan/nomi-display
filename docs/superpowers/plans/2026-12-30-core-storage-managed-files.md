@@ -1,6 +1,6 @@
 # core_storage 受管文件原子写与恢复 Implementation Plan
 
-> 评审状态：待用户评审（2026-12-30）；确认前不实现代码。
+> 评审/执行状态：已获用户确认（2026-12-30），按 `executing-plans` 本地内联执行。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定 `executing-plans` 本地内联执行；计划确认后才执行。
 
 **Goal:** 实现主机可测的 `core_storage` 受管文件层：按 05 §7 通过可注入文件系统后端完成 `.tmp` → 校验 → `.bak` → 正式文件的原子写与首次访问恢复，补齐设计/ADR 同步、自动化测试和追溯记录。
