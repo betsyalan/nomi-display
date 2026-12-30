@@ -41,7 +41,7 @@
 
 APP 级功能、UI、配置与验收设计不放在本目录，统一放在 [docs/apps/](../apps/README.md) 的 `app_id` 子目录（当前 Today 设计草案见 [docs/apps/today/](../apps/today/README.md)）。
 
-开发流程与门禁：按 [09](09-开发流程与设计同步规范.md) 先计划/评审/执行并同步设计；自动门禁设计见 [10](10-自动化门禁与追溯设计.md)。第一份实施计划 [设计门禁与追溯基础](../superpowers/plans/2026-12-30-design-guardrails.md) 由 `writing-plans` 生成，**待用户评审、尚未执行**；PR/ADR 模板见 [PR 模板](../../.github/pull_request_template.md) 与 [ADR 模板](adr/template.md)。
+开发流程与门禁：按 [09](09-开发流程与设计同步规范.md) 先计划/评审/执行并同步设计；自动门禁设计见 [10](10-自动化门禁与追溯设计.md)。第一份实施计划 [设计门禁与追溯基础](../superpowers/plans/2026-12-30-design-guardrails.md) 由 `writing-plans` 生成，**已获用户确认、正在执行**；PR/ADR 模板见 [PR 模板](../../.github/pull_request_template.md) 与 [ADR 模板](adr/template.md)。
 
 ## 3. 规范用语
 

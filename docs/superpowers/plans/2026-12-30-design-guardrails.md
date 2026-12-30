@@ -1,5 +1,7 @@
 # 设计门禁与追溯基础 Implementation Plan
 
+> 评审状态：已获用户确认（2026-12-30）；按 `executing-plans` 本地内联执行。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；不得改用 subagent-driven-development，除非用户另行明确授权。
 
 **Goal:** 落地 10 号设计中的设计门禁基础：可独立运行的链接、图表、边界、追溯、设计同步检查脚本，脚本自身的 unittest，本地聚合入口、追溯表格式与 CI 工作流。
