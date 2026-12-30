@@ -34,6 +34,20 @@ static bool target_valid(const char *app_id, core_storage_area_t area,
            && (area == CORE_STORAGE_AREA_STATE || area == CORE_STORAGE_AREA_CACHE);
 }
 
+static bool buffers_overlap(const void *a, size_t a_len, const void *b,
+                            size_t b_len)
+{
+    if (a_len == 0 || b_len == 0) {
+        return false;
+    }
+    uintptr_t a_start = (uintptr_t)a;
+    uintptr_t b_start = (uintptr_t)b;
+    if (a_start <= b_start) {
+        return b_start - a_start < a_len;
+    }
+    return a_start - b_start < b_len;
+}
+
 static esp_err_t accept_any(const uint8_t *data, size_t len, void *ctx)
 {
     (void)data;
@@ -93,6 +107,10 @@ esp_err_t core_storage_read_file(const char *app_id, core_storage_area_t area,
         return ESP_ERR_NOMI_NOT_READY;
     }
     if (buf == NULL || inout_len == NULL || !target_valid(app_id, area, rel_path)) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    if (buffers_overlap(buf, *inout_len, g_storage.work_buf,
+                        g_storage.work_buf_size)) {
         return ESP_ERR_NOMI_VALIDATION;
     }
     if (!g_storage.app_registered(app_id, g_storage.app_registered_ctx)) {
@@ -181,6 +199,9 @@ esp_err_t core_storage_write_file_atomic(const char *app_id, core_storage_area_t
         return ESP_ERR_NOMI_NOT_READY;
     }
     if (data == NULL || !target_valid(app_id, area, rel_path)) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    if (buffers_overlap(data, len, g_storage.work_buf, g_storage.work_buf_size)) {
         return ESP_ERR_NOMI_VALIDATION;
     }
     if (len > CORE_STORAGE_APP_FILE_MAX) {

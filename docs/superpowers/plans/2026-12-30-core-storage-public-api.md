@@ -1,6 +1,7 @@
 # core_storage 公共 APP 文件 API 与路径/配额 Implementation Plan
 
 > 评审/执行状态：已获用户确认（2026-12-30），按 `executing-plans` 本地内联执行并完成（2026-12-30）；结果见提交历史与最终验证报告。
+> 最终评审更正（2026-12-30）：本计划初稿中“先恢复目标，再检查 `len <= 64 KiB`”与“配额/空间/目录失败时不得创建目标或 `.tmp`”两处表述不够精确；已按实际实现与 03/05 现行为更正：`len > 64 KiB` 在恢复目标之前返回 `QUOTA`；其余长度先恢复目标再统计/检查配额、全局空间与目录；恢复产生的主文件/清理效果在后续检查失败后保留，而这些检查本身不执行新写入、不创建新的 `.tmp`。历史任务提交不回改。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定 `executing-plans` 本地内联执行；计划确认后才执行。
 
 **Goal:** 实现 03 §7.1 的 `core_storage_read_file`、`core_storage_write_file_atomic`、`core_storage_delete_file` 三个公共 APP 文件 API，以及 host 可测的 app_id/rel_path 校验、app 注册检查、目录创建、配额与全局剩余空间检查；错误码与 03/05/07 对齐。
@@ -42,7 +43,7 @@
 以下四项会随本计划在 Task 4 同步到 03/05/07；评审确认本计划即确认这些决定：
 
 1. **运行时配置与应用注册接口**：新增内部 `core_storage_configure(const core_storage_config_t *)`（不在 `nomi/storage.h` 公共面），配置包含后端、调用方提供的 ≥64 KiB 工作缓冲、`bool (*app_registered)(const char *, void *)` 及上下文的回调。公共 API 只检查该回调，不依赖 `main/app_registry.c`、`app_sdk` 或具体 APP id；真实 App Shell 在 2d/后续计划把 `app_registry` 绑定到该回调。未配置返回 `NOT_READY`，格式错误返回 `VALIDATION`，格式合法但未注册返回 `NOT_FOUND`。归属隔离仍由后续 `app_sdk` 保证（本层不能知道调用者身份）。代价：若以后需要按调用者归属拒绝，需由 App SDK 层提供身份上下文，而不是本层签名。
-2. **配额按物理驻留统计**：每 APP 的 `state`+`cache` 配额统计目录下**全部实际文件**（含 `.bak`、`.corrupt`、残留 `.tmp`，但不含目录本身）；`write` 先恢复目标文件，再检查 `len <= 64 KiB`、`当前文件数 + 1 <= 64`、`当前字节数 + len <= 256 KiB`。`+1`/`+len` 为本次受管写将创建的临时文件预留；这保证任何时刻（含写中）不超过物理配额。全局剩余空间检查要求 `free_space("/data") >= len + 64 KiB`（临时文件和 64 KiB 安全余量）。`config.json`/天气缓存不在 APP 配额内，其全局空间检查由后续实现接入；本计划只对 APP 写路径执行全局检查。代价：若 05 原意是只按逻辑 APP 文件或写入后最终状态统计，备份/临时文件可能导致更早的 `QUOTA` 拒绝；需要改为逻辑统计则必须调整本决策、测试和 05。
+2. **配额按物理驻留统计**：每 APP 的 `state`+`cache` 配额统计目录下**全部实际文件**（含 `.bak`、`.corrupt`、残留 `.tmp`，但不含目录本身）；`write` 在格式/参数/注册校验后先检查 `len <= 64 KiB`（`len > 64 KiB` 在恢复目标之前返回 `QUOTA`；该长度检查不依赖已恢复状态），其余长度先恢复目标文件，再检查 `当前文件数 + 1 <= 64`、`当前字节数 + len <= 256 KiB`。恢复在统计/检查之前执行，其已产生的文件变化在后续检查失败后保留。`+1`/`+len` 为本次受管写将创建的临时文件预留；这保证任何时刻（含写中）不超过物理配额。全局剩余空间检查要求 `free_space("/data") >= len + 64 KiB`（临时文件和 64 KiB 安全余量）。`config.json`/天气缓存不在 APP 配额内，其全局空间检查由后续实现接入；本计划只对 APP 写路径执行全局检查。代价：若 05 原意是只按逻辑 APP 文件或写入后最终状态统计，备份/临时文件可能导致更早的 `QUOTA` 拒绝；需要改为逻辑统计则必须调整本决策、测试和 05。
 3. **路径与读写删语义**：`config.json` 作为任意路径段都视为保留名并返回 `VALIDATION`（比只拒绝 app 根的 `config.json` 更保守，确保满足 API-31 的字面保护）；`read` 的 `*inout_len` 输入为容量、成功写回实际长度、容量不足返回 `BUFFER_TOO_SMALL` 并写回所需长度（03 API-03），零长度文件允许非 NULL 缓冲与容量 0；`delete` 删除主文件及 `.tmp`/`.bak`/`.corrupt` 四个变体，至少存在一个则返回 `OK`，全部不存在返回 `NOT_FOUND`，任一后端删除错误原样返回。代价：拒绝 `state/config.json` 等原本不指向核心配置的路径；若需要允许该名字，需放宽保留名规则并调整测试/03。
 4. **工作缓冲与无堆分配**：公共 API 通过 `core_storage_configure` 接收由调用方拥有的 ≥64 KiB 工作缓冲，所有恢复/读回复用该缓冲；配置无效时返回 `VALIDATION` 且保留先前有效配置。工作缓冲由测试静态数组提供，目标层由 App Shell/目标计划选择内存位置（如 PSRAM），本计划不放入内部 RAM 的静态大数组。代价：调用方必须提供并保持 64 KiB 缓冲；配置后不能并发调用同一实例（目标层需锁）。
 
@@ -847,7 +848,7 @@ Expected: 编译通过但 `test_core_storage_app` 链接失败，报未定义 `c
 - 对 `state` 和 `cache` 两个区域调用 `dir_stats`：`ESP_ERR_NOMI_NOT_FOUND` 视为 0 字节/0 文件；其他错误原样返回。将两区字节/文件数相加（字节加法若溢出按 `QUOTA` 处理）。
 - 检查配额：`used_files + 1 > CORE_STORAGE_APP_QUOTA_FILES` 或 `used_bytes > CORE_STORAGE_APP_QUOTA_BYTES - len` → `ESP_ERR_NOMI_QUOTA`（`len` 已保证 ≤64 KiB）。这为本次 `.tmp` 预留一个文件与 `len` 字节。
 - 调用 `free_space("/data", &free_bytes)`；错误原样返回；`free_bytes < len + CORE_STORAGE_DATA_RESERVE_BYTES` → `ESP_ERR_NOMI_STORAGE_FULL`。
-- 从 `full_path` 去掉最后一个 `/` 后的文件名得到父目录，调用 `ensure_dir(parent)`；错误原样返回。配额/空间/目录失败时不得创建目标或 `.tmp`。
+- 从 `full_path` 去掉最后一个 `/` 后的文件名得到父目录，调用 `ensure_dir(parent)`；错误原样返回。配额/空间/目录检查本身不执行本次写入、不创建目标或新的 `.tmp`；但恢复在检查之前已执行，其材料化/清理结果在检查失败后保留。
 - 调用 `core_storage_managed_write(&file, data, len, work_buf, work_buf_size)`，返回其结果；不重复实现 2a 的原子写/读回/恢复逻辑。
 - 保持读取/删除/CONFIGURE 的既有行为；不增加堆分配、全局大数组或真实文件系统调用。
 
@@ -887,7 +888,7 @@ git commit -m "feat: add core_storage atomic write with quotas"
 
 - 在 [03-Core服务接口规范](../../design/03-Core服务接口规范.md)：
   - §7.1 增补错误/行为说明：未配置返回 `NOT_READY`；格式/路径/参数错误返回 `VALIDATION`；格式合法但未注册 app_id 返回 `NOT_FOUND`；`read_file` 的 `*inout_len` 输入为容量、成功为实际长度、容量不足返回 `BUFFER_TOO_SMALL` 并写回所需长度（遵循 API-03）；`delete_file` 删除主文件及 `.tmp`/`.bak`/`.corrupt`，至少存在一个返回 OK、否则 `NOT_FOUND`；任意路径段等于 `config.json` 均视为保留名拒绝；归属隔离由后续 App SDK 保证。
-  - §7.1/API-32 明确“物理驻留配额”决定：APP 配额按 `/data/apps/<app_id>/state` 与 `cache` 目录下全部实际普通文件统计（含 `.bak`/`.corrupt`/残留 `.tmp`，不含目录）；`write` 先恢复目标，再检查 `len<=64 KiB`、`当前文件数+1<=64`、`当前字节+len<=256 KiB`；全局剩余要求 `free>=len+64 KiB`；`config.json`/天气缓存不在 APP 配额内，其全局检查由后续实现接入。
+  - §7.1/API-32 明确“物理驻留配额”决定：APP 配额按 `/data/apps/<app_id>/state` 与 `cache` 目录下全部实际普通文件统计（含 `.bak`/`.corrupt`/残留 `.tmp`，不含目录）；`write` 先对 `len>64 KiB` 返回 `QUOTA`（在恢复目标之前），其余长度先恢复目标，再检查 `当前文件数+1<=64`、`当前字节+len<=256 KiB`；全局剩余要求 `free>=len+64 KiB`；`config.json`/天气缓存不在 APP 配额内，其全局检查由后续实现接入。
   - §7.2 增加“公共 APP 文件 API 的运行时配置（内部，不暴露给 APP）”：写入 `core_storage_config_t`、`core_storage_configure` 的完整声明与语义（工作缓冲 ≥64 KiB、8 个后端操作、app 注册回调；无效配置不覆盖旧状态；无堆分配/当前无锁），并说明新增后端操作 `dir_stats`/`ensure_dir`/`free_space` 的契约及缺失目录按零/错误语义（`dir_stats` 缺失返回 `NOT_FOUND`，公共写层将其视为 0）。
   - 同步受管文件层既有 `data`/`verify_buf` 非重叠与错误分类约束，不重复扩大其他 API。
 - 在 [05-数据与存储格式规范](../../design/05-数据与存储格式规范.md)：

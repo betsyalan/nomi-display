@@ -97,10 +97,11 @@ esp_err_t core_storage_build_area_path(const char *app_id, core_storage_area_t a
         || out_size == 0) {
         return ESP_ERR_NOMI_VALIDATION;
     }
-    int written = snprintf(out, out_size, "/data/apps/%s/%s", app_id, name);
-    if (written < 0 || (size_t)written >= out_size) {
+    int required = snprintf(NULL, 0, "/data/apps/%s/%s", app_id, name);
+    if (required < 0 || (size_t)required >= out_size) {
         return ESP_ERR_NOMI_VALIDATION;
     }
+    (void)snprintf(out, out_size, "/data/apps/%s/%s", app_id, name);
     return ESP_OK;
 }
 
@@ -112,9 +113,10 @@ esp_err_t core_storage_build_app_path(const char *app_id, core_storage_area_t ar
         || !core_storage_rel_path_valid(rel_path) || out == NULL || out_size == 0) {
         return ESP_ERR_NOMI_VALIDATION;
     }
-    int written = snprintf(out, out_size, "/data/apps/%s/%s/%s", app_id, name, rel_path);
-    if (written < 0 || (size_t)written >= out_size) {
+    int required = snprintf(NULL, 0, "/data/apps/%s/%s/%s", app_id, name, rel_path);
+    if (required < 0 || (size_t)required >= out_size) {
         return ESP_ERR_NOMI_VALIDATION;
     }
+    (void)snprintf(out, out_size, "/data/apps/%s/%s/%s", app_id, name, rel_path);
     return ESP_OK;
 }

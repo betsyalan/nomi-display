@@ -246,6 +246,10 @@ static esp_err_t fake_ensure_dir(void *ctx, const char *path)
     if (take_fault(fake, FAKE_STORAGE_OP_ENSURE_DIR, path, &error)) {
         return error;
     }
+    if (!copy_path(fake->last_ensured_path, path)) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    fake->had_ensure_dir = true;
     return ESP_OK;
 }
 

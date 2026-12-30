@@ -47,6 +47,8 @@ typedef struct {
     size_t truncate_to;
     bool short_read_next;
     size_t free_space_bytes;
+    bool had_ensure_dir;
+    char last_ensured_path[FAKE_STORAGE_PATH_MAX];
 } fake_storage_backend_t;
 
 void fake_storage_init(fake_storage_backend_t *fake);

@@ -84,6 +84,8 @@ static int test_build_paths(void)
     char path[CORE_STORAGE_MANAGED_PATH_MAX];
     char area[CORE_STORAGE_MANAGED_PATH_MAX];
     char tiny[8];
+    char tiny_area[8];
+    char sentinel[8] = "ABCDEFG";
     TEST_ASSERT(core_storage_build_area_path("today", CORE_STORAGE_AREA_STATE, area,
                                              sizeof area) == ESP_OK);
     TEST_ASSERT(strcmp(area, "/data/apps/today/state") == 0);
@@ -104,8 +106,14 @@ static int test_build_paths(void)
                                              sizeof path) == ESP_ERR_NOMI_VALIDATION);
     TEST_ASSERT(core_storage_build_app_path("today", CORE_STORAGE_AREA_STATE, "bad path",
                                             path, sizeof path) == ESP_ERR_NOMI_VALIDATION);
+    memcpy(tiny, sentinel, sizeof sentinel);
     TEST_ASSERT(core_storage_build_app_path("today", CORE_STORAGE_AREA_STATE, "a", tiny,
                                             sizeof tiny) == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(memcmp(tiny, sentinel, sizeof sentinel) == 0);
+    memcpy(tiny_area, sentinel, sizeof sentinel);
+    TEST_ASSERT(core_storage_build_area_path("today", CORE_STORAGE_AREA_STATE, tiny_area,
+                                             sizeof tiny_area) == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(memcmp(tiny_area, sentinel, sizeof sentinel) == 0);
     TEST_ASSERT(core_storage_build_app_path("today", CORE_STORAGE_AREA_STATE, "a", NULL,
                                             0) == ESP_ERR_NOMI_VALIDATION);
     return 0;
