@@ -40,6 +40,9 @@ typedef struct {
     fake_storage_fault_t faults[FAKE_STORAGE_MAX_FAULTS];
     core_storage_backend_t backend;
     bool corrupt_next_write;
+    bool truncate_next_write;
+    size_t truncate_to;
+    bool short_read_next;
 } fake_storage_backend_t;
 
 void fake_storage_init(fake_storage_backend_t *fake);
@@ -52,5 +55,7 @@ bool fake_storage_absent(fake_storage_backend_t *fake, const char *path);
 bool fake_storage_fail(fake_storage_backend_t *fake, fake_storage_op_t op,
                        const char *path, esp_err_t error, int skip);
 void fake_storage_corrupt_next_write(fake_storage_backend_t *fake);
+void fake_storage_truncate_next_write(fake_storage_backend_t *fake, size_t len);
+void fake_storage_short_read_next(fake_storage_backend_t *fake);
 
 #endif

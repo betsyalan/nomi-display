@@ -102,7 +102,12 @@ static esp_err_t fake_read_file(void *ctx, const char *path, uint8_t *buf,
     if (len > 0) {
         memcpy(buf, file->data, len);
     }
-    *out_len = len;
+    if (fake->short_read_next) {
+        *out_len = len > 0 ? len - 1 : 0;
+        fake->short_read_next = false;
+    } else {
+        *out_len = len;
+    }
     return ESP_OK;
 }
 
@@ -137,6 +142,12 @@ static esp_err_t fake_write_file(void *ctx, const char *path, const uint8_t *dat
             file->data[len - 1] ^= 0xff;
         }
         fake->corrupt_next_write = false;
+    }
+    if (fake->truncate_next_write) {
+        if (file->size > fake->truncate_to) {
+            file->size = fake->truncate_to;
+        }
+        fake->truncate_next_write = false;
     }
     return injected ? injected_error : ESP_OK;
 }
@@ -268,5 +279,20 @@ void fake_storage_corrupt_next_write(fake_storage_backend_t *fake)
 {
     if (fake != NULL) {
         fake->corrupt_next_write = true;
+    }
+}
+
+void fake_storage_truncate_next_write(fake_storage_backend_t *fake, size_t len)
+{
+    if (fake != NULL) {
+        fake->truncate_next_write = true;
+        fake->truncate_to = len;
+    }
+}
+
+void fake_storage_short_read_next(fake_storage_backend_t *fake)
+{
+    if (fake != NULL) {
+        fake->short_read_next = true;
     }
 }

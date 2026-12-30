@@ -37,6 +37,7 @@ typedef enum {
     CORE_STORAGE_RECOVERY_SOURCE_BAK
 } core_storage_recovery_source_t;
 
+/* data and verify_buf must not overlap; overlapping ranges return VALIDATION. */
 esp_err_t core_storage_managed_write(const core_storage_file_t *file,
                                      const void *data, size_t len,
                                      void *verify_buf, size_t verify_capacity);

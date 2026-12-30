@@ -1,6 +1,7 @@
 # core_storage 受管文件原子写与恢复 Implementation Plan
 
 > 评审/执行状态：已获用户确认（2026-12-30），按 `executing-plans` 本地内联执行并完成（2026-12-30）；结果见提交历史与最终验证报告。
+> 最终评审校正（2026-12-30）：增加 `data`/`verify_buf` 非重叠校验与 17 个边界/失败分支回归测试；存储测试由 21 个增至 38 个；见执行 ledger。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定 `executing-plans` 本地内联执行；计划确认后才执行。
 
 **Goal:** 实现主机可测的 `core_storage` 受管文件层：按 05 §7 通过可注入文件系统后端完成 `.tmp` → 校验 → `.bak` → 正式文件的原子写与首次访问恢复，补齐设计/ADR 同步、自动化测试和追溯记录。

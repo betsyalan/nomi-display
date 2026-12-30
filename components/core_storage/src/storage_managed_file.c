@@ -37,6 +37,20 @@ static bool file_valid(const core_storage_file_t *file)
     return append_suffix(file->path, ".corrupt", probe, sizeof probe);
 }
 
+static bool buffers_overlap(const void *a, size_t a_len, const void *b,
+                            size_t b_len)
+{
+    if (a_len == 0 || b_len == 0) {
+        return false;
+    }
+    uintptr_t a_start = (uintptr_t)a;
+    uintptr_t b_start = (uintptr_t)b;
+    if (a_start <= b_start) {
+        return b_start - a_start < a_len;
+    }
+    return a_start - b_start < b_len;
+}
+
 static void remove_best_effort(const core_storage_file_t *file, const char *path)
 {
     (void)file->backend->remove_file(file->backend->ctx, path);
@@ -155,7 +169,8 @@ esp_err_t core_storage_managed_write(const core_storage_file_t *file,
     if (verify_capacity < file->max_size) {
         return ESP_ERR_NOMI_BUFFER_TOO_SMALL;
     }
-    if (len > file->max_size) {
+    if (len > file->max_size
+        || buffers_overlap(data, len, verify_buf, verify_capacity)) {
         return ESP_ERR_NOMI_VALIDATION;
     }
     if (file->validate(data, len, file->validate_ctx) != ESP_OK) {
