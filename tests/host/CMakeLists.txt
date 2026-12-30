@@ -1,0 +1,19 @@
+cmake_minimum_required(VERSION 3.20)
+project(nomi_host_tests C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+enable_testing()
+
+function(nomi_add_host_test name)
+  add_executable(${name} ${ARGN})
+  target_include_directories(${name} PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_common/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_config/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_config/private_include)
+  target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+  add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+nomi_add_host_test(test_core_common test_core_common.c)

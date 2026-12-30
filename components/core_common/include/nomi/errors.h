@@ -1,0 +1,24 @@
+#ifndef NOMI_ERRORS_H
+#define NOMI_ERRORS_H
+
+#include "esp_err.h"
+
+#define ESP_ERR_NOMI_BASE                 0x20000
+#define ESP_ERR_NOMI_NOT_READY           (ESP_ERR_NOMI_BASE + 1)
+#define ESP_ERR_NOMI_NOT_FOUND           (ESP_ERR_NOMI_BASE + 2)
+#define ESP_ERR_NOMI_QUEUE_FULL          (ESP_ERR_NOMI_BASE + 3)
+#define ESP_ERR_NOMI_BUFFER_TOO_SMALL    (ESP_ERR_NOMI_BASE + 4)
+#define ESP_ERR_NOMI_VALIDATION          (ESP_ERR_NOMI_BASE + 5)
+#define ESP_ERR_NOMI_SCHEMA_VERSION      (ESP_ERR_NOMI_BASE + 6)
+#define ESP_ERR_NOMI_CONFLICT            (ESP_ERR_NOMI_BASE + 7)
+#define ESP_ERR_NOMI_STORAGE_IO          (ESP_ERR_NOMI_BASE + 8)
+#define ESP_ERR_NOMI_STORAGE_FULL        (ESP_ERR_NOMI_BASE + 9)
+#define ESP_ERR_NOMI_QUOTA               (ESP_ERR_NOMI_BASE + 10)
+#define ESP_ERR_NOMI_BUSY                (ESP_ERR_NOMI_BASE + 11)
+#define ESP_ERR_NOMI_UNAVAILABLE         (ESP_ERR_NOMI_BASE + 12)
+#define ESP_ERR_NOMI_TIMEOUT             (ESP_ERR_NOMI_BASE + 13)
+#define ESP_ERR_NOMI_FORBIDDEN           (ESP_ERR_NOMI_BASE + 14)
+#define ESP_ERR_NOMI_UNSUPPORTED         (ESP_ERR_NOMI_BASE + 15)
+#define ESP_ERR_NOMI_SECRET_MISSING      (ESP_ERR_NOMI_BASE + 16)
+
+#endif
