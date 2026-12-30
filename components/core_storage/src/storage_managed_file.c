@@ -37,6 +37,11 @@ static bool file_valid(const core_storage_file_t *file)
     return append_suffix(file->path, ".corrupt", probe, sizeof probe);
 }
 
+static void discard_tmp(const core_storage_file_t *file, const char *tmp_path)
+{
+    (void)file->backend->remove_file(file->backend->ctx, tmp_path);
+}
+
 esp_err_t core_storage_managed_write(const core_storage_file_t *file,
                                      const void *data, size_t len,
                                      void *verify_buf, size_t verify_capacity)
@@ -64,36 +69,51 @@ esp_err_t core_storage_managed_write(const core_storage_file_t *file,
     const core_storage_backend_t *backend = file->backend;
     esp_err_t error = backend->write_file(backend->ctx, tmp_path, data, len);
     if (error != ESP_OK) {
+        discard_tmp(file, tmp_path);
         return error;
     }
 
     size_t size = 0;
     if (backend->file_size(backend->ctx, tmp_path, &size) != ESP_OK || size != len) {
+        discard_tmp(file, tmp_path);
         return ESP_ERR_NOMI_STORAGE_IO;
     }
     size_t read_len = 0;
     if (backend->read_file(backend->ctx, tmp_path, verify_buf, len, &read_len)
             != ESP_OK
         || read_len != len) {
+        discard_tmp(file, tmp_path);
         return ESP_ERR_NOMI_STORAGE_IO;
     }
     if ((len > 0 && memcmp(verify_buf, data, len) != 0)
         || file->validate(verify_buf, len, file->validate_ctx) != ESP_OK) {
+        discard_tmp(file, tmp_path);
         return ESP_ERR_NOMI_STORAGE_IO;
     }
 
     error = backend->remove_file(backend->ctx, bak_path);
     if (error != ESP_OK) {
+        discard_tmp(file, tmp_path);
         return error;
     }
     error = backend->file_size(backend->ctx, file->path, &size);
     if (error == ESP_OK) {
         error = backend->rename_file(backend->ctx, file->path, bak_path);
         if (error != ESP_OK) {
+            discard_tmp(file, tmp_path);
             return error;
         }
     } else if (error != ESP_ERR_NOMI_NOT_FOUND) {
+        discard_tmp(file, tmp_path);
         return error;
     }
-    return backend->rename_file(backend->ctx, tmp_path, file->path);
+    error = backend->rename_file(backend->ctx, tmp_path, file->path);
+    if (error != ESP_OK) {
+        size_t backup_size = 0;
+        if (backend->file_size(backend->ctx, bak_path, &backup_size) == ESP_OK) {
+            (void)backend->rename_file(backend->ctx, bak_path, file->path);
+        }
+        return ESP_ERR_NOMI_STORAGE_IO;
+    }
+    return ESP_OK;
 }
