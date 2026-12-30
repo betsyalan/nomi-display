@@ -14,6 +14,7 @@
 static fake_storage_backend_t fake;
 static uint8_t work_buf[TEST_WORK_BUF_SIZE];
 static uint8_t read_buf[TEST_WORK_BUF_SIZE];
+static uint8_t write_buf[CORE_STORAGE_APP_FILE_MAX + 1u];
 static const char *const registered_apps[] = {"today", "custom", NULL};
 
 static bool app_is_registered(const char *app_id, void *ctx)
@@ -58,6 +59,8 @@ static int test_requires_configure(void)
                 == ESP_ERR_NOMI_NOT_READY);
     TEST_ASSERT(core_storage_delete_file("today", CORE_STORAGE_AREA_STATE, "a")
                 == ESP_ERR_NOMI_NOT_READY);
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "a",
+                                               write_buf, 1) == ESP_ERR_NOMI_NOT_READY);
     return 0;
 }
 
@@ -196,6 +199,138 @@ static int test_delete_missing_backup_only_and_backend_error(void)
     return 0;
 }
 
+static int test_write_basic_and_nested_path(void)
+{
+    TEST_ASSERT(fixture_reset() == 0);
+    memset(write_buf, 'x', sizeof write_buf);
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "a/b.bin",
+                                               write_buf, 5) == ESP_OK);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/state/a/b.bin", write_buf, 5));
+    size_t len = sizeof read_buf;
+    TEST_ASSERT(core_storage_read_file("today", CORE_STORAGE_AREA_STATE, "a/b.bin", read_buf,
+                                       &len) == ESP_OK);
+    TEST_ASSERT(len == 5);
+    TEST_ASSERT(memcmp(read_buf, write_buf, 5) == 0);
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_CACHE, "empty",
+                                               write_buf, 0) == ESP_OK);
+    len = 0;
+    TEST_ASSERT(core_storage_read_file("today", CORE_STORAGE_AREA_CACHE, "empty", read_buf,
+                                       &len) == ESP_OK);
+    TEST_ASSERT(len == 0);
+    return 0;
+}
+
+static int test_write_overwrite_and_recovery_before_commit(void)
+{
+    TEST_ASSERT(fixture_reset() == 0);
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "a", "old", 3)
+                == ESP_OK);
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "a", "new", 3)
+                == ESP_OK);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/state/a", "new", 3));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/state/a.bak", "old", 3));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/b.tmp", "pending", 7));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/b.bak", "old", 3));
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "b", "newest", 6)
+                == ESP_OK);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/state/b", "newest", 6));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/state/b.bak", "pending", 7));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/state/b.tmp"));
+    return 0;
+}
+
+static int test_write_rejects_invalid_args_and_single_file_limit(void)
+{
+    TEST_ASSERT(fixture_reset() == 0);
+    memset(write_buf, 'x', sizeof write_buf);
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "a", NULL, 1)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "../a",
+                                               write_buf, 1) == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(core_storage_write_file_atomic("today", (core_storage_area_t)7, "a",
+                                               write_buf, 1) == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(core_storage_write_file_atomic("unknown", CORE_STORAGE_AREA_STATE, "a",
+                                               write_buf, 1) == ESP_ERR_NOMI_NOT_FOUND);
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "too_big",
+                                               write_buf, CORE_STORAGE_APP_FILE_MAX + 1u)
+                == ESP_ERR_NOMI_QUOTA);
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/state/too_big"));
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "max",
+                                               write_buf, CORE_STORAGE_APP_FILE_MAX) == ESP_OK);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/state/max", write_buf,
+                                   CORE_STORAGE_APP_FILE_MAX));
+    return 0;
+}
+
+static int test_write_total_quota_includes_managed_files(void)
+{
+    TEST_ASSERT(fixture_reset() == 0);
+    memset(write_buf, 'x', CORE_STORAGE_APP_FILE_MAX);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/data", write_buf,
+                                  CORE_STORAGE_APP_FILE_MAX));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/state/data.bak", write_buf,
+                                  CORE_STORAGE_APP_FILE_MAX));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/cache/c1", write_buf,
+                                  CORE_STORAGE_APP_FILE_MAX));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/cache/c2", write_buf,
+                                  CORE_STORAGE_APP_FILE_MAX));
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "new",
+                                               write_buf, 1) == ESP_ERR_NOMI_QUOTA);
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/state/new"));
+    return 0;
+}
+
+static int test_write_file_count_quota(void)
+{
+    TEST_ASSERT(fixture_reset() == 0);
+    for (size_t i = 0; i < 64; ++i) {
+        char path[128];
+        const char *area = i < 32 ? "state" : "cache";
+        int written = snprintf(path, sizeof path, "/data/apps/today/%s/f%02zu", area,
+                               i % 32);
+        TEST_ASSERT(written > 0 && (size_t)written < sizeof path);
+        TEST_ASSERT(fake_storage_seed(&fake, path, "x", 1));
+    }
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "new", "x", 1)
+                == ESP_ERR_NOMI_QUOTA);
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/state/new"));
+    return 0;
+}
+
+static int test_write_global_reserve_and_backend_errors(void)
+{
+    TEST_ASSERT(fixture_configure(CORE_STORAGE_DATA_RESERVE_BYTES + 9) == 0);
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "a",
+                                               "0123456789", 10) == ESP_ERR_NOMI_STORAGE_FULL);
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/state/a"));
+    TEST_ASSERT(fixture_configure(CORE_STORAGE_DATA_RESERVE_BYTES + 10) == 0);
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "a",
+                                               "0123456789", 10) == ESP_OK);
+    TEST_ASSERT(fixture_reset() == 0);
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_DIR_STATS,
+                                  "/data/apps/today/state", ESP_ERR_NOMI_STORAGE_IO, 0));
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "a", "x", 1)
+                == ESP_ERR_NOMI_STORAGE_IO);
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/state/a"));
+    TEST_ASSERT(fixture_reset() == 0);
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_FREE_SPACE, "",
+                                  ESP_ERR_NOMI_STORAGE_IO, 0));
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "a", "x", 1)
+                == ESP_ERR_NOMI_STORAGE_IO);
+    TEST_ASSERT(fixture_reset() == 0);
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_ENSURE_DIR, "",
+                                  ESP_ERR_NOMI_STORAGE_IO, 0));
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "a", "x", 1)
+                == ESP_ERR_NOMI_STORAGE_IO);
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/state/a"));
+    TEST_ASSERT(fixture_reset() == 0);
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_DIR_STATS,
+                                  "/data/apps/today/state", ESP_ERR_NOMI_NOT_FOUND, 0));
+    TEST_ASSERT(core_storage_write_file_atomic("today", CORE_STORAGE_AREA_STATE, "a", "x", 1)
+                == ESP_OK);
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -213,6 +348,16 @@ int main(void)
         {"test_delete_removes_all_managed_variants", test_delete_removes_all_managed_variants},
         {"test_delete_missing_backup_only_and_backend_error",
          test_delete_missing_backup_only_and_backend_error},
+        {"test_write_basic_and_nested_path", test_write_basic_and_nested_path},
+        {"test_write_overwrite_and_recovery_before_commit",
+         test_write_overwrite_and_recovery_before_commit},
+        {"test_write_rejects_invalid_args_and_single_file_limit",
+         test_write_rejects_invalid_args_and_single_file_limit},
+        {"test_write_total_quota_includes_managed_files",
+         test_write_total_quota_includes_managed_files},
+        {"test_write_file_count_quota", test_write_file_count_quota},
+        {"test_write_global_reserve_and_backend_errors",
+         test_write_global_reserve_and_backend_errors},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {
