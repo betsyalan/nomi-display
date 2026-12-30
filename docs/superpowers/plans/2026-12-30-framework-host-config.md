@@ -3,6 +3,7 @@
 > 评审/执行状态：已获用户确认（2026-12-30），按 `executing-plans` 本地内联执行。
 > 执行校正（2026-12-30）：Task 2 的 int 范围反例由 `min_int=11` 改为 `min_int=181`，以真正构造 `min>max`；见执行 ledger 的 Task 2 Ruling。
 > 执行校正（2026-12-30）：Task 4 先运行 CTest/Python 测试，再提交本任务文件，然后运行 `run_all`；`check_docs_sync` 只读取已提交的 `base..HEAD`。见执行 ledger 的 Task 4 Ruling。
+> 最终评审校正（2026-12-30）：Task 2 测试用有效默认值隔离非法 ENUM 选项值，并增加 `has_default=false` 的 INT/NUMBER 范围与有限性用例；见执行 ledger 的 Final 行。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定 `executing-plans` 本地内联执行。
 
 **Goal:** 建立可主机编译和测试的框架第一块基础：`core_common` 错误码、`core_config` 设置 schema 校验与单值校验辅助函数，以及不依赖 ESP-IDF/硬件的 C11 主机测试与 CI。
@@ -499,6 +500,8 @@ static int test_int_and_number_rules(void)
     core_config_setting_t s = fixture_int_setting();
     s.min_int = 181;
     TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
+    s.has_default = false;
+    TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
     s = fixture_int_setting();
     s.default_int = 9;
     TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
@@ -521,6 +524,19 @@ static int test_int_and_number_rules(void)
     s = fixture_number_setting();
     s.min_number = 1.0;
     s.max_number = 0.0;
+    TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
+    s = fixture_number_setting();
+    s.min_number = NAN;
+    s.has_default = false;
+    TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
+    s = fixture_number_setting();
+    s.max_number = INFINITY;
+    s.has_default = false;
+    TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
+    s = fixture_number_setting();
+    s.min_number = 1.0;
+    s.max_number = 0.0;
+    s.has_default = false;
     TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
     s = fixture_number_setting();
     s.default_number = NAN;
@@ -588,9 +604,8 @@ static int test_enum_rules(void)
     e = fixture_enum_setting();
     e.options = options;
     e.default_string = "zh-CN";
-    options[0].value = "Bad";
-    TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_ERR_NOMI_VALIDATION);
-    options[0].value = "zh-CN";
+    options[1].value = "Bad";
+    TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_OK);
     options[1].value = "zh-CN";
     TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_ERR_NOMI_VALIDATION);
     options[1].value = "en-US";
@@ -611,6 +626,23 @@ static int test_enum_rules(void)
     options[0].label_zh = too_long_option_label;
     TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_ERR_NOMI_VALIDATION);
     options[0].label_zh = "中文";
+
+    const char *invalid_option_values[] = {"", "-bad", "bad value", "bad!", "中文"};
+    for (size_t i = 0; i < sizeof(invalid_option_values) / sizeof(invalid_option_values[0]); ++i) {
+        options[1].value = invalid_option_values[i];
+        TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_ERR_NOMI_VALIDATION);
+    }
+    char max_option_value[33];
+    char too_long_option_value[34];
+    memset(max_option_value, 'a', 32);
+    max_option_value[32] = '\0';
+    memset(too_long_option_value, 'a', 33);
+    too_long_option_value[33] = '\0';
+    options[1].value = max_option_value;
+    TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_OK);
+    options[1].value = too_long_option_value;
+    TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_ERR_NOMI_VALIDATION);
+    options[1].value = "en-US";
 
     core_cfg_option_t many[9];
     char values[9][4];

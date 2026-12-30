@@ -131,6 +131,8 @@ static int test_int_and_number_rules(void)
     core_config_setting_t s = fixture_int_setting();
     s.min_int = 181;
     TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
+    s.has_default = false;
+    TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
     s = fixture_int_setting();
     s.default_int = 9;
     TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
@@ -153,6 +155,19 @@ static int test_int_and_number_rules(void)
     s = fixture_number_setting();
     s.min_number = 1.0;
     s.max_number = 0.0;
+    TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
+    s = fixture_number_setting();
+    s.min_number = NAN;
+    s.has_default = false;
+    TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
+    s = fixture_number_setting();
+    s.max_number = INFINITY;
+    s.has_default = false;
+    TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
+    s = fixture_number_setting();
+    s.min_number = 1.0;
+    s.max_number = 0.0;
+    s.has_default = false;
     TEST_ASSERT(core_config_validate_settings(&s, 1, kMaxCount, false) == ESP_ERR_NOMI_VALIDATION);
     s = fixture_number_setting();
     s.default_number = NAN;
@@ -220,9 +235,8 @@ static int test_enum_rules(void)
     e = fixture_enum_setting();
     e.options = options;
     e.default_string = "zh-CN";
-    options[0].value = "Bad";
-    TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_ERR_NOMI_VALIDATION);
-    options[0].value = "zh-CN";
+    options[1].value = "Bad";
+    TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_OK);
     options[1].value = "zh-CN";
     TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_ERR_NOMI_VALIDATION);
     options[1].value = "en-US";
@@ -243,6 +257,23 @@ static int test_enum_rules(void)
     options[0].label_zh = too_long_option_label;
     TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_ERR_NOMI_VALIDATION);
     options[0].label_zh = "中文";
+
+    const char *invalid_option_values[] = {"", "-bad", "bad value", "bad!", "中文"};
+    for (size_t i = 0; i < sizeof(invalid_option_values) / sizeof(invalid_option_values[0]); ++i) {
+        options[1].value = invalid_option_values[i];
+        TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_ERR_NOMI_VALIDATION);
+    }
+    char max_option_value[33];
+    char too_long_option_value[34];
+    memset(max_option_value, 'a', 32);
+    max_option_value[32] = '\0';
+    memset(too_long_option_value, 'a', 33);
+    too_long_option_value[33] = '\0';
+    options[1].value = max_option_value;
+    TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_OK);
+    options[1].value = too_long_option_value;
+    TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_ERR_NOMI_VALIDATION);
+    options[1].value = "en-US";
 
     core_cfg_option_t many[9];
     char values[9][4];
