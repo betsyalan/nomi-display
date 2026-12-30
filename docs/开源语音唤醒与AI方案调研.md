@@ -1,6 +1,6 @@
 # 开源语音唤醒与 AI 对话方案调研
 
-> 命名说明：本文为历史调研，文中“当前 Dotii 固件/架构”指旧项目 `dotii-display`；新项目统一称 **Nomi Display**。  
+> 命名说明：本文为历史调研，文中“当前 Dotii 固件/架构”指旧项目 `dotii-display`；新项目统一称 **Nomi Display**，对应的表情 APP 现名 **Nomi APP**。  
 > 调研日期：2026-12-28  
 > 目标硬件：ESP32-S3、16 MB Flash、8 MB PSRAM、双麦克风 + ES7210 ADC、ES8311 扬声器、466×466 AMOLED  
 > 目标功能：离线提示词唤醒 → 录音 → ASR → LLM → TTS → 喇叭播放

@@ -267,7 +267,7 @@ const app_descriptor_t today_app = {
 4. 每个 APP 的 Descriptor/schema 通过合法性校验；schema 限制满足 03 §5。
 5. 切换/退出后 APP 订阅、timer、UI 子对象无泄漏/悬挂回调（测试项见 07）。
 
-**SDK-30** 首期 Today 验收相关约束：Today 必须只依赖公开 SDK/Core；其激活/停用可重复执行；管理中心离线时仍可通过 Core 读取本地时间/农历与天气缓存；其它 APP（Custom/Dotii/AI）未实现时不注册、不显示、不加载 legacy adapter。
+**SDK-30** 首期 Today 验收相关约束：Today 必须只依赖公开 SDK/Core；其激活/停用可重复执行；管理中心离线时仍可通过 Core 读取本地时间/农历与天气缓存；其它 APP（Custom/Nomi APP/AI）未实现时不注册、不显示、不加载 legacy adapter。
 
 ## 10. 需求追溯
 

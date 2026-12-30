@@ -4,7 +4,7 @@ Nomi Display 的新项目仓库：面向 466×466 AMOLED 显示屏和 AI 助手�
 
 > **当前状态：设计/计划阶段。** 已建立 [docs/design/](docs/design/README.md) 工程规格 v0.1（待评审）；尚未实现任何固件或管理中心代码。未得到用户明确批准前，不要开始实现。
 >
-> 旧 `dotii-display` 代码只保存在本机作为行为参考，不属于本仓库；不保留旧版兼容适配层，也不保留旧格式兼容。
+> 旧项目代码只保存在本机作为行为参考，不属于本仓库；不保留旧版兼容适配层，也不保留旧格式兼容。
 
 ## 从这里开始
 
@@ -15,13 +15,13 @@ Nomi Display 的新项目仓库：面向 466×466 AMOLED 显示屏和 AI 助手�
 5. [docs/待实现APP与功能清单.md](docs/待实现APP与功能清单.md) — 其余 APP、功能和设计任务。
 6. [docs/天气原生APP示例与执行流程.md](docs/天气原生APP示例与执行流程.md) — 原生模块结构示例。
 
-项目与产品统一称 **Nomi Display**（仓库 `nomi-display`）。文档中的 **Dotii** 指计划中的 Dotii 原生 APP（表情/状态机）；旧项目目录仍称 `dotii-display`。原 Voice APP 现在名为 **AI APP**。
+项目与产品统一称 **Nomi Display**（仓库 `nomi-display`）。计划中的原生 APP 为 Today、Custom、**Nomi APP**（表情/状态机，内部 id `nomi`）与 AI（原 Voice 改名）。旧项目仅作本机行为参考。
 
 ## 当前方向
 
 - APP 是编译进固件的原生 C 模块；不使用 Lua、`.dapp`、运行期 APP 安装器或应用商店。
 - 稳定的 App Shell、App Descriptor/SDK 和共享核心服务。
-- 优先原生 APP：**Today、Custom（自定义）、Dotii、AI**。先做框架，再先完成 Today 来验证框架。
+- 优先原生 APP：**Today、Custom（自定义）、Nomi APP、AI**。先做框架，再先完成 Today 来验证框架。
 - 管理中心负责配置、动作、状态和固件刷写；不在管理中心运行 APP 后端。
 - 设备运行时独立于管理中心；APP 配置仍在管理中心编辑。
 - AI APP 由设备直接调用 DeepSeek，Key 由核心服务持有；唤醒启用时保持常开监听并暂停自动深睡。

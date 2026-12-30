@@ -14,7 +14,7 @@
 - 它通过公开 Core API 读取共享 Weather 服务的数据（天气提供方、缓存、重试都在 Core 里）；
 - 它没有 `.dapp`、manifest 包、Lua 脚本或运行期安装器；
 - 新增/修改它，需要把它的 C 模块加入固件构建，重新编译并刷写固件；
-- 它不会修改 Today/自定义/Dotii 的内部实现。
+- 它不会修改 Today/自定义/Nomi APP 的内部实现。
 
 天气数据的共享服务由 Core 负责，所以 `weather_detail` 不需要重新实现腾讯/Open-Meteo 请求逻辑；Today 也可以继续用同一个 Weather 服务。
 
@@ -36,7 +36,7 @@
 3. 在 App Registry 和构建配置中注册 APP。
 4. 写单元/集成测试；编译固件，刷写设备。
 5. 用管理中心配置 APP 选项，验证页面和配置持久化。
-6. 回归 Today/自定义/Dotii；确认未改动它们的内部源码。
+6. 回归 Today/自定义/Nomi APP；确认未改动它们的内部源码。
 
 ## 3. 模块结构和职责
 
@@ -106,13 +106,13 @@ const app_descriptor_t *const g_app_registry[] = {
     &today_app,
     &weather_detail_app,
     &custom_app,
-    &dotii_app,
+    &nomi_app,
     &ai_app,
     NULL,
 };
 ```
 
-新增 APP 不修改 Today/自定义/Dotii 的内部文件；APP 的私有头文件也不被其他 APP include。
+新增 APP 不修改 Today/自定义/Nomi APP 的内部文件；APP 的私有头文件也不被其他 APP include。
 
 ### 4.2 UI 与 Core Weather 订阅
 
