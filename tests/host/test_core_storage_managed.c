@@ -812,6 +812,40 @@ static int test_fake_corrupt_flag_survives_failed_write(void)
     TEST_ASSERT(fake.backend.write_file(fake.backend.ctx, "/data/ok", data,
                                         sizeof data) == ESP_OK);
     TEST_ASSERT(fake_storage_equal(&fake, "/data/ok", expected, sizeof expected));
+    TEST_ASSERT(fake.backend.write_file(fake.backend.ctx, "/data/clean", data,
+                                        sizeof data) == ESP_OK);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/clean", data, sizeof data));
+    return 0;
+}
+
+static int test_load_backend_validation_error_from_file_size_returns_error(void)
+{
+    fixture_reset();
+    core_storage_file_t file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json", "main", 4));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_FILE_SIZE,
+                                  "/data/apps/today/config.json",
+                                  ESP_ERR_NOMI_VALIDATION, 0));
+    TEST_ASSERT(core_storage_managed_load(&file, io_buf, sizeof io_buf, &out_len, &source)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(out_len == 0);
+    TEST_ASSERT(source == CORE_STORAGE_RECOVERY_SOURCE_NONE);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json", "main", 4));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.corrupt"));
+
+    fixture_reset();
+    file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.tmp", "new", 3));
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_FILE_SIZE,
+                                  "/data/apps/today/config.json.tmp",
+                                  ESP_ERR_NOMI_VALIDATION, 0));
+    TEST_ASSERT(core_storage_managed_load(&file, io_buf, sizeof io_buf, &out_len, &source)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(out_len == 0);
+    TEST_ASSERT(source == CORE_STORAGE_RECOVERY_SOURCE_NONE);
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json"));
     return 0;
 }
 
@@ -880,6 +914,8 @@ int main(void)
          test_load_backend_validation_error_on_candidate_returns_error},
         {"test_fake_corrupt_flag_survives_failed_write",
          test_fake_corrupt_flag_survives_failed_write},
+        {"test_load_backend_validation_error_from_file_size_returns_error",
+         test_load_backend_validation_error_from_file_size_returns_error},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {
