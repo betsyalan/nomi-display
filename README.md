@@ -2,7 +2,7 @@
 
 Nomi Display 的新项目仓库：面向 466×466 AMOLED 显示屏和 AI 助手、从零构建的 ESP32-S3 固件及可选管理中心。
 
-> **当前状态：产品仍为设计/计划阶段；设计门禁基础已实施并验证。** 已建立 [docs/design/](docs/design/README.md) 工程规格 v0.1（待评审）与首个 APP（Today）的 [功能/UI/配置/验收设计草案](docs/apps/today/README.md)（待评审）；已建立[开发流程与设计同步规范](docs/design/09-开发流程与设计同步规范.md)与[自动化门禁设计](docs/design/10-自动化门禁与追溯设计.md)，并按[首份实施计划](docs/superpowers/plans/2026-12-30-design-guardrails.md)落地了门禁脚本、脚本测试、聚合入口、追溯表与 CI 工作流。尚未实现任何固件、管理中心或产品代码；未得到用户明确批准前，不要开始产品实现。
+> **当前状态：框架主机基础实施中（已获批准计划）；固件、管理中心与 APP 仍为设计/计划阶段。** 已建立 [docs/design/](docs/design/README.md) 工程规格 v0.1（待评审）与首个 APP（Today）的 [功能/UI/配置/验收设计草案](docs/apps/today/README.md)（待评审）；已建立[开发流程与设计同步规范](docs/design/09-开发流程与设计同步规范.md)与[自动化门禁设计](docs/design/10-自动化门禁与追溯设计.md)，并按[首份实施计划](docs/superpowers/plans/2026-12-30-design-guardrails.md)落地了门禁脚本、脚本测试、聚合入口、追溯表与 CI 工作流。正在按[框架主机基础计划](docs/superpowers/plans/2026-12-30-framework-host-config.md)实现主机可测的 `core_common`/`core_config` 校验基础；尚未实现固件、管理中心或 APP。
 >
 > 旧项目代码只保存在本机作为行为参考，不属于本仓库；不保留旧版兼容适配层，也不保留旧格式兼容。
 
@@ -16,7 +16,7 @@ Nomi Display 的新项目仓库：面向 466×466 AMOLED 显示屏和 AI 助手�
 6. [docs/天气原生APP示例与执行流程.md](docs/天气原生APP示例与执行流程.md) — 原生模块结构示例。
 7. [docs/apps/README.md](docs/apps/README.md) — APP 设计文档入口（每个 APP 一个目录；当前含 Today 首期设计草案）。
 8. [docs/design/09-开发流程与设计同步规范.md](docs/design/09-开发流程与设计同步规范.md) · [docs/design/10-自动化门禁与追溯设计.md](docs/design/10-自动化门禁与追溯设计.md) — 开发流程、设计同步规则与自动化门禁设计；第一份实施计划见 [设计门禁计划](docs/superpowers/plans/2026-12-30-design-guardrails.md)（已完成；门禁脚本/测试/CI 配置已落地）。
-9. [docs/superpowers/plans/2026-12-30-framework-host-config.md](docs/superpowers/plans/2026-12-30-framework-host-config.md) — **框架主机基础实施计划（待评审）**：`core_common` 错误码、`core_config` schema/单值校验与主机 C 测试；完整框架按计划 Scope 拆分为多份计划。
+9. [docs/superpowers/plans/2026-12-30-framework-host-config.md](docs/superpowers/plans/2026-12-30-framework-host-config.md) — **框架主机基础实施计划（已确认，执行中）**：`core_common` 错误码、`core_config` schema/单值校验与主机 C 测试；完整框架按计划 Scope 拆分为多份计划。
 
 项目与产品统一称 **Nomi Display**（仓库 `nomi-display`）。计划中的原生 APP 为 Today、Custom、**Nomi APP**（表情/状态机，内部 id `nomi`）与 AI（原 Voice 改名）。旧项目仅作本机行为参考。
 

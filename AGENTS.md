@@ -4,11 +4,11 @@
 
 ## 当前阶段
 
-- **产品仍为设计/计划阶段。** 在用户明确要求实现之前，不要开始固件、管理中心或其他产品代码；已批准的设计门禁基础脚本/测试/CI 属于工程准备，已完成并验证。
+- **固件、管理中心与 APP 仍为设计/计划阶段；框架主机基础实施已获批准。** 在用户明确批准对应计划之前，不要开始其它固件、管理中心或产品 APP 代码；已批准的设计门禁基础脚本/测试/CI 已完成并验证。
 - 工程实现与评审以 `docs/design/` 的规格为准；规格 v0.1 为设计基线，待用户评审/冻结。规格变更需同步更新对应版本、ADR 与测试条款，不静默偏离。
 - 批准后的下一步：先做框架，再完成原生 **Today** APP 来验证框架。Custom、Nomi APP、AI 在其后。
-- 第一份实施计划 [设计门禁与追溯基础](docs/superpowers/plans/2026-12-30-design-guardrails.md) 已按 `executing-plans` 完成（2026-12-30）；下一个计划（框架等）未经用户确认前，不得开始对应实现。
-- 下一份 [框架主机基础](docs/superpowers/plans/2026-12-30-framework-host-config.md) 计划已用 `writing-plans` 编写，**待用户评审**；它只覆盖主机可测的 `core_common`/`core_config` 校验基础，完整框架拆分为多份计划（见该计划 Scope）。未经确认不得执行。
+- 第一份实施计划 [设计门禁与追溯基础](docs/superpowers/plans/2026-12-30-design-guardrails.md) 已按 `executing-plans` 完成（2026-12-30）；后续子计划未经用户确认前，不得开始对应实现。
+- 下一份 [框架主机基础](docs/superpowers/plans/2026-12-30-framework-host-config.md) 计划**已获用户确认（2026-12-30），正在按 `executing-plans` 执行**；它只覆盖主机可测的 `core_common`/`core_config` 校验基础，完整框架拆分为多份计划（见该计划 Scope）。其它子计划未经确认不得执行。
 
 ## 开发工作流（必须）
 

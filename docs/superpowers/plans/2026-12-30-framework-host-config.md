@@ -1,6 +1,6 @@
 # 框架主机基础：配置 Schema 与单值校验 Implementation Plan
 
-> 评审状态：待用户评审（2026-12-30）；确认前不实现代码。
+> 评审/执行状态：已获用户确认（2026-12-30），按 `executing-plans` 本地内联执行。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定 `executing-plans` 本地内联执行。
 
 **Goal:** 建立可主机编译和测试的框架第一块基础：`core_common` 错误码、`core_config` 设置 schema 校验与单值校验辅助函数，以及不依赖 ESP-IDF/硬件的 C11 主机测试与 CI。
