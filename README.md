@@ -2,7 +2,7 @@
 
 Nomi Display 的新项目仓库：面向 466×466 AMOLED 显示屏和 AI 助手、从零构建的 ESP32-S3 固件及可选管理中心。
 
-> **当前状态：设计/计划阶段。** 已建立 [docs/design/](docs/design/README.md) 工程规格 v0.1（待评审）；尚未实现任何固件或管理中心代码。未得到用户明确批准前，不要开始实现。
+> **当前状态：设计/计划阶段。** 已建立 [docs/design/](docs/design/README.md) 工程规格 v0.1（待评审）与首个 APP（Today）的 [功能/UI/配置/验收设计草案](docs/apps/today/README.md)（待评审）；尚未实现任何固件或管理中心代码。未得到用户明确批准前，不要开始实现。
 >
 > 旧项目代码只保存在本机作为行为参考，不属于本仓库；不保留旧版兼容适配层，也不保留旧格式兼容。
 
@@ -14,6 +14,7 @@ Nomi Display 的新项目仓库：面向 466×466 AMOLED 显示屏和 AI 助手�
 4. [docs/框架设计与首期实施计划.md](docs/框架设计与首期实施计划.md) — 先框架、先 Today 的阶段计划。
 5. [docs/待实现APP与功能清单.md](docs/待实现APP与功能清单.md) — 其余 APP、功能和设计任务。
 6. [docs/天气原生APP示例与执行流程.md](docs/天气原生APP示例与执行流程.md) — 原生模块结构示例。
+7. [docs/apps/README.md](docs/apps/README.md) — APP 设计文档入口（每个 APP 一个目录；当前含 Today 首期设计草案）。
 
 项目与产品统一称 **Nomi Display**（仓库 `nomi-display`）。计划中的原生 APP 为 Today、Custom、**Nomi APP**（表情/状态机，内部 id `nomi`）与 AI（原 Voice 改名）。旧项目仅作本机行为参考。
 

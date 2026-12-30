@@ -14,6 +14,13 @@
 - 风格要求：**现代、简约、渐变浅色系（Nomi Soft Light）**；色板、字体、箭头语义、文件路径、导出与视觉自检要求见 [docs/design/08-图表样式规范.md](docs/design/08-图表样式规范.md)（**v1.0 已定稿**；色板/风格变更需用户确认）。
 - 不使用 Mermaid、手绘位图或其他风格替代正式交付图；ASCII 仅作文字辅助。图表不得含密钥、真实用户数据或旧工作名。
 
+## APP 设计文档
+
+- 每个 APP 的功能、UI、交互、配置和验收设计放在单独目录 `docs/apps/<app_id>/`，入口 [docs/apps/README.md](docs/apps/README.md)；目录名与 Descriptor `id` 一致（`today`、`custom`、`nomi`、`ai`）。
+- 每个已设计 APP 至少包含：`README.md`（入口/摘要/待确认）、`功能设计.md`、`UI设计.md`、`配置规范.md`、`验收与测试.md`；界面原型放在该 APP 的 `ui/`。
+- APP 设计不得偏离 `docs/design/` 工程契约；需要新 Core 能力时先改规格并评审。配置仍由管理中心按 Descriptor schema 动态渲染，设备端不提供通用 APP 设置页。
+- 当前优先完成 Today 设计评审；Custom、Nomi APP、AI 在各自阶段再进行设计。
+
 ## 不可更改的项目决策
 
 - APP 是编译进固件的原生 C 模块。不要重新引入 Lua、`.dapp`、运行期 APP 上传/安装、应用商店或单 APP 回滚。

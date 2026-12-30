@@ -43,6 +43,7 @@
 - [README.md](../README.md) — 仓库说明与规则。
 - [AGENTS.md](../AGENTS.md) — 后续代理必须遵守的项目规则。
 - [design/README.md](design/README.md) — **工程规格 v0.1（2026-12-30，待评审）**：系统架构与线程模型、App 框架与 SDK、Core 服务接口、控制面协议、数据与存储格式、管理中心、测试与验收；含 ADR、已定稿的图表规范 v1.0 与 `design/diagrams/` 成图。
+- [apps/README.md](apps/README.md) — **APP 设计文档入口**（每个 APP 一个目录）：[apps/today/](apps/today/README.md) 为首个 APP 的功能/UI/配置/验收设计草案（待评审）；Custom/Nomi APP/AI 尚未设计。
 - [APP平台需求与架构设计.md](APP平台需求与架构设计.md) — **v0.8 主设计**（产品需求与架构背景）。
 - [框架设计与首期实施计划.md](框架设计与首期实施计划.md) — 框架范围、Today 垂直切片、首期验收、后续步骤（阶段背景）。
 - [待实现APP与功能清单.md](待实现APP与功能清单.md) — 未实现 APP、核心功能、设计任务、候选功能。
@@ -66,6 +67,7 @@
 - 未实现、未开始代码；没有 CI、没有固件构建脚本、没有管理中心代码。
 - 设计待批准项：`docs/design/` 工程规格 v0.1（架构/线程、App SDK、Core API、控制面协议、数据格式、管理中心、测试验收）、首期方案（框架 + Today）、不保留旧版兼容适配层。已确认方向（2026-12-30）：新建 `docs/design/` 规格套件、旧文档保留作背景；控制面采用局域网 HTTP/JSON + USB CDC；数据采用 JSON + schema 版本 + 原子写与备份恢复。Phase 0 校准项见规格 README §8；AI/音频/唤醒方案属于后续阶段。
 - 制图：`08-图表样式规范` 已定稿（v1.0，用户确认，Nomi Soft Light 现代简约渐变浅色系，`fireworks-tech-graph`）；`docs/design/diagrams/` 已生成并嵌入 9 张图（架构、生命周期、配置时序、管理架构、配对/刷写流程、原子写/启动流程）；相关文档中的 ASCII 示意图已替换。
+- 第一个 APP 设计：**Today** v0.1 设计草案已建立（`docs/apps/today/`：功能设计、UI 设计、配置规范、验收与测试、`ui/` 原型）；管理中心按当前宿主机方案设计，不内置到设备；设计待评审，未实现。
 
 ## 5. 新会话如何接上
 
@@ -77,7 +79,7 @@
 启动提示（可直接粘贴）：
 
 ```text
-你是 Nomi Display 新项目的后续开发代理。请先阅读仓库根目录 README.md、AGENTS.md、docs/CONTEXT_HANDOFF.md、docs/design/README.md，以及其中链接的工程规格、主设计、框架计划、待办清单和天气原生示例。
+你是 Nomi Display 新项目的后续开发代理。请先阅读仓库根目录 README.md、AGENTS.md、docs/CONTEXT_HANDOFF.md、docs/design/README.md、docs/apps/README.md，以及其中链接的工程规格、APP 设计、主设计、框架计划、待办清单和天气原生示例。
 已确认：新项目从零实现；APP 为编译进固件的原生 C 模块；不做 Lua/.dapp/运行期 APP 安装或应用商店；先框架、再 Today 验证；Custom/Nomi APP/AI 后续实现；AI 由原 Voice 改名；旧项目只作参考，不做旧版兼容适配层，也不兼容旧协议或旧数据；管理中心只做配置/动作/状态/固件刷写。当前仍只做设计/计划，不要开始实现，先向我确认你理解了当前状态和下一步。
 ```
 
