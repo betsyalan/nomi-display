@@ -47,6 +47,7 @@
 - [design/10-自动化门禁与追溯设计.md](design/10-自动化门禁与追溯设计.md) — 链接/图表/边界/追溯/设计同步脚本与 CI 的设计（v1.0，基础门禁已落地；未覆盖 07 全部检查）。
 - [superpowers/plans/2026-12-30-design-guardrails.md](superpowers/plans/2026-12-30-design-guardrails.md) — 用 `writing-plans` 编写的首份实施计划（设计门禁与追溯基础），**已执行完成（2026-12-30），门禁基础已落地并验证**。
 - [superpowers/plans/2026-12-30-framework-host-config.md](superpowers/plans/2026-12-30-framework-host-config.md) — 框架主机基础实施计划（**已执行完成，2026-12-30**）：主机可测的 `core_common` 错误码、`core_config` schema/单值校验、`tests/host` C 测试与 `host-tests` CI 已落地并验证。
+- [superpowers/plans/2026-12-30-core-storage-managed-files.md](superpowers/plans/2026-12-30-core-storage-managed-files.md) — core_storage 受管文件主机基础实施计划（**待用户评审，未执行**）：受管文件原子写/恢复与可注入后端、主机 C 测试；不含 ESP-IDF/NVS/FATFS、JSON/`core_config` 或公共存储 API。
 - [apps/README.md](apps/README.md) — **APP 设计文档入口**（每个 APP 一个目录）：[apps/today/](apps/today/README.md) 为首个 APP 的功能/UI/配置/验收设计草案（待评审）；Custom/Nomi APP/AI 尚未设计。
 - [APP平台需求与架构设计.md](APP平台需求与架构设计.md) — **v0.8 主设计**（产品需求与架构背景）。
 - [框架设计与首期实施计划.md](框架设计与首期实施计划.md) — 框架范围、Today 垂直切片、首期验收、后续步骤（阶段背景）。
@@ -71,6 +72,7 @@
 - 固件、管理中心与 APP 产品代码未实现、未开始；主机侧框架校验基础已完成并验证。门禁实现范围与覆盖限制见 [design/10](design/10-自动化门禁与追溯设计.md) §7，尚未覆盖完整 07 检查；主机测试工作流已配置，目标板、协议/管理中心、集成/UI/资源/刷写测试仍待后续计划。
 - 开发流程：用户已同意先建立流程/门禁设计，并要求后续执行 `writing-plans` → 计划评审 → `executing-plans`（本地内联）；编码前先 `test-driven-development`，声称完成前用 `verification-before-completion`。首份计划已完成并验证（2026-12-30）；用户要求每次确认后创建 git 版本点并推送 `main`。
 - 框架实施计划：按 `writing-plans` 的 Scope Check 拆为多份子系统计划；首份 [框架主机基础计划](superpowers/plans/2026-12-30-framework-host-config.md) **已按 `executing-plans` 完成（2026-12-30）**：只覆盖主机可测的 `core_common`/`core_config` schema 与单值校验，主机 CTest、Python 门禁测试与设计门禁均已验证通过；后续目标启动/存储持久化、App SDK/Shell、UI、net/time/weather、Today 与控制面等计划见其 Scope 节，需另行评审确认。
+- 后续存储/配置计划：原顺序 2 拆分为 2a（[core_storage 受管文件主机基础计划](superpowers/plans/2026-12-30-core-storage-managed-files.md)，已编写、**待用户评审**）与 2b–2d（公共 APP 存储 API/配额、`core_config`/JSON、ESP-IDF 启动与 NVS/FATFS 后端）；确认前不执行。
 - 设计待批准项：`docs/design/` 工程规格 v0.1（架构/线程、App SDK、Core API、控制面协议、数据格式、管理中心、测试验收）、首期方案（框架 + Today）、不保留旧版兼容适配层。已确认方向（2026-12-30）：新建 `docs/design/` 规格套件、旧文档保留作背景；控制面采用局域网 HTTP/JSON + USB CDC；数据采用 JSON + schema 版本 + 原子写与备份恢复。Phase 0 校准项见规格 README §8；AI/音频/唤醒方案属于后续阶段。
 - 制图：`08-图表样式规范` 已定稿（v1.0，用户确认，Nomi Soft Light 现代简约渐变浅色系，`fireworks-tech-graph`）；`docs/design/diagrams/` 已生成并嵌入 9 张图（架构、生命周期、配置时序、管理架构、配对/刷写流程、原子写/启动流程）；相关文档中的 ASCII 示意图已替换。
 - 第一个 APP 设计：**Today** v0.1 设计草案已建立（`docs/apps/today/`：功能设计、UI 设计、配置规范、验收与测试、`ui/` 原型）；管理中心按当前宿主机方案设计，不内置到设备；设计待评审，未实现。

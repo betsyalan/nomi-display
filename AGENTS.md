@@ -9,6 +9,7 @@
 - 批准后的下一步：先做框架，再完成原生 **Today** APP 来验证框架。Custom、Nomi APP、AI 在其后。
 - 第一份实施计划 [设计门禁与追溯基础](docs/superpowers/plans/2026-12-30-design-guardrails.md) 已按 `executing-plans` 完成（2026-12-30）；后续子计划未经用户确认前，不得开始对应实现。
 - [框架主机基础](docs/superpowers/plans/2026-12-30-framework-host-config.md) 计划**已按 `executing-plans` 完成（2026-12-30）**：主机可测的 `core_common`/`core_config` schema 与单值校验基础、`tests/host` C 测试和 `host-tests` CI 已落地，主机 CTest 与设计门禁已验证；目标板/ESP-IDF 构建不在该计划范围。其它子计划未经确认不得执行。
+- 下一份 [core_storage 受管文件](docs/superpowers/plans/2026-12-30-core-storage-managed-files.md) 计划已编写、**待用户评审**；它只覆盖主机可测的受管文件原子写/恢复内部层（可注入后端），不含 ESP-IDF/NVS/FATFS、JSON/`core_config` 或公共存储 API。未经确认不得执行。
 
 ## 开发工作流（必须）
 
