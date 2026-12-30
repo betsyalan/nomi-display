@@ -24,7 +24,7 @@ id,kind,title,design_ref,test_ref,status,notes
 
 ## 当前文件
 
-- `guardrails.csv`：登记基础静态门禁对应的 `T-STATIC-01`、`T-STATIC-02`、`T-STATIC-04`。三项均保持 `planned`：基础脚本/CI 落地不等于条款完整覆盖；完整依赖矩阵、固件构建/契约检查、秘密扫描、资源与真机检查仍需后续计划。
+- `guardrails.csv`：登记基础静态门禁对应的 `T-STATIC-01`、`T-STATIC-02`、`T-STATIC-04`。三项均保持 `planned`：基础脚本/CI 已落地，但不等于条款完整覆盖；完整依赖矩阵、固件构建/契约检查、秘密扫描、资源与真机检查仍需后续计划。
 
 `planned` 不是“已覆盖”，也不表示对应测试已实现或通过。
 

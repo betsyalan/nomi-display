@@ -1,6 +1,6 @@
 # 设计门禁与追溯基础 Implementation Plan
 
-> 评审状态：已获用户确认（2026-12-30）；按 `executing-plans` 本地内联执行。
+> 评审/执行状态：已获用户确认（2026-12-30），并按 `executing-plans` 本地内联完成；结果见设计门禁状态文档与 git 历史。
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；不得改用 subagent-driven-development，除非用户另行明确授权。
 
