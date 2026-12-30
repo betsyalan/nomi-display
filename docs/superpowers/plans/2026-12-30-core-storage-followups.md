@@ -1,6 +1,6 @@
 # core_storage 受管文件评审遗留项修复 Implementation Plan
 
-> 评审/执行状态：已获用户确认（2026-12-30，选择立即修复全部 3 项），按 `executing-plans` 本地内联执行。
+> 评审/执行状态：已获用户确认（2026-12-30，选择立即修复全部 3 项），按 `executing-plans` 本地内联执行并完成（2026-12-30）。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 修复 [受管文件计划](2026-12-30-core-storage-managed-files.md) 最终评审留下的 3 项 deferred minor：后端 `ESP_ERR_NOMI_VALIDATION` 被误当内容损坏、测试假后端 `corrupt_next_write` 在失败写入时被消耗、03 §7.2 的 `NOT_FOUND` 错误优先级表述不够精确。

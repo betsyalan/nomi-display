@@ -137,7 +137,7 @@ static esp_err_t fake_write_file(void *ctx, const char *path, const uint8_t *dat
     if (len > 0) {
         memcpy(file->data, data, len);
     }
-    if (fake->corrupt_next_write) {
+    if (!injected && fake->corrupt_next_write) {
         if (len > 0) {
             file->data[len - 1] ^= 0xff;
         }

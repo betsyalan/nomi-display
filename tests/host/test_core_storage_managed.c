@@ -798,6 +798,23 @@ static int test_load_backend_validation_error_on_candidate_returns_error(void)
     return 0;
 }
 
+static int test_fake_corrupt_flag_survives_failed_write(void)
+{
+    fixture_reset();
+    const uint8_t data[] = {'g', 'o', 'o', 'd'};
+    const uint8_t expected[] = {'g', 'o', 'o', (uint8_t)('d' ^ 0xff)};
+    fake_storage_corrupt_next_write(&fake);
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_WRITE, "/data/fail",
+                                  ESP_ERR_NOMI_STORAGE_IO, 0));
+    TEST_ASSERT(fake.backend.write_file(fake.backend.ctx, "/data/fail", data,
+                                        sizeof data) == ESP_ERR_NOMI_STORAGE_IO);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/fail", data, sizeof data));
+    TEST_ASSERT(fake.backend.write_file(fake.backend.ctx, "/data/ok", data,
+                                        sizeof data) == ESP_OK);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/ok", expected, sizeof expected));
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -861,6 +878,8 @@ int main(void)
          test_load_backend_validation_error_on_main_returns_error},
         {"test_load_backend_validation_error_on_candidate_returns_error",
          test_load_backend_validation_error_on_candidate_returns_error},
+        {"test_fake_corrupt_flag_survives_failed_write",
+         test_fake_corrupt_flag_survives_failed_write},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {
