@@ -175,4 +175,5 @@ Today 私有图标或共享 UI 图标（见待确认）提供一组简洁线性/
   - [ui/today-classic.svg](ui/today-classic.svg) / [PNG](ui/today-classic.png) — 主屏 Classic
   - [ui/today-styles.svg](ui/today-styles.svg) / [PNG](ui/today-styles.png) — 四种时钟样式
   - [ui/today-states.svg](ui/today-states.svg) / [PNG](ui/today-states.png) — 关键状态示例
+- 参考探索（不替换本默认设计）：[探索设计](探索设计.md) 与 [ui/explorations/](ui/explorations/today-concepts-board.png)（Big Time Weather / Weather Hero / Radial Arc / Bento Cards）。
 - 待确认项见 [README](README.md) 的“待确认”节；其中与 UI 最相关的是秒的呈现、英文农历文案、四种样式/配色、只读交互、字体与图标归属。
