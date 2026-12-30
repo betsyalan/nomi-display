@@ -20,3 +20,6 @@ nomi_add_host_test(test_core_common test_core_common.c)
 nomi_add_host_test(test_core_config_schema
   test_core_config_schema.c
   ../../components/core_config/src/config_schema.c)
+nomi_add_host_test(test_core_config_value
+  test_core_config_value.c
+  ../../components/core_config/src/config_value.c)
