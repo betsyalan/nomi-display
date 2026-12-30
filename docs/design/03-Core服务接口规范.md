@@ -2,6 +2,7 @@
 
 > 状态：v0.1 设计基线（待评审）  
 > 相关：[01-系统架构与线程模型](01-系统架构与线程模型.md)、[02-App框架与SDK规范](02-App框架与SDK规范.md)、[04-控制面协议规范](04-控制面协议规范.md)、[05-数据与存储格式规范](05-数据与存储格式规范.md)
+> 修订（2026-12-30）：枚举选项值允许大小写 ASCII；STRING max_length 为 1..1024；补充内部 schema/单值校验辅助函数。
 
 本文中的结构体/函数签名是**接口契约草案**，最终签名在 Phase 0 冻结。任何破坏兼容的修改必须升 API/协议/数据版本并更新测试。
 
@@ -242,9 +243,9 @@ typedef enum {
 } core_cfg_type_t;
 
 typedef struct {
-    const char *value;      /* 稳定 ASCII 值；[a-z][a-z0-9_.-]{0,31} */
-    const char *label_zh;
-    const char *label_en;
+    const char *value;      /* 稳定 ASCII 值；[A-Za-z][A-Za-z0-9_.-]{0,31} */
+    const char *label_zh;   /* 非空；<=64 字节 */
+    const char *label_en;   /* 非空；<=64 字节 */
 } core_cfg_option_t;
 
 typedef struct core_config_setting {
@@ -258,7 +259,7 @@ typedef struct core_config_setting {
 
     int32_t min_int, max_int;
     double min_number, max_number;
-    uint32_t max_length;    /* STRING 必填，<=1024 字节 */
+    uint32_t max_length;    /* STRING 必填，1..1024 字节 */
 
     const core_cfg_option_t *options; /* ENUM 必填 */
     uint8_t option_count;             /* 1..8 */
@@ -288,6 +289,23 @@ typedef struct {
 ```
 
 **API-20** Schema 校验必须检查：字段数量、id 格式/唯一性、类型合法、默认值合法（若 `has_default`）、INT/NUMBER 范围有限且包含默认值、STRING `max_length`、ENUM 选项非空/唯一/default 在选项内、标签/帮助/单位长度限制。APP schema 的 `has_default` 必须为 true。校验失败视为 Descriptor 无效（02 SDK-03）。
+
+**实现辅助（内部，非 APP 公共 API）**
+
+以下函数位于 `components/core_config/private_include/nomi/config_internal.h`，供注册/控制面/后续配置引擎复用，不改变 API-21..25 的公开读写/patch 契约：
+
+```c
+esp_err_t core_config_validate_settings(const core_config_setting_t *settings,
+                                        size_t count,
+                                        size_t max_count,
+                                        bool require_defaults);
+esp_err_t core_config_validate_value(const core_config_setting_t *settings,
+                                     size_t count,
+                                     const core_config_value_t *value);
+```
+
+- `core_config_validate_settings`：按 API-20 校验；`settings == NULL && count == 0` 合法；`count > max_count` 或 `settings == NULL && count > 0` 返回 `ESP_ERR_NOMI_VALIDATION`；`require_defaults` 为真时每个字段的 `has_default` 必须为真；只返回 `ESP_OK` 或 `ESP_ERR_NOMI_VALIDATION`，无状态、不修改输入。字段规则以本节类型/注释与 API-20 为准；其中 STRING `max_length` 为 1..1024，ENUM 选项 `value` 为 `[A-Za-z][A-Za-z0-9_.-]{0,31}` 且标签非空、各 ≤64 字节；`has_default=false` 时忽略默认值字段。
+- `core_config_validate_value`：在已校验 schema 中按 `value->id` 查找并校验单值；空/未知 id、type 不匹配、非重置值的范围/长度/枚举/有限数失败均返回 `ESP_ERR_NOMI_VALIDATION`；`reset_to_default=true` 仍先校验 type，匹配后直接成功。它不检查重复项、跨字段约束、generation 或持久化；这些由后续 `core_config` patch 计划实现。
 
 ### 5.2 核心配置 schema（v1 初始集合）
 
