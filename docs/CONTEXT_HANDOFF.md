@@ -48,6 +48,7 @@
 - [superpowers/plans/2026-12-30-design-guardrails.md](superpowers/plans/2026-12-30-design-guardrails.md) — 用 `writing-plans` 编写的首份实施计划（设计门禁与追溯基础），**已执行完成（2026-12-30），门禁基础已落地并验证**。
 - [superpowers/plans/2026-12-30-framework-host-config.md](superpowers/plans/2026-12-30-framework-host-config.md) — 框架主机基础实施计划（**已执行完成，2026-12-30**）：主机可测的 `core_common` 错误码、`core_config` schema/单值校验、`tests/host` C 测试与 `host-tests` CI 已落地并验证。
 - [superpowers/plans/2026-12-30-core-storage-managed-files.md](superpowers/plans/2026-12-30-core-storage-managed-files.md) — core_storage 受管文件主机基础实施计划（**已执行完成，2026-12-30**）：受管文件原子写/恢复内部层、可注入后端与主机故障注入测试已落地并验证；不含 ESP-IDF/NVS/FATFS、JSON/`core_config` 或公共存储 API。
+- [superpowers/plans/2026-12-30-core-storage-followups.md](superpowers/plans/2026-12-30-core-storage-followups.md) — core_storage 评审遗留项修复计划（**已获用户确认，正在执行**）：仅修复后端校验错误与内容无效哨兵区分、测试假后端标志语义与 03 错误优先级表述。
 - [apps/README.md](apps/README.md) — **APP 设计文档入口**（每个 APP 一个目录）：[apps/today/](apps/today/README.md) 为首个 APP 的功能/UI/配置/验收设计草案（待评审）；Custom/Nomi APP/AI 尚未设计。
 - [APP平台需求与架构设计.md](APP平台需求与架构设计.md) — **v0.8 主设计**（产品需求与架构背景）。
 - [框架设计与首期实施计划.md](框架设计与首期实施计划.md) — 框架范围、Today 垂直切片、首期验收、后续步骤（阶段背景）。

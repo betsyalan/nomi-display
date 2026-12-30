@@ -10,6 +10,7 @@
 - 第一份实施计划 [设计门禁与追溯基础](docs/superpowers/plans/2026-12-30-design-guardrails.md) 已按 `executing-plans` 完成（2026-12-30）；后续子计划未经用户确认前，不得开始对应实现。
 - [框架主机基础](docs/superpowers/plans/2026-12-30-framework-host-config.md) 计划**已按 `executing-plans` 完成（2026-12-30）**：主机可测的 `core_common`/`core_config` schema 与单值校验基础、`tests/host` C 测试和 `host-tests` CI 已落地，主机 CTest 与设计门禁已验证；目标板/ESP-IDF 构建不在该计划范围。其它子计划未经确认不得执行。
 - [core_storage 受管文件](docs/superpowers/plans/2026-12-30-core-storage-managed-files.md) 计划**已按 `executing-plans` 完成（2026-12-30）**：主机可测的受管文件原子写/恢复内部层、可注入后端与 `tests/host` 故障注入测试已落地，主机 CTest 与设计门禁已验证；不含 ESP-IDF/NVS/FATFS、JSON/`core_config`、公共存储 API 或恢复日志。其它子计划未经确认不得执行。
+- [core_storage 受管文件评审遗留项修复](docs/superpowers/plans/2026-12-30-core-storage-followups.md) 计划**已获用户确认（2026-12-30，选择立即修复全部 3 项），正在按 `executing-plans` 执行**：只修复内部 sentinel、测试假后端标志语义与 03 错误优先级表述，不改变公开行为或目标范围。
 
 ## 开发工作流（必须）
 

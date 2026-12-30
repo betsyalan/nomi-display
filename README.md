@@ -18,6 +18,7 @@ Nomi Display 的新项目仓库：面向 466×466 AMOLED 显示屏和 AI 助手�
 8. [docs/design/09-开发流程与设计同步规范.md](docs/design/09-开发流程与设计同步规范.md) · [docs/design/10-自动化门禁与追溯设计.md](docs/design/10-自动化门禁与追溯设计.md) — 开发流程、设计同步规则与自动化门禁设计；第一份实施计划见 [设计门禁计划](docs/superpowers/plans/2026-12-30-design-guardrails.md)（已完成；门禁脚本/测试/CI 配置已落地）。
 9. [docs/superpowers/plans/2026-12-30-framework-host-config.md](docs/superpowers/plans/2026-12-30-framework-host-config.md) — **框架主机基础实施计划（已完成）**：`core_common` 错误码、`core_config` schema/单值校验、主机 C 测试与 `host-tests` CI 已落地；完整框架按计划 Scope 拆分为多份计划。
 10. [docs/superpowers/plans/2026-12-30-core-storage-managed-files.md](docs/superpowers/plans/2026-12-30-core-storage-managed-files.md) — **core_storage 受管文件主机基础实施计划（已完成）**：受管文件原子写/恢复与可注入后端、主机 C 测试已落地；不含 ESP-IDF/NVS/FATFS、JSON/`core_config` 或公共存储 API。
+11. [docs/superpowers/plans/2026-12-30-core-storage-followups.md](docs/superpowers/plans/2026-12-30-core-storage-followups.md) — **core_storage 受管文件评审遗留项修复计划（已确认，执行中）**：仅修复内部 sentinel、测试假后端标志语义与 03 错误优先级表述，不改变公开行为或范围。
 
 项目与产品统一称 **Nomi Display**（仓库 `nomi-display`）。计划中的原生 APP 为 Today、Custom、**Nomi APP**（表情/状态机，内部 id `nomi`）与 AI（原 Voice 改名）。旧项目仅作本机行为参考。
 
