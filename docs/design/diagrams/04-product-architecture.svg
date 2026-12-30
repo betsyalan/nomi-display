@@ -1,0 +1,253 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 960" width="1600" height="960">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F9FBFF"/>
+      <stop offset="0.55" stop-color="#EFF5FF"/>
+      <stop offset="1" stop-color="#F2FBFF"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.94"/>
+      <stop offset="1" stop-color="#F8FBFF" stop-opacity="0.88"/>
+    </linearGradient>
+    <linearGradient id="panelSoft" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.82"/>
+      <stop offset="1" stop-color="#F7FAFF" stop-opacity="0.76"/>
+    </linearGradient>
+    <linearGradient id="gCloud" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F0F8FF"/>
+      <stop offset="1" stop-color="#DDEBFF"/>
+    </linearGradient>
+    <linearGradient id="gAmber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF8EE"/>
+      <stop offset="1" stop-color="#FFEBD6"/>
+    </linearGradient>
+    <linearGradient id="gPeach" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF6EC"/>
+      <stop offset="1" stop-color="#FFE9D4"/>
+    </linearGradient>
+    <linearGradient id="gPeachSoft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFBF6"/>
+      <stop offset="1" stop-color="#FFF3E6"/>
+    </linearGradient>
+    <linearGradient id="layerPeach" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFDFA"/>
+      <stop offset="1" stop-color="#FFF6EC"/>
+    </linearGradient>
+    <linearGradient id="gMint" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E7FAF3"/>
+      <stop offset="1" stop-color="#D3F3E7"/>
+    </linearGradient>
+    <linearGradient id="gMintSoft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F3FDF9"/>
+      <stop offset="1" stop-color="#E7FAF3"/>
+    </linearGradient>
+    <linearGradient id="layerMint" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FAFEFC"/>
+      <stop offset="1" stop-color="#F2FBF6"/>
+    </linearGradient>
+    <linearGradient id="gTeal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EFFBF7"/>
+      <stop offset="1" stop-color="#DCF4EA"/>
+    </linearGradient>
+    <linearGradient id="gSky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E0F1FF"/>
+      <stop offset="1" stop-color="#CBE6FF"/>
+    </linearGradient>
+    <linearGradient id="layerSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F7FCFF"/>
+      <stop offset="1" stop-color="#ECF6FF"/>
+    </linearGradient>
+    <linearGradient id="gPeri" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#CBDCFF"/>
+      <stop offset="1" stop-color="#B6CFFB"/>
+    </linearGradient>
+    <linearGradient id="layerPeri" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F2F6FF"/>
+      <stop offset="1" stop-color="#E3EDFF"/>
+    </linearGradient>
+    <linearGradient id="gSlate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FAFBFD"/>
+      <stop offset="1" stop-color="#EDF1F7"/>
+    </linearGradient>
+    <linearGradient id="gRose" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF6F3"/>
+      <stop offset="1" stop-color="#FFE9E4"/>
+    </linearGradient>
+    <radialGradient id="blobBlue" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#BFD9FF" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#BFD9FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blobMint" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#BFEFE3" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#BFEFE3" stop-opacity="0"/>
+    </radialGradient>
+    <marker id="arrowBlue" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 10 4, 0 8" fill="#2563EB"/>
+    </marker>
+    <marker id="arrowOrange" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 10 4, 0 8" fill="#EA580C"/>
+    </marker>
+    <marker id="arrowGray" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 10 4, 0 8" fill="#6B7280"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', Helvetica, Arial, sans-serif; }
+  </style>
+  <rect x="0" y="0" width="1600" height="960" fill="url(#bg)"/>
+  <circle cx="1500" cy="70" r="300" fill="url(#blobBlue)"/>
+  <circle cx="90" cy="910" r="330" fill="url(#blobMint)"/>
+  <text x="56" y="56" font-size="28" fill="#14213D" font-weight="600">Nomi Display · 产品总体架构</text>
+  <text x="56" y="84" font-size="14" fill="#64748B" font-weight="400">原生 APP · Core Services · 设备独立运行 · 管理中心可选</text>
+  <rect x="1370" y="36" width="180" height="30" rx="15" fill="url(#panel)" stroke="#D7E3F2" stroke-width="1"/>
+  <text x="1460" y="56" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="middle">v1.0 · 设计基线</text>
+  <text x="1552" y="88" font-size="10.5" fill="#94A3B8" font-weight="400" text-anchor="end">来源：APP平台需求与架构设计.md · 4 / 13</text>
+  <rect x="48" y="112" width="280" height="768" rx="18" fill="url(#panel)" stroke="#D7E3F2" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <rect x="352" y="112" width="728" height="768" rx="18" fill="url(#panel)" stroke="#D7E3F2" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <rect x="1104" y="112" width="448" height="768" rx="18" fill="url(#panel)" stroke="#D7E3F2" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <text x="72" y="148" font-size="16" fill="#1F2937" font-weight="600">外部（可选）</text>
+  <text x="72" y="168" font-size="11" fill="#64748B" font-weight="400">运行时独立于管理中心</text>
+  <rect x="72" y="386" width="232" height="126" rx="14" fill="url(#gAmber)" stroke="#EBC492" stroke-width="1.3"/>
+  <text x="90" y="418" font-size="16" fill="#4B2E14" font-weight="600">管理中心</text>
+  <text x="90" y="438" font-size="11" fill="#8A6A45" font-weight="400">可选本地维护工具</text>
+  <rect x="90" y="452" width="196" height="28" rx="14" fill="#FFFFFF" stroke="#EBC492" stroke-width="1"/>
+  <text x="188" y="471" font-size="10.5" fill="#4B2E14" font-weight="400" text-anchor="middle">USB CDC · LAN HTTP/JSON</text>
+  <text x="90" y="498" font-size="10.5" fill="#8A6A45" font-weight="400">不执行 APP 代码</text>
+  <rect x="72" y="530" width="232" height="114" rx="14" fill="url(#gCloud)" stroke="#9CC1EE" stroke-width="1.3"/>
+  <text x="90" y="562" font-size="16" fill="#17324D" font-weight="600">云端服务</text>
+  <text x="90" y="583" font-size="11" fill="#32506F" font-weight="400">NTP · 天气提供方</text>
+  <text x="90" y="601" font-size="11" fill="#32506F" font-weight="400">DeepSeek（直连）</text>
+  <text x="90" y="619" font-size="11" fill="#32506F" font-weight="400">AI 核心后续阶段</text>
+  <rect x="72" y="662" width="232" height="122" rx="14" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1.3"/>
+  <text x="90" y="692" font-size="13.5" fill="#334155" font-weight="600">运行独立</text>
+  <text x="90" y="716" font-size="11" fill="#64748B" font-weight="400">管理中心 / USB 离线</text>
+  <text x="90" y="735" font-size="11" fill="#64748B" font-weight="400">已编译 APP 照常启动</text>
+  <text x="90" y="754" font-size="11" fill="#64748B" font-weight="400">天气 / AI 依赖互联网</text>
+  <text x="376" y="148" font-size="17" fill="#14213D" font-weight="600">固件 · ESP32-S3（全部编译链接）</text>
+  <text x="1056" y="148" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="end">原生 C 模块 · 无 Lua / .dapp / 运行期安装</text>
+  <rect x="376" y="166" width="664" height="102" rx="14" fill="url(#layerPeach)" stroke="#EAD3BC" stroke-width="1"/>
+  <rect x="376" y="284" width="664" height="104" rx="14" fill="url(#layerMint)" stroke="#D3EADD" stroke-width="1"/>
+  <rect x="376" y="404" width="664" height="202" rx="14" fill="url(#layerSky)" stroke="#C9E1F4" stroke-width="1"/>
+  <rect x="376" y="624" width="664" height="154" rx="14" fill="url(#layerPeri)" stroke="#C2D4F0" stroke-width="1"/>
+  <text x="392" y="190" font-size="12" fill="#7A5A3F" font-weight="600">App Shell（启动器 / 系统页面 / 手势 / 错误兜底）</text>
+  <text x="1040" y="190" font-size="10.5" fill="#9A7B60" font-weight="400" text-anchor="end">不属于 App Registry</text>
+  <rect x="392" y="206" width="121" height="40" rx="10" fill="url(#gPeach)" stroke="#E8BE97" stroke-width="1.3"/>
+  <text x="452" y="231" font-size="11.5" fill="#5A2D20" font-weight="400" text-anchor="middle">启动器</text>
+  <rect x="524" y="206" width="121" height="40" rx="10" fill="url(#gPeach)" stroke="#E8BE97" stroke-width="1.3"/>
+  <text x="584" y="231" font-size="11.5" fill="#5A2D20" font-weight="400" text-anchor="middle">当前 APP 容器</text>
+  <rect x="656" y="206" width="121" height="40" rx="10" fill="url(#gPeach)" stroke="#E8BE97" stroke-width="1.3"/>
+  <text x="716" y="231" font-size="11.5" fill="#5A2D20" font-weight="400" text-anchor="middle">切换 / 返回</text>
+  <rect x="788" y="206" width="121" height="40" rx="10" fill="url(#gPeach)" stroke="#E8BE97" stroke-width="1.3"/>
+  <text x="848" y="231" font-size="11.5" fill="#5A2D20" font-weight="400" text-anchor="middle">系统页面</text>
+  <rect x="920" y="206" width="121" height="40" rx="10" fill="url(#gPeach)" stroke="#E8BE97" stroke-width="1.3"/>
+  <text x="980" y="231" font-size="11.5" fill="#5A2D20" font-weight="400" text-anchor="middle">错误兜底</text>
+  <text x="392" y="310" font-size="12" fill="#3E6B5D" font-weight="600">Native Apps（独立原生 C 模块）</text>
+  <text x="1040" y="310" font-size="10.5" fill="#7C9D90" font-weight="400" text-anchor="end">首期 Today；其余后续实现</text>
+  <rect x="392" y="328" width="153" height="48" rx="14" fill="url(#gMint)" stroke="#7ECCAD" stroke-width="1.3"/>
+  <text x="468" y="350" font-size="12.5" fill="#143C31" font-weight="600" text-anchor="middle">Today</text>
+  <text x="468" y="366" font-size="10.5" fill="#4B6E63" font-weight="400" text-anchor="middle">首期</text>
+  <rect x="557" y="328" width="153" height="48" rx="14" fill="url(#gMintSoft)" stroke="#A9DECA" stroke-width="1.3"/>
+  <text x="633" y="350" font-size="12.5" fill="#143C31" font-weight="600" text-anchor="middle">Custom</text>
+  <text x="633" y="366" font-size="10.5" fill="#4B6E63" font-weight="400" text-anchor="middle">后续</text>
+  <rect x="722" y="328" width="153" height="48" rx="14" fill="url(#gMintSoft)" stroke="#A9DECA" stroke-width="1.3"/>
+  <text x="798" y="350" font-size="12.5" fill="#143C31" font-weight="600" text-anchor="middle">Nomi APP</text>
+  <text x="798" y="366" font-size="10.5" fill="#4B6E63" font-weight="400" text-anchor="middle">后续</text>
+  <rect x="887" y="328" width="153" height="48" rx="14" fill="url(#gMintSoft)" stroke="#A9DECA" stroke-width="1.3"/>
+  <text x="963" y="350" font-size="12.5" fill="#143C31" font-weight="600" text-anchor="middle">AI</text>
+  <text x="963" y="366" font-size="10.5" fill="#4B6E63" font-weight="400" text-anchor="middle">后续</text>
+  <text x="392" y="430" font-size="12" fill="#3F6078" font-weight="600">Core Services（共享能力 · 公开 SDK）</text>
+  <text x="1040" y="430" font-size="10.5" fill="#7A98AC" font-weight="400" text-anchor="end">入口：core_control · core_net</text>
+  <rect x="392" y="444" width="153" height="44" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="404" y="462" font-size="11.5" fill="#163A55" font-weight="600">配置</text>
+  <text x="404" y="478" font-size="10.5" fill="#3F6078" font-weight="400">schema / 持久化</text>
+  <rect x="557" y="444" width="153" height="44" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="569" y="462" font-size="11.5" fill="#163A55" font-weight="600">时间与农历</text>
+  <text x="569" y="478" font-size="10.5" fill="#3F6078" font-weight="400">SNTP / 农历</text>
+  <rect x="722" y="444" width="153" height="44" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="734" y="462" font-size="11.5" fill="#163A55" font-weight="600">天气</text>
+  <text x="734" y="478" font-size="10.5" fill="#3F6078" font-weight="400">设备直连 / 缓存</text>
+  <rect x="887" y="444" width="153" height="44" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="899" y="462" font-size="11.5" fill="#163A55" font-weight="600">显示与输入</text>
+  <text x="899" y="478" font-size="10.5" fill="#3F6078" font-weight="400">UI / 输入</text>
+  <rect x="392" y="494" width="153" height="44" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="404" y="512" font-size="11.5" fill="#163A55" font-weight="600">电源</text>
+  <text x="404" y="528" font-size="10.5" fill="#3F6078" font-weight="400">亮度 / 休眠</text>
+  <rect x="557" y="494" width="153" height="44" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="569" y="512" font-size="11.5" fill="#163A55" font-weight="600">连接</text>
+  <text x="569" y="528" font-size="10.5" fill="#3F6078" font-weight="400">Wi-Fi / BLE / USB</text>
+  <rect x="722" y="494" width="153" height="44" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="734" y="512" font-size="11.5" fill="#163A55" font-weight="600">数据与文件</text>
+  <text x="734" y="528" font-size="10.5" fill="#3F6078" font-weight="400">NVS / 文件</text>
+  <rect x="887" y="494" width="153" height="44" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="899" y="512" font-size="11.5" fill="#163A55" font-weight="600">通知</text>
+  <text x="899" y="528" font-size="10.5" fill="#3F6078" font-weight="400">调度（后续）</text>
+  <rect x="392" y="544" width="153" height="44" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="404" y="562" font-size="11.5" fill="#163A55" font-weight="600">音频</text>
+  <text x="404" y="578" font-size="10.5" fill="#3F6078" font-weight="400">语音（后续）</text>
+  <rect x="557" y="544" width="153" height="44" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="569" y="562" font-size="11.5" fill="#163A55" font-weight="600">AI</text>
+  <text x="569" y="578" font-size="10.5" fill="#3F6078" font-weight="400">DeepSeek 直连</text>
+  <rect x="722" y="544" width="153" height="44" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="734" y="562" font-size="11.5" fill="#163A55" font-weight="600">秘密与令牌</text>
+  <text x="734" y="578" font-size="10.5" fill="#3F6078" font-weight="400">Key / Token</text>
+  <rect x="887" y="544" width="153" height="44" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="899" y="562" font-size="11.5" fill="#163A55" font-weight="600">日志</text>
+  <text x="899" y="578" font-size="10.5" fill="#3F6078" font-weight="400">脱敏 / 诊断</text>
+  <text x="392" y="652" font-size="12" fill="#34507F" font-weight="600">平台与驱动</text>
+  <text x="1040" y="652" font-size="10.5" fill="#6A82A8" font-weight="400" text-anchor="end">ESP-IDF 6.0.2</text>
+  <rect x="392" y="666" width="153" height="36" rx="10" fill="url(#gPeri)" stroke="#7FA2DE" stroke-width="1.3"/>
+  <text x="468" y="689" font-size="11" fill="#172C57" font-weight="400" text-anchor="middle">LVGL</text>
+  <rect x="557" y="666" width="153" height="36" rx="10" fill="url(#gPeri)" stroke="#7FA2DE" stroke-width="1.3"/>
+  <text x="633" y="689" font-size="11" fill="#172C57" font-weight="400" text-anchor="middle">显示 / 触摸 / 按键</text>
+  <rect x="722" y="666" width="153" height="36" rx="10" fill="url(#gPeri)" stroke="#7FA2DE" stroke-width="1.3"/>
+  <text x="798" y="689" font-size="11" fill="#172C57" font-weight="400" text-anchor="middle">ES7210 / ES8311</text>
+  <rect x="887" y="666" width="153" height="36" rx="10" fill="url(#gPeri)" stroke="#7FA2DE" stroke-width="1.3"/>
+  <text x="963" y="689" font-size="11" fill="#172C57" font-weight="400" text-anchor="middle">AXP2101 电源</text>
+  <rect x="392" y="712" width="153" height="36" rx="10" fill="url(#gPeri)" stroke="#7FA2DE" stroke-width="1.3"/>
+  <text x="468" y="735" font-size="11" fill="#172C57" font-weight="400" text-anchor="middle">Wi-Fi / BLE / USB</text>
+  <rect x="557" y="712" width="153" height="36" rx="10" fill="url(#gPeri)" stroke="#7FA2DE" stroke-width="1.3"/>
+  <text x="633" y="735" font-size="11" fill="#172C57" font-weight="400" text-anchor="middle">NVS / 文件系统</text>
+  <rect x="722" y="712" width="153" height="36" rx="10" fill="url(#gPeri)" stroke="#7FA2DE" stroke-width="1.3"/>
+  <text x="798" y="735" font-size="11" fill="#172C57" font-weight="400" text-anchor="middle">SNTP</text>
+  <rect x="887" y="712" width="153" height="36" rx="10" fill="url(#gPeri)" stroke="#7FA2DE" stroke-width="1.3"/>
+  <text x="963" y="735" font-size="11" fill="#172C57" font-weight="400" text-anchor="middle">ESP-SR（后续）</text>
+  <rect x="376" y="794" width="664" height="60" rx="12" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1.3"/>
+  <text x="708" y="820" font-size="12" fill="#334155" font-weight="600" text-anchor="middle">ESP32-S3 · 16 MB Flash · 8 MB PSRAM · 466x466 AMOLED</text>
+  <text x="708" y="840" font-size="10.5" fill="#64748B" font-weight="400" text-anchor="middle">双板载麦克风 + ES7210 · ES8311 + 功放 · 触摸 / 侧键</text>
+  <text x="1128" y="148" font-size="17" fill="#14213D" font-weight="600">运行边界与阶段</text>
+  <text x="1128" y="168" font-size="11" fill="#64748B" font-weight="400">运行面 / 控制面 / 阶段范围</text>
+  <rect x="1128" y="188" width="400" height="128" rx="14" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1.3"/>
+  <text x="1146" y="216" font-size="14" fill="#163A55" font-weight="600">Runtime Plane</text>
+  <text x="1146" y="242" font-size="11" fill="#64748B" font-weight="400">· 编译进固件的原生 APP</text>
+  <text x="1146" y="262" font-size="11" fill="#64748B" font-weight="400">· 本地配置 + 直连 NTP / 天气 / DeepSeek</text>
+  <text x="1146" y="282" font-size="11" fill="#64748B" font-weight="400">· 不读取管理中心快照</text>
+  <text x="1146" y="302" font-size="11" fill="#64748B" font-weight="400">· USB / 中心离线仍可启动</text>
+  <rect x="1128" y="332" width="400" height="126" rx="14" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1.3"/>
+  <text x="1146" y="360" font-size="14" fill="#4B2E14" font-weight="600">Control Plane</text>
+  <text x="1146" y="386" font-size="11" fill="#64748B" font-weight="400">· 管理中心：配置 / 动作 / 状态</text>
+  <text x="1146" y="406" font-size="11" fill="#64748B" font-weight="400">· 固件刷写（USB，可选）</text>
+  <text x="1146" y="426" font-size="11" fill="#64748B" font-weight="400">· 不执行 APP 代码</text>
+  <text x="1146" y="446" font-size="11" fill="#64748B" font-weight="400">· 不代理天气 / 时间 / 农历</text>
+  <rect x="1128" y="474" width="400" height="106" rx="14" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1.3"/>
+  <text x="1146" y="502" font-size="14" fill="#143C31" font-weight="600">首期与后续</text>
+  <text x="1146" y="528" font-size="11" fill="#64748B" font-weight="400">· 首期：框架 + Today 验证</text>
+  <text x="1146" y="548" font-size="11" fill="#64748B" font-weight="400">· 后续：Custom / Nomi APP / AI</text>
+  <text x="1146" y="568" font-size="11" fill="#64748B" font-weight="400">· Bambu 已移出范围</text>
+  <rect x="1128" y="596" width="400" height="252" rx="14" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1.3"/>
+  <text x="1146" y="624" font-size="14" fill="#334155" font-weight="600">关键边界</text>
+  <text x="1146" y="654" font-size="11" fill="#64748B" font-weight="400">· 原生 APP 共享地址空间，无沙箱</text>
+  <text x="1146" y="678" font-size="11" fill="#64748B" font-weight="400">· Core 不含具体 APP 业务分支</text>
+  <text x="1146" y="702" font-size="11" fill="#64748B" font-weight="400">· APP 仅依赖公开 SDK / Core API</text>
+  <text x="1146" y="726" font-size="11" fill="#64748B" font-weight="400">· 管理中心不是运行依赖</text>
+  <text x="1146" y="750" font-size="11" fill="#64748B" font-weight="400">· Key / 令牌只在核心秘密存储</text>
+  <path d="M304,449 L376,449" fill="none" stroke="#EA580C" stroke-width="1.8" marker-end="url(#arrowOrange)"/>
+  <text x="312" y="436" font-size="10.5" fill="#8A5A26" font-weight="400">USB / LAN</text>
+  <path d="M304,584 L376,584" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <text x="322" y="571" font-size="10.5" fill="#25538E" font-weight="400">HTTPS</text>
+  <text x="56" y="915" font-size="11" fill="#64748B" font-weight="600">图例</text>
+  <path d="M104,910 L144,910" fill="none" stroke="#EA580C" stroke-width="1.8" marker-end="url(#arrowOrange)"/>
+  <text x="152" y="915" font-size="11" fill="#64748B" font-weight="400">管理中心 / 控制</text>
+  <path d="M304,910 L344,910" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <text x="352" y="915" font-size="11" fill="#64748B" font-weight="400">云端直连 / 数据</text>
+  <text x="1544" y="915" font-size="11" fill="#94A3B8" font-weight="400" text-anchor="end">管理中心不是运行依赖 · 首期仅框架 + Today</text>
+</svg>

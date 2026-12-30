@@ -143,14 +143,9 @@ App Shell 为 App Registry 中每个有效 APP 维护状态（APP 自身无需�
 
 允许的转换（单一路径，禁止跳步）：
 
-```text
-REGISTERED ──(启用)──> INACTIVE ──(打开)──> ACTIVATING ──成功──> ACTIVE
-     │                     ▲                     │失败              │
-     └──(禁用)──> DISABLED │                     ▼                  │(系统页面/切换/禁用/返回)
-                           └── DEACTIVATING <──────┘                  │
-ACTIVE ──(请求退出/切换/系统页面/禁用)──> DEACTIVATING ──完成──> INACTIVE（或 DISABLED）
-ACTIVATING ──失败──> FAILED ──(记录/回启动器)──> INACTIVE
-```
+![APP 生命周期状态机](diagrams/02-app-lifecycle.png)
+
+> 图 1：APP 生命周期状态机（状态定义见上表；失败/回退统一回启动器）。SVG 源文件：[diagrams/02-app-lifecycle.svg](diagrams/02-app-lifecycle.svg)。
 
 **SDK-08** 进入 `ACTIVATING` 前必须已创建新的激活作用域；进入 `DEACTIVATING` 时必须先阻止新的 UI 投递/订阅生效。`deactivate` 返回后销毁作用域并删除 UI 根子树的所有子对象；不要求 APP 在 `deactivate` 中手动删除作用域内的 LVGL 对象（但 APP 必须删除自己创建的 LVGL timer 和非根子树资源）。
 
@@ -169,13 +164,9 @@ ACTIVATING ──失败──> FAILED ──(记录/回启动器)──> INACTIV
 
 ### 4.3 配置变更时序
 
-```text
-管理中心/LAN或USB请求 app.patch_config
-  → control_work：校验 → core_config 持久化（原子写）→ 更新内存有效值/generation
-  → 返回 RPC 成功（含新 generation）
-  → 若 APP 当前 ACTIVE：Shell 向 UI 任务投递一次 on_config（可靠、可重试/合并）
-  → UI 任务调用 on_config(ctx)；APP 重新读取配置并刷新
-```
+![配置变更时序](diagrams/03-config-change-sequence.png)
+
+> 图 2：配置变更时序（RPC 响应可能早于 `on_config` UI 刷新；非激活 APP 只持久化）。SVG 源文件：[diagrams/03-config-change-sequence.svg](diagrams/03-config-change-sequence.svg)。
 
 - **SDK-11** 持久化成功之前，有效配置不得对 APP 可见；写入失败时保持旧值。`on_config` 可能在 RPC 响应之后执行，管理中心不得假设响应返回时 UI 已刷新。
 - **SDK-12** 配置变更通知按 APP 合并：同一 APP 的多次连续更新可由一次 `on_config` 覆盖；APP 必须以“读取当前有效值”为准，不依赖回调次数或旧值。

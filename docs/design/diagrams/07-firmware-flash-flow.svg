@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 960" width="1600" height="960">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F9FBFF"/>
+      <stop offset="0.55" stop-color="#EFF5FF"/>
+      <stop offset="1" stop-color="#F2FBFF"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.94"/>
+      <stop offset="1" stop-color="#F8FBFF" stop-opacity="0.88"/>
+    </linearGradient>
+    <linearGradient id="panelSoft" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.82"/>
+      <stop offset="1" stop-color="#F7FAFF" stop-opacity="0.76"/>
+    </linearGradient>
+    <linearGradient id="gCloud" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F0F8FF"/>
+      <stop offset="1" stop-color="#DDEBFF"/>
+    </linearGradient>
+    <linearGradient id="gAmber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF8EE"/>
+      <stop offset="1" stop-color="#FFEBD6"/>
+    </linearGradient>
+    <linearGradient id="gPeach" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF6EC"/>
+      <stop offset="1" stop-color="#FFE9D4"/>
+    </linearGradient>
+    <linearGradient id="gPeachSoft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFBF6"/>
+      <stop offset="1" stop-color="#FFF3E6"/>
+    </linearGradient>
+    <linearGradient id="layerPeach" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFDFA"/>
+      <stop offset="1" stop-color="#FFF6EC"/>
+    </linearGradient>
+    <linearGradient id="gMint" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E7FAF3"/>
+      <stop offset="1" stop-color="#D3F3E7"/>
+    </linearGradient>
+    <linearGradient id="gMintSoft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F3FDF9"/>
+      <stop offset="1" stop-color="#E7FAF3"/>
+    </linearGradient>
+    <linearGradient id="layerMint" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FAFEFC"/>
+      <stop offset="1" stop-color="#F2FBF6"/>
+    </linearGradient>
+    <linearGradient id="gTeal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EFFBF7"/>
+      <stop offset="1" stop-color="#DCF4EA"/>
+    </linearGradient>
+    <linearGradient id="gSky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E0F1FF"/>
+      <stop offset="1" stop-color="#CBE6FF"/>
+    </linearGradient>
+    <linearGradient id="layerSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F7FCFF"/>
+      <stop offset="1" stop-color="#ECF6FF"/>
+    </linearGradient>
+    <linearGradient id="gPeri" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#CBDCFF"/>
+      <stop offset="1" stop-color="#B6CFFB"/>
+    </linearGradient>
+    <linearGradient id="layerPeri" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F2F6FF"/>
+      <stop offset="1" stop-color="#E3EDFF"/>
+    </linearGradient>
+    <linearGradient id="gSlate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FAFBFD"/>
+      <stop offset="1" stop-color="#EDF1F7"/>
+    </linearGradient>
+    <linearGradient id="gRose" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF6F3"/>
+      <stop offset="1" stop-color="#FFE9E4"/>
+    </linearGradient>
+    <radialGradient id="blobBlue" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#BFD9FF" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#BFD9FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blobMint" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#BFEFE3" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#BFEFE3" stop-opacity="0"/>
+    </radialGradient>
+    <marker id="arrowBlue" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 10 4, 0 8" fill="#2563EB"/>
+    </marker>
+    <marker id="arrowOrange" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 10 4, 0 8" fill="#EA580C"/>
+    </marker>
+    <marker id="arrowGray" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 10 4, 0 8" fill="#6B7280"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', Helvetica, Arial, sans-serif; }
+  </style>
+  <rect x="0" y="0" width="1600" height="960" fill="url(#bg)"/>
+  <circle cx="1500" cy="70" r="300" fill="url(#blobBlue)"/>
+  <circle cx="90" cy="910" r="330" fill="url(#blobMint)"/>
+  <text x="56" y="56" font-size="28" fill="#14213D" font-weight="600">固件刷写流程（USB 维护）</text>
+  <text x="56" y="84" font-size="14" fill="#64748B" font-weight="400">管理中心编排 · 只通过 USB 写入 · 不提供 OTA / APP 安装</text>
+  <rect x="1370" y="36" width="180" height="30" rx="15" fill="url(#panel)" stroke="#D7E3F2" stroke-width="1"/>
+  <text x="1460" y="56" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="middle">v1.0 · 设计基线</text>
+  <text x="1552" y="88" font-size="10.5" fill="#94A3B8" font-weight="400" text-anchor="end">来源：06-管理中心设计规范.md · 7 / 04 · 10</text>
+  <path d="M260,218 L260,860" fill="none" stroke="#B9C6D6" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <rect x="130" y="160" width="260" height="58" rx="12" fill="url(#gAmber)" stroke="#EBC492" stroke-width="1.3"/>
+  <text x="260" y="190" font-size="13" fill="#4B2E14" font-weight="600" text-anchor="middle">管理中心</text>
+  <text x="260" y="208" font-size="10" fill="#8A6A45" font-weight="400" text-anchor="middle">本地服务</text>
+  <path d="M800,218 L800,860" fill="none" stroke="#B9C6D6" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <rect x="670" y="160" width="260" height="58" rx="12" fill="url(#gSlate)" stroke="#C8D3E0" stroke-width="1.3"/>
+  <text x="800" y="190" font-size="13" fill="#334155" font-weight="600" text-anchor="middle">USB 刷写工具（本机）</text>
+  <text x="800" y="208" font-size="10" fill="#64748B" font-weight="400" text-anchor="middle">esptool / 维护流程</text>
+  <path d="M1340,218 L1340,860" fill="none" stroke="#B9C6D6" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <rect x="1210" y="160" width="260" height="58" rx="12" fill="url(#gPeri)" stroke="#7FA2DE" stroke-width="1.3"/>
+  <text x="1340" y="190" font-size="13" fill="#172C57" font-weight="600" text-anchor="middle">设备（bootloader / 固件）</text>
+  <text x="1340" y="208" font-size="10" fill="#34507F" font-weight="400" text-anchor="middle">重启后验证版本与 APP 集合</text>
+  <rect x="255" y="277" width="10" height="428" rx="3" fill="#FFF7EC" stroke="#EBC492" stroke-width="1"/>
+  <rect x="795" y="497" width="10" height="107" rx="3" fill="#FAFBFD" stroke="#C8D3E0" stroke-width="1"/>
+  <rect x="1335" y="277" width="10" height="61" rx="3" fill="#EAF0FF" stroke="#7FA2DE" stroke-width="1"/>
+  <rect x="1335" y="447" width="10" height="53" rx="3" fill="#EAF0FF" stroke="#7FA2DE" stroke-width="1"/>
+  <rect x="1335" y="632" width="10" height="64" rx="3" fill="#EAF0FF" stroke="#7FA2DE" stroke-width="1"/>
+  <path d="M260,285 L1340,285" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <rect x="693.0" y="260.5" width="214" height="15.5" rx="4" fill="#F5F9FF"/>
+  <text x="800" y="273" font-size="10.5" fill="#3F6078" font-weight="400" text-anchor="middle">device.info / device.status（USB）</text>
+  <path d="M1340,330 L260,330" fill="none" stroke="#2563EB" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arrowBlue)"/>
+  <rect x="707.0" y="305.5" width="186" height="15.5" rx="4" fill="#F5F9FF"/>
+  <text x="800" y="318" font-size="10.5" fill="#3F6078" font-weight="400" text-anchor="middle">firmware / APP 集合 / 配置状态</text>
+  <rect x="72" y="356" width="620" height="52" rx="10" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1.3"/>
+  <text x="92" y="378" font-size="11" fill="#64748B" font-weight="400">校验镜像 + 版本；显示影响确认；导出非秘密配置</text>
+  <text x="92" y="396" font-size="11" fill="#64748B" font-weight="400">暂停状态轮询 / 配置写入 / 动作会话</text>
+  <path d="M260,455 L1340,455" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <rect x="644.0" y="430.5" width="312" height="15.5" rx="4" fill="#F5F9FF"/>
+  <text x="800" y="443" font-size="10.5" fill="#3F6078" font-weight="400" text-anchor="middle">device.reboot（mode 为 download）（若支持；否则手动进入）</text>
+  <path d="M260,505 L800,505" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <rect x="432.5" y="480.5" width="195" height="15.5" rx="4" fill="#F5F9FF"/>
+  <text x="530" y="493" font-size="10.5" fill="#3F6078" font-weight="400" text-anchor="middle">写入固件镜像 + 校验（本机子进程）</text>
+  <path d="M800,550 L1340,550" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <rect x="969.5" y="525.5" width="201" height="15.5" rx="4" fill="#F5F9FF"/>
+  <text x="1070" y="538" font-size="10.5" fill="#3F6078" font-weight="400" text-anchor="middle">esptool：bootloader / app / 分区</text>
+  <path d="M800,595 L260,595" fill="none" stroke="#2563EB" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arrowBlue)"/>
+  <rect x="476.5" y="570.5" width="107" height="15.5" rx="4" fill="#F5F9FF"/>
+  <text x="530" y="583" font-size="10.5" fill="#3F6078" font-weight="400" text-anchor="middle">退出码 / 校验结果</text>
+  <path d="M260,640 L1340,640" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <rect x="711.5" y="615.5" width="177" height="15.5" rx="4" fill="#F5F9FF"/>
+  <text x="800" y="628" font-size="10.5" fill="#3F6078" font-weight="400" text-anchor="middle">重连：device.info / app.list</text>
+  <path d="M1340,685 L260,685" fill="none" stroke="#2563EB" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arrowBlue)"/>
+  <rect x="707.5" y="660.5" width="185" height="15.5" rx="4" fill="#F5F9FF"/>
+  <text x="800" y="673" font-size="10.5" fill="#3F6078" font-weight="400" text-anchor="middle">新固件版本 / APP 集合 / schema</text>
+  <rect x="72" y="716" width="700" height="52" rx="10" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1.3"/>
+  <text x="92" y="738" font-size="11" fill="#64748B" font-weight="400">处理 schema / 配置变化 · 令牌丢失重新配对</text>
+  <text x="92" y="756" font-size="11" fill="#64748B" font-weight="400">配置丢失用导出重建 · 不自动恢复秘密</text>
+  <text x="56" y="915" font-size="11" fill="#64748B" font-weight="600">图例</text>
+  <path d="M104,910 L144,910" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <text x="152" y="915" font-size="11" fill="#64748B" font-weight="400">请求 / 指令</text>
+  <path d="M280,910 L320,910" fill="none" stroke="#2563EB" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrowBlue)"/>
+  <text x="328" y="915" font-size="11" fill="#64748B" font-weight="400">响应 / 结果</text>
+  <text x="1544" y="915" font-size="11" fill="#94A3B8" font-weight="400" text-anchor="end">刷写失败不声称成功 · 报告原因与恢复指引</text>
+</svg>

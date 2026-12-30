@@ -120,24 +120,9 @@
 
 ## 4. 总体架构
 
-```text
-┌──────────────────────── ESP32-S3 固件（全部编译链接）─────────────────────────┐
-│ App Shell：启动器、当前 APP、切换/返回、系统手势、错误兜底、通知               │
-│  ├─ Native Apps：Today、Custom、Nomi APP、AI（首个新增 APP）、未来 APP        │
-│  │   每个 APP 有自己的 C/LVGL UI、生命周期和配置读取                          │
-│  └─ 共享 UI kit/主题/字体/安全区                                             │
-├───────────────────────────────────────────────────────────────────────────────┤
-│ Core Services（原生 C，公开 SDK）                                              │
-│ 配置 / 时间与农历 / Weather / 显示与输入 / 电源 / 连接 / 数据与文件 /          │
-│ 通知 / 音频 / AI + AI / 秘密与令牌 / 日志                                    │
-├───────────────────────────────────────────────────────────────────────────────┤
-│ 驱动与平台：LVGL、ES7210/ES8311、Wi-Fi/BLE/USB、NVS、文件系统、ESP-SR 等       │
-└───────────────────────────────────────────────────────────────────────────────┘
-              │ HTTPS 直连：NTP / 天气 / DeepSeek                   │ USB / 局域网
-              ▼                                                       ▼
-       NTP / 天气提供方 / DeepSeek                         管理中心（可选）：配置编辑、
-                                                           APP 配置/动作、状态、刷固件
-```
+![Nomi Display 产品总体架构](design/diagrams/04-product-architecture.png)
+
+> 图：产品总体架构（目标形态）：原生 APP、Core Services、平台驱动与外部依赖；管理中心为可选控制面。SVG 源文件：[design/diagrams/04-product-architecture.svg](design/diagrams/04-product-architecture.svg)。
 
 ### 4.1 运行面与控制面
 

@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 960" width="1600" height="960">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F9FBFF"/>
+      <stop offset="0.55" stop-color="#EFF5FF"/>
+      <stop offset="1" stop-color="#F2FBFF"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.94"/>
+      <stop offset="1" stop-color="#F8FBFF" stop-opacity="0.88"/>
+    </linearGradient>
+    <linearGradient id="panelSoft" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.82"/>
+      <stop offset="1" stop-color="#F7FAFF" stop-opacity="0.76"/>
+    </linearGradient>
+    <linearGradient id="gCloud" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F0F8FF"/>
+      <stop offset="1" stop-color="#DDEBFF"/>
+    </linearGradient>
+    <linearGradient id="gAmber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF8EE"/>
+      <stop offset="1" stop-color="#FFEBD6"/>
+    </linearGradient>
+    <linearGradient id="gPeach" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF6EC"/>
+      <stop offset="1" stop-color="#FFE9D4"/>
+    </linearGradient>
+    <linearGradient id="gPeachSoft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFBF6"/>
+      <stop offset="1" stop-color="#FFF3E6"/>
+    </linearGradient>
+    <linearGradient id="layerPeach" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFDFA"/>
+      <stop offset="1" stop-color="#FFF6EC"/>
+    </linearGradient>
+    <linearGradient id="gMint" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E7FAF3"/>
+      <stop offset="1" stop-color="#D3F3E7"/>
+    </linearGradient>
+    <linearGradient id="gMintSoft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F3FDF9"/>
+      <stop offset="1" stop-color="#E7FAF3"/>
+    </linearGradient>
+    <linearGradient id="layerMint" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FAFEFC"/>
+      <stop offset="1" stop-color="#F2FBF6"/>
+    </linearGradient>
+    <linearGradient id="gTeal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EFFBF7"/>
+      <stop offset="1" stop-color="#DCF4EA"/>
+    </linearGradient>
+    <linearGradient id="gSky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E0F1FF"/>
+      <stop offset="1" stop-color="#CBE6FF"/>
+    </linearGradient>
+    <linearGradient id="layerSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F7FCFF"/>
+      <stop offset="1" stop-color="#ECF6FF"/>
+    </linearGradient>
+    <linearGradient id="gPeri" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#CBDCFF"/>
+      <stop offset="1" stop-color="#B6CFFB"/>
+    </linearGradient>
+    <linearGradient id="layerPeri" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F2F6FF"/>
+      <stop offset="1" stop-color="#E3EDFF"/>
+    </linearGradient>
+    <linearGradient id="gSlate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FAFBFD"/>
+      <stop offset="1" stop-color="#EDF1F7"/>
+    </linearGradient>
+    <linearGradient id="gRose" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF6F3"/>
+      <stop offset="1" stop-color="#FFE9E4"/>
+    </linearGradient>
+    <radialGradient id="blobBlue" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#BFD9FF" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#BFD9FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blobMint" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#BFEFE3" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#BFEFE3" stop-opacity="0"/>
+    </radialGradient>
+    <marker id="arrowBlue" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 10 4, 0 8" fill="#2563EB"/>
+    </marker>
+    <marker id="arrowOrange" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 10 4, 0 8" fill="#EA580C"/>
+    </marker>
+    <marker id="arrowGray" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 10 4, 0 8" fill="#6B7280"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', Helvetica, Arial, sans-serif; }
+  </style>
+  <rect x="0" y="0" width="1600" height="960" fill="url(#bg)"/>
+  <circle cx="1500" cy="70" r="300" fill="url(#blobBlue)"/>
+  <circle cx="90" cy="910" r="330" fill="url(#blobMint)"/>
+  <text x="56" y="56" font-size="28" fill="#14213D" font-weight="600">启动顺序与降级路径</text>
+  <text x="56" y="84" font-size="14" fill="#64748B" font-weight="400">各阶段可失败但不无限阻塞；网络 / 控制面不阻塞本地 UI 与 APP</text>
+  <rect x="1370" y="36" width="180" height="30" rx="15" fill="url(#panel)" stroke="#D7E3F2" stroke-width="1"/>
+  <text x="1460" y="56" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="middle">v1.0 · 设计基线</text>
+  <text x="1552" y="88" font-size="10.5" fill="#94A3B8" font-weight="400" text-anchor="end">来源：01-系统架构与线程模型.md · 4.1 / 4.2</text>
+  <rect x="50" y="180" width="360" height="380" rx="14" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1"/>
+  <text x="70" y="214" font-size="14" fill="#5B6B82" font-weight="600">1 基础</text>
+  <rect x="70" y="232" width="320" height="92" rx="14" fill="url(#gSlate)" stroke="#C8D3E0" stroke-width="1.3"/>
+  <text x="86" y="262" font-size="12.5" fill="#1F2937" font-weight="600">启动与日志</text>
+  <text x="86" y="284" font-size="10.5" fill="#5B6B82" font-weight="400">core_common / core_log</text>
+  <text x="86" y="302" font-size="10.5" fill="#5B6B82" font-weight="400">复位原因 · 固件版本</text>
+  <rect x="70" y="336" width="320" height="92" rx="14" fill="url(#gSlate)" stroke="#C8D3E0" stroke-width="1.3"/>
+  <text x="86" y="366" font-size="12.5" fill="#1F2937" font-weight="600">存储</text>
+  <text x="86" y="388" font-size="10.5" fill="#5B6B82" font-weight="400">NVS / /data 挂载</text>
+  <text x="86" y="406" font-size="10.5" fill="#5B6B82" font-weight="400">执行受管文件恢复</text>
+  <rect x="70" y="440" width="320" height="92" rx="14" fill="url(#gSlate)" stroke="#C8D3E0" stroke-width="1.3"/>
+  <text x="86" y="470" font-size="12.5" fill="#1F2937" font-weight="600">核心配置</text>
+  <text x="86" y="492" font-size="10.5" fill="#5B6B82" font-weight="400">core / apps-state</text>
+  <text x="86" y="510" font-size="10.5" fill="#5B6B82" font-weight="400">校验 · 缺失/非法回退默认</text>
+  <rect x="430" y="180" width="360" height="380" rx="14" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1"/>
+  <text x="450" y="214" font-size="14" fill="#3E6B5D" font-weight="600">2 异步服务</text>
+  <rect x="450" y="232" width="320" height="92" rx="14" fill="url(#gMintSoft)" stroke="#A9DECA" stroke-width="1.3"/>
+  <text x="466" y="262" font-size="12.5" fill="#143C31" font-weight="600">网络</text>
+  <text x="466" y="284" font-size="10.5" fill="#4B6E63" font-weight="400">Wi-Fi STA 异步启动</text>
+  <text x="466" y="302" font-size="10.5" fill="#4B6E63" font-weight="400">不等待连接成功</text>
+  <rect x="450" y="336" width="320" height="92" rx="14" fill="url(#gMintSoft)" stroke="#A9DECA" stroke-width="1.3"/>
+  <text x="466" y="366" font-size="12.5" fill="#143C31" font-weight="600">时间</text>
+  <text x="466" y="388" font-size="10.5" fill="#4B6E63" font-weight="400">SNTP 异步同步</text>
+  <text x="466" y="406" font-size="10.5" fill="#4B6E63" font-weight="400">状态标志：valid / synced</text>
+  <rect x="450" y="440" width="320" height="92" rx="14" fill="url(#gMintSoft)" stroke="#A9DECA" stroke-width="1.3"/>
+  <text x="466" y="470" font-size="12.5" fill="#143C31" font-weight="600">天气</text>
+  <text x="466" y="492" font-size="10.5" fill="#4B6E63" font-weight="400">读取缓存 + worker</text>
+  <text x="466" y="510" font-size="10.5" fill="#4B6E63" font-weight="400">等 Wi-Fi 与有效时间</text>
+  <rect x="810" y="180" width="360" height="380" rx="14" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1"/>
+  <text x="830" y="214" font-size="14" fill="#7A5A3F" font-weight="600">3 UI 与 APP</text>
+  <rect x="830" y="232" width="320" height="92" rx="14" fill="url(#gPeach)" stroke="#E8BE97" stroke-width="1.3"/>
+  <text x="846" y="262" font-size="12.5" fill="#5A2D20" font-weight="600">UI 与 Shell</text>
+  <text x="846" y="284" font-size="10.5" fill="#7A5138" font-weight="400">LVGL · UI 任务</text>
+  <text x="846" y="302" font-size="10.5" fill="#7A5138" font-weight="400">启动器 / 系统页面</text>
+  <rect x="830" y="336" width="320" height="92" rx="14" fill="url(#gPeach)" stroke="#E8BE97" stroke-width="1.3"/>
+  <text x="846" y="366" font-size="12.5" fill="#5A2D20" font-weight="600">APP 注册与配置</text>
+  <text x="846" y="388" font-size="10.5" fill="#7A5138" font-weight="400">Descriptor 校验 · schema</text>
+  <text x="846" y="406" font-size="10.5" fill="#7A5138" font-weight="400">配置加载 / 恢复</text>
+  <rect x="830" y="440" width="320" height="92" rx="14" fill="url(#gPeach)" stroke="#E8BE97" stroke-width="1.3"/>
+  <text x="846" y="470" font-size="12.5" fill="#5A2D20" font-weight="600">恢复当前 APP</text>
+  <text x="846" y="492" font-size="10.5" fill="#7A5138" font-weight="400">有效且启用则 activate</text>
+  <text x="846" y="510" font-size="10.5" fill="#7A5138" font-weight="400">失败：清理 / 回启动器</text>
+  <rect x="1190" y="180" width="360" height="380" rx="14" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1"/>
+  <text x="1210" y="214" font-size="14" fill="#3F6078" font-weight="600">4 控制面与运行</text>
+  <rect x="1210" y="232" width="320" height="92" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="1226" y="262" font-size="12.5" fill="#163A55" font-weight="600">控制面</text>
+  <text x="1226" y="284" font-size="10.5" fill="#3F6078" font-weight="400">注册 app_shell handler</text>
+  <text x="1226" y="302" font-size="10.5" fill="#3F6078" font-weight="400">USB CDC 立即启动</text>
+  <rect x="1210" y="336" width="320" height="92" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="1226" y="366" font-size="12.5" fill="#163A55" font-weight="600">局域网 HTTP</text>
+  <text x="1226" y="388" font-size="10.5" fill="#3F6078" font-weight="400">STA 获得 IP 后启动</text>
+  <text x="1226" y="406" font-size="10.5" fill="#3F6078" font-weight="400">Bearer / 限流 / 传输策略</text>
+  <rect x="1210" y="440" width="320" height="92" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="1226" y="470" font-size="12.5" fill="#163A55" font-weight="600">运行</text>
+  <text x="1226" y="492" font-size="10.5" fill="#3F6078" font-weight="400">启动器或恢复的 APP</text>
+  <text x="1226" y="510" font-size="10.5" fill="#3F6078" font-weight="400">网络 / 控制面不阻塞</text>
+  <path d="M410,370 L430,370" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <path d="M790,370 L810,370" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <path d="M1170,370 L1190,370" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <rect x="50" y="590" width="1500" height="150" rx="14" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1.3"/>
+  <text x="72" y="622" font-size="13.5" fill="#334155" font-weight="600">启动失败策略</text>
+  <text x="72" y="650" font-size="11" fill="#64748B" font-weight="400">· NVS 完全不可用：致命；单键损坏：按默认值处理并记录</text>
+  <text x="72" y="669" font-size="11" fill="#64748B" font-weight="400">· /data 有效但 I/O 失败：不自动格式化，降级；APP 配置写入返回 STORAGE_IO</text>
+  <text x="72" y="688" font-size="11" fill="#64748B" font-weight="400">· 配置 / Descriptor 失败：回退默认或排除该 APP，不阻塞其他 APP / 启动器</text>
+  <text x="72" y="707" font-size="11" fill="#64748B" font-weight="400">· 当前 APP 激活失败：清理作用域、回启动器、清除当前记录</text>
+  <text x="72" y="726" font-size="11" fill="#64748B" font-weight="400">· 网络 / 时间 / 天气 / 控制面不可用：不阻塞本地 UI；状态显式报告</text>
+  <text x="56" y="915" font-size="11" fill="#64748B" font-weight="600">图例</text>
+  <path d="M104,910 L144,910" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <text x="152" y="915" font-size="11" fill="#64748B" font-weight="400">启动阶段推进</text>
+  <text x="1544" y="915" font-size="11" fill="#94A3B8" font-weight="400" text-anchor="end">不等待管理中心 / 网络 · 复位原因可诊断</text>
+</svg>

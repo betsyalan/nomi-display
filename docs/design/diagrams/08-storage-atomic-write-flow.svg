@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 960" width="1600" height="960">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F9FBFF"/>
+      <stop offset="0.55" stop-color="#EFF5FF"/>
+      <stop offset="1" stop-color="#F2FBFF"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.94"/>
+      <stop offset="1" stop-color="#F8FBFF" stop-opacity="0.88"/>
+    </linearGradient>
+    <linearGradient id="panelSoft" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.82"/>
+      <stop offset="1" stop-color="#F7FAFF" stop-opacity="0.76"/>
+    </linearGradient>
+    <linearGradient id="gCloud" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F0F8FF"/>
+      <stop offset="1" stop-color="#DDEBFF"/>
+    </linearGradient>
+    <linearGradient id="gAmber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF8EE"/>
+      <stop offset="1" stop-color="#FFEBD6"/>
+    </linearGradient>
+    <linearGradient id="gPeach" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF6EC"/>
+      <stop offset="1" stop-color="#FFE9D4"/>
+    </linearGradient>
+    <linearGradient id="gPeachSoft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFBF6"/>
+      <stop offset="1" stop-color="#FFF3E6"/>
+    </linearGradient>
+    <linearGradient id="layerPeach" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFDFA"/>
+      <stop offset="1" stop-color="#FFF6EC"/>
+    </linearGradient>
+    <linearGradient id="gMint" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E7FAF3"/>
+      <stop offset="1" stop-color="#D3F3E7"/>
+    </linearGradient>
+    <linearGradient id="gMintSoft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F3FDF9"/>
+      <stop offset="1" stop-color="#E7FAF3"/>
+    </linearGradient>
+    <linearGradient id="layerMint" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FAFEFC"/>
+      <stop offset="1" stop-color="#F2FBF6"/>
+    </linearGradient>
+    <linearGradient id="gTeal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EFFBF7"/>
+      <stop offset="1" stop-color="#DCF4EA"/>
+    </linearGradient>
+    <linearGradient id="gSky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E0F1FF"/>
+      <stop offset="1" stop-color="#CBE6FF"/>
+    </linearGradient>
+    <linearGradient id="layerSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F7FCFF"/>
+      <stop offset="1" stop-color="#ECF6FF"/>
+    </linearGradient>
+    <linearGradient id="gPeri" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#CBDCFF"/>
+      <stop offset="1" stop-color="#B6CFFB"/>
+    </linearGradient>
+    <linearGradient id="layerPeri" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F2F6FF"/>
+      <stop offset="1" stop-color="#E3EDFF"/>
+    </linearGradient>
+    <linearGradient id="gSlate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FAFBFD"/>
+      <stop offset="1" stop-color="#EDF1F7"/>
+    </linearGradient>
+    <linearGradient id="gRose" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF6F3"/>
+      <stop offset="1" stop-color="#FFE9E4"/>
+    </linearGradient>
+    <radialGradient id="blobBlue" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#BFD9FF" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#BFD9FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blobMint" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#BFEFE3" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#BFEFE3" stop-opacity="0"/>
+    </radialGradient>
+    <marker id="arrowBlue" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 10 4, 0 8" fill="#2563EB"/>
+    </marker>
+    <marker id="arrowOrange" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 10 4, 0 8" fill="#EA580C"/>
+    </marker>
+    <marker id="arrowGray" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0 0, 10 4, 0 8" fill="#6B7280"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', Helvetica, Arial, sans-serif; }
+  </style>
+  <rect x="0" y="0" width="1600" height="960" fill="url(#bg)"/>
+  <circle cx="1500" cy="70" r="300" fill="url(#blobBlue)"/>
+  <circle cx="90" cy="910" r="330" fill="url(#blobMint)"/>
+  <text x="56" y="56" font-size="28" fill="#14213D" font-weight="600">原子写与启动恢复流程</text>
+  <text x="56" y="84" font-size="14" fill="#64748B" font-weight="400">受管文件：写入 tmp -&gt; 校验 -&gt; 备份 -&gt; 替换；启动时按优先级恢复</text>
+  <rect x="1370" y="36" width="180" height="30" rx="15" fill="url(#panel)" stroke="#D7E3F2" stroke-width="1"/>
+  <text x="1460" y="56" font-size="12" fill="#5B6B82" font-weight="400" text-anchor="middle">v1.0 · 设计基线</text>
+  <text x="1552" y="88" font-size="10.5" fill="#94A3B8" font-weight="400" text-anchor="end">来源：05-数据与存储格式规范.md · 7</text>
+  <text x="60" y="205" font-size="15" fill="#14213D" font-weight="600">正常写入路径</text>
+  <rect x="60" y="230" width="228" height="118" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="76" y="262" font-size="13" fill="#163A55" font-weight="600">1 校验</text>
+  <text x="76" y="288" font-size="10.5" fill="#3F6078" font-weight="400">类型 / schema / 大小</text>
+  <text x="76" y="306" font-size="10.5" fill="#3F6078" font-weight="400">配额 / 剩余空间</text>
+  <rect x="308" y="230" width="228" height="118" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="324" y="262" font-size="13" fill="#163A55" font-weight="600">2 写 .tmp</text>
+  <text x="324" y="288" font-size="10.5" fill="#3F6078" font-weight="400">截断创建 · 完整写入</text>
+  <text x="324" y="306" font-size="10.5" fill="#3F6078" font-weight="400">flush / fsync · close</text>
+  <rect x="556" y="230" width="228" height="118" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="572" y="262" font-size="13" fill="#163A55" font-weight="600">3 读回校验</text>
+  <text x="572" y="288" font-size="10.5" fill="#3F6078" font-weight="400">重新打开 .tmp</text>
+  <text x="572" y="306" font-size="10.5" fill="#3F6078" font-weight="400">JSON / schema / 长度</text>
+  <rect x="804" y="230" width="228" height="118" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="820" y="262" font-size="13" fill="#163A55" font-weight="600">4 备份</text>
+  <text x="820" y="288" font-size="10.5" fill="#3F6078" font-weight="400">删除旧 .bak</text>
+  <text x="820" y="306" font-size="10.5" fill="#3F6078" font-weight="400">主文件改名 .bak</text>
+  <rect x="1052" y="230" width="228" height="118" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="1068" y="262" font-size="13" fill="#163A55" font-weight="600">5 替换</text>
+  <text x="1068" y="288" font-size="10.5" fill="#3F6078" font-weight="400">重命名 .tmp</text>
+  <text x="1068" y="306" font-size="10.5" fill="#3F6078" font-weight="400">为正式文件</text>
+  <rect x="1300" y="230" width="228" height="118" rx="14" fill="url(#gMint)" stroke="#7ECCAD" stroke-width="1.3"/>
+  <text x="1316" y="262" font-size="13" fill="#143C31" font-weight="600">成功</text>
+  <text x="1316" y="288" font-size="10.5" fill="#4B6E63" font-weight="400">更新内存有效值</text>
+  <text x="1316" y="306" font-size="10.5" fill="#4B6E63" font-weight="400">generation 递增</text>
+  <path d="M288,289 L308,289" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <path d="M536,289 L556,289" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <path d="M784,289 L804,289" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <path d="M1032,289 L1052,289" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <path d="M1280,289 L1300,289" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <rect x="60" y="372" width="1468" height="76" rx="12" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1.3"/>
+  <text x="80" y="398" font-size="12.5" fill="#334155" font-weight="600">失败处理</text>
+  <text x="80" y="423" font-size="11" fill="#64748B" font-weight="400">任一步失败：保持调用前的有效文件；不更新内存有效值 / generation；返回错误并记录；由下次启动恢复。</text>
+  <text x="60" y="505" font-size="15" fill="#14213D" font-weight="600">启动恢复流程（每个受管文件独立处理，按优先级）</text>
+  <rect x="60" y="535" width="340" height="110" rx="14" fill="url(#gMint)" stroke="#7ECCAD" stroke-width="1.3"/>
+  <text x="78" y="572" font-size="13" fill="#143C31" font-weight="600">主文件有效</text>
+  <text x="78" y="600" font-size="10.5" fill="#4B6E63" font-weight="400">校验通过 -&gt; 使用</text>
+  <text x="78" y="618" font-size="10.5" fill="#4B6E63" font-weight="400">删除遗留 .tmp</text>
+  <rect x="430" y="535" width="340" height="110" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="448" y="572" font-size="13" fill="#163A55" font-weight="600">否则：.tmp 有效</text>
+  <text x="448" y="600" font-size="10.5" fill="#3F6078" font-weight="400">校验通过 -&gt; 提升为</text>
+  <text x="448" y="618" font-size="10.5" fill="#3F6078" font-weight="400">正式主文件</text>
+  <rect x="800" y="535" width="340" height="110" rx="14" fill="url(#gSky)" stroke="#93C1E8" stroke-width="1.3"/>
+  <text x="818" y="572" font-size="13" fill="#163A55" font-weight="600">否则：.bak 有效</text>
+  <text x="818" y="600" font-size="10.5" fill="#3F6078" font-weight="400">校验通过 -&gt; 恢复</text>
+  <text x="818" y="618" font-size="10.5" fill="#3F6078" font-weight="400">主文件</text>
+  <rect x="1170" y="535" width="340" height="110" rx="14" fill="url(#gSlate)" stroke="#C8D3E0" stroke-width="1.3"/>
+  <text x="1188" y="572" font-size="13" fill="#1F2937" font-weight="600">都无效</text>
+  <text x="1188" y="600" font-size="10.5" fill="#5B6B82" font-weight="400">APP 配置取默认；缓存丢弃</text>
+  <text x="1188" y="618" font-size="10.5" fill="#5B6B82" font-weight="400">APP 状态视为不存在；记录</text>
+  <path d="M400,590 L430,590" fill="none" stroke="#EA580C" stroke-width="1.8" marker-end="url(#arrowOrange)"/>
+  <text x="415.0" y="579" font-size="10.5" fill="#8A4B28" font-weight="400" text-anchor="middle">否则</text>
+  <path d="M770,590 L800,590" fill="none" stroke="#EA580C" stroke-width="1.8" marker-end="url(#arrowOrange)"/>
+  <text x="785.0" y="579" font-size="10.5" fill="#8A4B28" font-weight="400" text-anchor="middle">否则</text>
+  <path d="M1140,590 L1170,590" fill="none" stroke="#EA580C" stroke-width="1.8" marker-end="url(#arrowOrange)"/>
+  <text x="1155.0" y="579" font-size="10.5" fill="#8A4B28" font-weight="400" text-anchor="middle">否则</text>
+  <rect x="60" y="675" width="1468" height="104" rx="12" fill="url(#panelSoft)" stroke="#D7E3F2" stroke-width="1.3"/>
+  <text x="80" y="703" font-size="12.5" fill="#334155" font-weight="600">补充规则</text>
+  <text x="80" y="728" font-size="11" fill="#64748B" font-weight="400">· 主文件损坏：尽量保留一份 .corrupt；恢复成功记录使用了 bak / tmp / corrupt</text>
+  <text x="80" y="747" font-size="11" fill="#64748B" font-weight="400">· 每个文件独立恢复，失败不阻塞其他 APP / 启动；高版本文件只读不覆盖</text>
+  <text x="80" y="766" font-size="11" fill="#64748B" font-weight="400">· NVS（core / apps-state）：依赖 NVS 条目原子性 / CRC；读取失败回退默认并记录</text>
+  <text x="56" y="915" font-size="11" fill="#64748B" font-weight="600">图例</text>
+  <path d="M104,910 L144,910" fill="none" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+  <text x="152" y="915" font-size="11" fill="#64748B" font-weight="400">正常写入步骤</text>
+  <path d="M268,910 L308,910" fill="none" stroke="#EA580C" stroke-width="1.8" marker-end="url(#arrowOrange)"/>
+  <text x="316" y="915" font-size="11" fill="#64748B" font-weight="400">失败回退 / 恢复分支</text>
+  <text x="1544" y="915" font-size="11" fill="#94A3B8" font-weight="400" text-anchor="end">不得半写 · 失败不改有效值 · 格式版本只读降级</text>
+</svg>
