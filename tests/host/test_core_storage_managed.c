@@ -10,6 +10,8 @@
 
 static fake_storage_backend_t fake;
 static uint8_t io_buf[TEST_MAX_SIZE];
+static size_t out_len;
+static core_storage_recovery_source_t source;
 
 static esp_err_t validate_nonempty(const uint8_t *data, size_t len, void *ctx)
 {
@@ -41,6 +43,8 @@ static void fixture_reset(void)
 {
     fake_storage_init(&fake);
     memset(io_buf, 0, sizeof io_buf);
+    out_len = 999;
+    source = CORE_STORAGE_RECOVERY_SOURCE_MAIN;
 }
 
 static int test_writes_new_file(void)
@@ -207,6 +211,197 @@ static int test_final_rename_and_restore_errors_leave_recoverable_state(void)
     return 0;
 }
 
+static int test_load_uses_main_and_removes_tmp(void)
+{
+    fixture_reset();
+    core_storage_file_t file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json", "main", 4));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.tmp", "stale", 5));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(core_storage_managed_load(&file, io_buf, sizeof io_buf, &out_len, &source)
+                == ESP_OK);
+    TEST_ASSERT(out_len == 4);
+    TEST_ASSERT(memcmp(io_buf, "main", 4) == 0);
+    TEST_ASSERT(source == CORE_STORAGE_RECOVERY_SOURCE_MAIN);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json", "main", 4));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.tmp"));
+    return 0;
+}
+
+static int test_load_recovers_tmp_before_bak(void)
+{
+    fixture_reset();
+    core_storage_file_t file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.tmp", "new", 3));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(core_storage_managed_load(&file, io_buf, sizeof io_buf, &out_len, &source)
+                == ESP_OK);
+    TEST_ASSERT(out_len == 3);
+    TEST_ASSERT(memcmp(io_buf, "new", 3) == 0);
+    TEST_ASSERT(source == CORE_STORAGE_RECOVERY_SOURCE_TMP);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json", "new", 3));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.tmp"));
+    return 0;
+}
+
+static int test_load_recovers_bak_when_tmp_invalid(void)
+{
+    fixture_reset();
+    core_storage_file_t file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json", "", 0));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.tmp", "", 0));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(core_storage_managed_load(&file, io_buf, sizeof io_buf, &out_len, &source)
+                == ESP_OK);
+    TEST_ASSERT(out_len == 3);
+    TEST_ASSERT(memcmp(io_buf, "old", 3) == 0);
+    TEST_ASSERT(source == CORE_STORAGE_RECOVERY_SOURCE_BAK);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json", "old", 3));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.tmp"));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json.corrupt", "", 0));
+    return 0;
+}
+
+static int test_load_no_valid_file_preserves_one_corrupt(void)
+{
+    fixture_reset();
+    core_storage_file_t file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json", "", 0));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.tmp", "", 0));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.bak", "", 0));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.corrupt", "prior", 5));
+    TEST_ASSERT(core_storage_managed_load(&file, io_buf, sizeof io_buf, &out_len, &source)
+                == ESP_ERR_NOMI_NOT_FOUND);
+    TEST_ASSERT(out_len == 0);
+    TEST_ASSERT(source == CORE_STORAGE_RECOVERY_SOURCE_NONE);
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json"));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json.corrupt", "", 0));
+    return 0;
+}
+
+static int test_load_main_read_error_does_not_mutate(void)
+{
+    fixture_reset();
+    core_storage_file_t file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json", "main", 4));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_READ,
+                                  "/data/apps/today/config.json",
+                                  ESP_ERR_NOMI_STORAGE_IO, 0));
+    TEST_ASSERT(core_storage_managed_load(&file, io_buf, sizeof io_buf, &out_len, &source)
+                == ESP_ERR_NOMI_STORAGE_IO);
+    TEST_ASSERT(out_len == 0);
+    TEST_ASSERT(source == CORE_STORAGE_RECOVERY_SOURCE_NONE);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json", "main", 4));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.corrupt"));
+    return 0;
+}
+
+static int test_load_skips_unreadable_tmp_and_uses_bak(void)
+{
+    fixture_reset();
+    core_storage_file_t file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.tmp", "new", 3));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_READ,
+                                  "/data/apps/today/config.json.tmp",
+                                  ESP_ERR_NOMI_STORAGE_IO, 0));
+    TEST_ASSERT(core_storage_managed_load(&file, io_buf, sizeof io_buf, &out_len, &source)
+                == ESP_OK);
+    TEST_ASSERT(out_len == 3);
+    TEST_ASSERT(memcmp(io_buf, "old", 3) == 0);
+    TEST_ASSERT(source == CORE_STORAGE_RECOVERY_SOURCE_BAK);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json", "old", 3));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.tmp"));
+    return 0;
+}
+
+static int test_load_propagates_candidate_io_if_no_valid(void)
+{
+    fixture_reset();
+    core_storage_file_t file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.tmp", "new", 3));
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_READ,
+                                  "/data/apps/today/config.json.tmp",
+                                  ESP_ERR_NOMI_STORAGE_IO, 0));
+    TEST_ASSERT(core_storage_managed_load(&file, io_buf, sizeof io_buf, &out_len, &source)
+                == ESP_ERR_NOMI_STORAGE_IO);
+    TEST_ASSERT(out_len == 0);
+    TEST_ASSERT(source == CORE_STORAGE_RECOVERY_SOURCE_NONE);
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json"));
+    return 0;
+}
+
+static int test_load_recovers_when_corrupt_preserve_rename_fails(void)
+{
+    fixture_reset();
+    core_storage_file_t file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json", "", 0));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_RENAME,
+                                  "/data/apps/today/config.json",
+                                  ESP_ERR_NOMI_STORAGE_IO, 0));
+    TEST_ASSERT(core_storage_managed_load(&file, io_buf, sizeof io_buf, &out_len, &source)
+                == ESP_OK);
+    TEST_ASSERT(out_len == 3);
+    TEST_ASSERT(memcmp(io_buf, "old", 3) == 0);
+    TEST_ASSERT(source == CORE_STORAGE_RECOVERY_SOURCE_BAK);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json", "old", 3));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.corrupt"));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.tmp"));
+    return 0;
+}
+
+static int test_load_rejects_insufficient_capacity(void)
+{
+    fixture_reset();
+    core_storage_file_t file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json", "main", 4));
+    TEST_ASSERT(core_storage_managed_load(&file, io_buf, TEST_MAX_SIZE - 1, &out_len, &source)
+                == ESP_ERR_NOMI_BUFFER_TOO_SMALL);
+    TEST_ASSERT(out_len == 0);
+    TEST_ASSERT(source == CORE_STORAGE_RECOVERY_SOURCE_NONE);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json", "main", 4));
+    return 0;
+}
+
+static int test_write_recovers_pending_tmp_before_commit(void)
+{
+    fixture_reset();
+    core_storage_file_t file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.tmp", "pending", 7));
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json.bak", "old", 3));
+    TEST_ASSERT(core_storage_managed_write(&file, "newest", 6, io_buf, sizeof io_buf)
+                == ESP_OK);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json", "newest", 6));
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json.bak", "pending", 7));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.tmp"));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.corrupt"));
+    return 0;
+}
+
+static int test_write_aborts_when_existing_state_read_errors(void)
+{
+    fixture_reset();
+    core_storage_file_t file = make_file("/data/apps/today/config.json", validate_nonempty);
+    TEST_ASSERT(fake_storage_seed(&fake, "/data/apps/today/config.json", "old", 3));
+    TEST_ASSERT(fake_storage_fail(&fake, FAKE_STORAGE_OP_READ,
+                                  "/data/apps/today/config.json",
+                                  ESP_ERR_NOMI_STORAGE_IO, 0));
+    TEST_ASSERT(core_storage_managed_write(&file, "new", 3, io_buf, sizeof io_buf)
+                == ESP_ERR_NOMI_STORAGE_IO);
+    TEST_ASSERT(fake_storage_equal(&fake, "/data/apps/today/config.json", "old", 3));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.tmp"));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.bak"));
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -224,6 +419,23 @@ int main(void)
         {"test_final_rename_error_restores_backup", test_final_rename_error_restores_backup},
         {"test_final_rename_and_restore_errors_leave_recoverable_state",
          test_final_rename_and_restore_errors_leave_recoverable_state},
+        {"test_load_uses_main_and_removes_tmp", test_load_uses_main_and_removes_tmp},
+        {"test_load_recovers_tmp_before_bak", test_load_recovers_tmp_before_bak},
+        {"test_load_recovers_bak_when_tmp_invalid", test_load_recovers_bak_when_tmp_invalid},
+        {"test_load_no_valid_file_preserves_one_corrupt",
+         test_load_no_valid_file_preserves_one_corrupt},
+        {"test_load_main_read_error_does_not_mutate", test_load_main_read_error_does_not_mutate},
+        {"test_load_skips_unreadable_tmp_and_uses_bak",
+         test_load_skips_unreadable_tmp_and_uses_bak},
+        {"test_load_propagates_candidate_io_if_no_valid",
+         test_load_propagates_candidate_io_if_no_valid},
+        {"test_load_recovers_when_corrupt_preserve_rename_fails",
+         test_load_recovers_when_corrupt_preserve_rename_fails},
+        {"test_load_rejects_insufficient_capacity", test_load_rejects_insufficient_capacity},
+        {"test_write_recovers_pending_tmp_before_commit",
+         test_write_recovers_pending_tmp_before_commit},
+        {"test_write_aborts_when_existing_state_read_errors",
+         test_write_aborts_when_existing_state_read_errors},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {
