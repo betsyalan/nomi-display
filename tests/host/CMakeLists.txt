@@ -179,3 +179,23 @@ nomi_add_host_test(test_core_time_service
   ../../components/core_time/src/time_calc.c
   ../../components/core_time/src/time_lunar.c
   ../../components/core_time/src/time_service.c)
+nomi_add_host_test(test_core_time_config
+  test_core_time_config.c
+  fake_nvs_backend.c
+  fake_storage_backend.c
+  fake_time_port.c
+  ../../components/core_config/src/config_schema.c
+  ../../components/core_config/src/config_value.c
+  ../../components/core_config/src/config_core_schema.c
+  ../../components/core_config/src/config_engine.c
+  ../../components/core_config/src/config_json.c
+  ../../components/core_config/src/config_apps_state.c
+  ../../components/cjson/cJSON.c
+  ../../components/core_storage/src/storage_nvs.c
+  ../../components/core_storage/src/storage_managed_file.c
+  ../../components/core_storage/src/storage_path.c
+  ../../components/core_storage/src/storage_app_api.c
+  ../../components/core_time/src/time_calc.c
+  ../../components/core_time/src/time_lunar.c
+  ../../components/core_time/src/time_service.c
+  ../../components/core_time/src/time_config.c)
