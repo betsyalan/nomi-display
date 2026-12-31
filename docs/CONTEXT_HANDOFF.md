@@ -3,7 +3,7 @@
 > 更新时间：2026-12-30  
 > 适用仓库：`betsyalan/nomi-display`  
 > 用途：新会话或新维护者进入项目时先读本文件，再读链接的设计文档。  
-> 当前阶段：**框架主机校验基础、`core_storage` 受管文件/公共文件 API 主机层与 `core_config` 注册/读取/patch/JSON/NVS 持久化主机层已完成（2026-12-31）；ESP-IDF 6.0.2 目标启动与真实 NVS/FATFS 后端计划（2d-a）待评审确认；固件、管理中心与 APP 仍为设计/计划阶段。**
+> 当前阶段：**框架主机校验基础、`core_storage` 受管文件/公共文件 API 主机层与 `core_config` 注册/读取/patch/JSON/NVS 持久化主机层已完成（2026-12-31）；ESP-IDF 6.0.2 目标启动与真实 NVS/FATFS 后端计划（2d-a）已获确认、正在执行；固件、管理中心与 APP 仍为设计/计划阶段。**
 
 ## 1. 一句话现状
 
@@ -51,7 +51,7 @@
 - [superpowers/plans/2026-12-30-core-storage-followups.md](superpowers/plans/2026-12-30-core-storage-followups.md) — core_storage 评审遗留项修复计划（**已执行完成，2026-12-30**）：后端校验错误与内容无效哨兵已分离、假后端标志语义与 03 错误优先级表述已修正。
 - [superpowers/plans/2026-12-30-core-storage-public-api.md](superpowers/plans/2026-12-30-core-storage-public-api.md) — core_storage 公共 APP 文件 API 与路径/配额实施计划（**已执行完成，2026-12-30**）：03 §7.1 三个公共文件 API、app 注册/路径校验、配额与全局空间检查主机层与测试已落地并验证；仅主机假后端，不含目标 FATFS/FreeRTOS、App SDK 封装或 JSON/`core_config`。
 - [superpowers/plans/2026-12-31-core-config-json-persistence.md](superpowers/plans/2026-12-31-core-config-json-persistence.md) — core_config 注册、读取、patch 与 JSON/NVS 持久化实施计划（**已按 `executing-plans` 完成，2026-12-31**）：03 §5 核心/APP 配置主机层、cJSON v1.7.19 编解码、NVS 门面与受管 `config.json` 辅助；不含真实目标后端、`nomi.apps-state`、控制面、App SDK 或并发锁。
-- [superpowers/plans/2026-12-31-esp-idf-target-storage.md](superpowers/plans/2026-12-31-esp-idf-target-storage.md) — ESP-IDF 6.0.2 目标启动与 NVS/FATFS 后端（2d-a）实施计划（**待用户评审确认，2026-12-31**）：目标工程/分区、真实 NVS/FATFS 适配器、临时目标自测固件与设备重启持久化；设备连接只在 Task 5 刷写/监视时需要。
+- [superpowers/plans/2026-12-31-esp-idf-target-storage.md](superpowers/plans/2026-12-31-esp-idf-target-storage.md) — ESP-IDF 6.0.2 目标启动与 NVS/FATFS 后端（2d-a）实施计划（**已获用户确认、正在执行，2026-12-31**）：目标工程/分区、真实 NVS/FATFS 适配器、临时目标自测固件与设备重启持久化；设备连接只在 Task 5 刷写/监视时需要。
 - [apps/README.md](apps/README.md) — **APP 设计文档入口**（每个 APP 一个目录）：[apps/today/](apps/today/README.md) 为首个 APP 的功能/UI/配置/验收设计草案（待评审）；Custom/Nomi APP/AI 尚未设计。
 - [APP平台需求与架构设计.md](APP平台需求与架构设计.md) — **v0.8 主设计**（产品需求与架构背景）。
 - [框架设计与首期实施计划.md](框架设计与首期实施计划.md) — 框架范围、Today 垂直切片、首期验收、后续步骤（阶段背景）。
@@ -76,7 +76,7 @@
 - 固件、管理中心与 APP 产品代码未实现、未开始；主机侧框架校验基础、`core_storage` 受管文件/公共文件 API 与 `core_config` 注册/读取/patch/JSON/NVS 持久化主机层已完成并验证（主机 CTest 10/10：`test_core_storage_managed` 42 个用例、`test_core_storage_path` 5 个、`test_core_storage_app` 14 个、`test_core_storage_nvs` 4 个、`test_core_storage_config_file` 4 个、`test_core_config_json` 9 个、`test_core_config_engine` 17 个；Python 43 个门禁测试、设计门禁 5/5 通过）。这些层目前只用内存假后端验证，日志、ESP-IDF/真实 NVS/FATFS、真实 FreeRTOS 挂载锁、`nomi.apps-state` 与 App SDK 封装仍待后续计划；高版本识别受 8 KiB/16 KiB 读取上限限制，2d 需在写入前识别超限高版本文件。门禁实现范围与覆盖限制见 [design/10](design/10-自动化门禁与追溯设计.md) §7，尚未覆盖完整 07 检查；主机测试工作流已配置，目标板、协议/管理中心、集成/UI/资源/刷写测试仍待后续计划。
 - 开发流程：用户已同意先建立流程/门禁设计，并要求后续执行 `writing-plans` → 计划评审 → `executing-plans`（本地内联）；编码前先 `test-driven-development`，声称完成前用 `verification-before-completion`。首份计划已完成并验证（2026-12-30）；用户要求每次确认后创建 git 版本点并推送 `main`。
 - 框架实施计划：按 `writing-plans` 的 Scope Check 拆为多份子系统计划；首份 [框架主机基础计划](superpowers/plans/2026-12-30-framework-host-config.md) **已按 `executing-plans` 完成（2026-12-30）**：只覆盖主机可测的 `core_common`/`core_config` schema 与单值校验，主机 CTest、Python 门禁测试与设计门禁均已验证通过；后续目标启动/存储持久化、App SDK/Shell、UI、net/time/weather、Today 与控制面等计划见其 Scope 节，需另行评审确认。
-- 后续存储/配置计划：原顺序 2 拆分为 2a（[core_storage 受管文件主机基础计划](superpowers/plans/2026-12-30-core-storage-managed-files.md)，**已按 `executing-plans` 完成（2026-12-30）**）与 2b–2d（[公共 APP 存储 API/配额计划](superpowers/plans/2026-12-30-core-storage-public-api.md) **已按 `executing-plans` 完成（2026-12-30）**；[core_config JSON/NVS 计划](superpowers/plans/2026-12-31-core-config-json-persistence.md) **已按 `executing-plans` 完成（2026-12-31）**；[ESP-IDF 目标启动与 NVS/FATFS 计划（2d-a）](superpowers/plans/2026-12-31-esp-idf-target-storage.md) **已编写、待用户评审确认（2026-12-31）**；物理断电注入 2d-b 及完整 2d 后续）；其它计划仍需另行评审确认。
+- 后续存储/配置计划：原顺序 2 拆分为 2a（[core_storage 受管文件主机基础计划](superpowers/plans/2026-12-30-core-storage-managed-files.md)，**已按 `executing-plans` 完成（2026-12-30）**）与 2b–2d（[公共 APP 存储 API/配额计划](superpowers/plans/2026-12-30-core-storage-public-api.md) **已按 `executing-plans` 完成（2026-12-30）**；[core_config JSON/NVS 计划](superpowers/plans/2026-12-31-core-config-json-persistence.md) **已按 `executing-plans` 完成（2026-12-31）**；[ESP-IDF 目标启动与 NVS/FATFS 计划（2d-a）](superpowers/plans/2026-12-31-esp-idf-target-storage.md) **已获确认、正在执行（2026-12-31）**；物理断电注入 2d-b 及完整 2d 后续）；其它计划仍需另行评审确认。
 - 设计待批准项：`docs/design/` 工程规格 v0.1（架构/线程、App SDK、Core API、控制面协议、数据格式、管理中心、测试验收）、首期方案（框架 + Today）、不保留旧版兼容适配层。已确认方向（2026-12-30）：新建 `docs/design/` 规格套件、旧文档保留作背景；控制面采用局域网 HTTP/JSON + USB CDC；数据采用 JSON + schema 版本 + 原子写与备份恢复。Phase 0 校准项见规格 README §8；AI/音频/唤醒方案属于后续阶段。
 - 制图：`08-图表样式规范` 已定稿（v1.0，用户确认，Nomi Soft Light 现代简约渐变浅色系，`fireworks-tech-graph`）；`docs/design/diagrams/` 已生成并嵌入 9 张图（架构、生命周期、配置时序、管理架构、配对/刷写流程、原子写/启动流程）；相关文档中的 ASCII 示意图已替换。
 - 第一个 APP 设计：**Today** v0.1 设计草案已建立（`docs/apps/today/`：功能设计、UI 设计、配置规范、验收与测试、`ui/` 原型）；管理中心按当前宿主机方案设计，不内置到设备；设计待评审，未实现。

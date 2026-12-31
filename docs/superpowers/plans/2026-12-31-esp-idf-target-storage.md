@@ -1,6 +1,6 @@
 # ESP-IDF 6.0.2 目标启动与 NVS/FATFS 后端（2d-a） Implementation Plan
 
-> 评审/执行状态：待用户评审确认（2026-12-31）；确认后按 `executing-plans` 本地内联执行。
+> 评审/执行状态：已获用户确认（2026-12-31），按 `executing-plans` 本地内联执行；结果见提交历史与最终验证报告。
 > 用户于 2026-12-31 指示：跳过 `host-tests` 的 Linux CI 复现，直接在 ESP-IDF/真实设备环境验证；需要连接设备时先告知。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；计划确认后才执行。
 
