@@ -1,6 +1,6 @@
 # App SDK / Registry / App Shell 生命周期主机层（3a） Implementation Plan
 
-> 评审/执行状态：**待用户评审确认（2026-12-31）**；确认前不开始实现。
+> 评审/执行状态：已获用户确认（2026-12-31），按 `executing-plans` 本地内联执行；结果见提交历史与最终验证报告。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；计划确认后才执行。
 
 **Goal:** 交付 Step 2 的首个主机可测切片：App SDK 的 Descriptor/上下文类型与配置/存储封装、Descriptor 静态校验、编译期 Registry 处理、App Shell 生命周期状态机（activating/active/deactivating、切换、失败回退、当前 APP 持久化）、启用/排序状态与 `nomi.apps-state` v1 持久化，以及 `core_config` 成功变更到活动 APP `on_config` 的派发；用最小测试 APP 在主机上验证。
