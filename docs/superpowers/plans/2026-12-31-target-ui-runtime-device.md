@@ -46,7 +46,7 @@
   {0x63, {0xFF}, 1, 0}, {0x2A, {0x00,0x06,0x01,0xD7}, 4, 0},
   {0x2B, {0x00,0x00,0x01,0xD1}, 4, 600}, {0x11, NULL, 0, 600}, {0x29, NULL, 0, 0},
   ```
-- 固定初始主题常量：屏幕 466×466、`round=true`、内容安全矩形 `(43,43,380,380)`（圆半径 190px）；`app_ctx_root` 返回全屏 (466×466) 透明根容器，APP 自行使用安全区；后续主题/字体计划可校准。
+- 固定初始主题常量：屏幕 466×466、`round=true`、内容安全矩形 `(43,43,380,380)`（圆半径 190px）；`app_ctx_root` 返回全屏 (466×466) 根容器；实现裁决为黑色不透明背景（AMOLED 初始固定主题，避免默认浅色屏幕；待主题/字体计划校准），APP 自行使用安全区。
 - 依赖清单（`components/core_ui/idf_component.yml`）：`lvgl/lvgl: "9.4.0"`、`espressif/esp_lcd_co5300: "2.1.0"`、`waveshare/esp_lcd_touch_cst9217: "2.0.0"`、`idf: ">=6.0.0"`；`components/apps/smoke/idf_component.yml` 声明 `lvgl/lvgl: "9.4.0"`。生成并提交根 `dependencies.lock`，不提交 `managed_components/`。
 - `sdkconfig.defaults` 新增（保留 `CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384`、`CONFIG_FATFS_LFN_HEAP=y`、16MB/分区配置）：`CONFIG_SPIRAM=y`、`CONFIG_SPIRAM_MODE_OCT=y`、`CONFIG_SPIRAM_SPEED_80M=y`、`CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y`、`CONFIG_SPIRAM_RODATA=y`、`CONFIG_SPIRAM_XIP_FROM_PSRAM=y`、`CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y`、`CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y`、`CONFIG_FREERTOS_HZ=1000`、`CONFIG_LV_COLOR_DEPTH_16=y`、`CONFIG_LV_DEF_REFR_PERIOD=16`、`CONFIG_LV_FONT_MONTSERRAT_14/16/20/24/28/32=y`、`CONFIG_LV_USE_BUTTON=y`、`CONFIG_LV_USE_LABEL=y`。`sdkconfig` 是本地生成/忽略文件，重建时删除后由 `set-target` 重新生成。
 - `smoke` 测试 APP 的 schema 只有一个字段：`greeting`（STRING，默认 `"Nomi"`，max_length 32，标签 `问候语`/`Greeting`），`settings_version=1`。目标启动自检把 `smoke` 的 `greeting` 改为 `"Nomi online"`（已相等则跳过），用于真机验证配置持久化与 UI 作用域 `on_config`。
@@ -278,6 +278,15 @@ Expected: bootloader/partition/app 写入并 `Hash of data verified`/成功复�
 - **`on_config` 设备直证**：临时（未提交）改 `target_selfcheck` 目标值为 `Nomi online!`，用 esptool `--after no-reset` 刷写并捕获 `greeting patched generation=2` → `on_config greeting=Nomi online!`（`flushes=2`）；随后 `git checkout -- main/target_selfcheck.c` 恢复源码、重建并刷回最终固件 `0d122ca`，捕获 `greeting patched generation=3` → `on_config greeting=Nomi online`；最终重启 `greeting already applied`。首刷后的首次启动日志因监视器接入前已完成复位未捕获，其结果由持久化状态（`current=smoke`、`greeting=Nomi online`）证明。所有原始串口日志仅保存在本机 `/tmp`（`nomi-3c-flash.log`、`nomi-3c-device-1.log`、`nomi-3c-device-2.log`、`nomi-3c-stage-boot.log`、`nomi-3c-final-boot.log`、`nomi-3c-final-boot2.log`），不提交。
 - **执行裁决/边界**：根容器采用 AMOLED 初始固定黑色不透明背景（计划原文“透明”，为避免默认浅色屏幕；待主题计划替换）；目标端直接集成 LVGL 9.4（未引入 `esp_lvgl_adapter`，它自建 LVGL 任务，不满足自有 UI 任务/帧钩子）；`main/app_shell` 在 `main` 内编译、`components/apps` 通过 `EXTRA_COMPONENT_DIRS` 发现（IDF 只扫描 `components/*` 一层）；`target_selftest.c` 保留但不编译/运行；`main/target_selfcheck.c` 为 3c 临时自检并硬编码 `smoke` id（不属于 Core/Shell，待控制面替换）；`app_registry_contains()` 替代目标入口写死的 `today` 注册检查。设备验证后固件代码未再修改（后续评审若修改代码必须重建、重刷并复验）。
 - **未完成/后续**：主题/字体/颜色角色、共享 UI Kit/CJK 字体、启动器/系统页面 UI、旋转/局部刷新/PPA 优化、`app_post_ui` 非 UI→APP 的直接设备路径（3b 主机已覆盖）、Today/产品 APP、网络/时间/天气、动作执行/控制面/管理中心、`core_log`、完整并发压力、2d-b 物理断电注入。`T-COMP-UI-01` 已用 `smoke` 测试 APP 验证；`T-COMP-SCOPE-01`/`T-INT-UI-THREAD-01`/`T-INT-APPSWITCH-01`/`T-INT-UI-01` 仍为 planned（部分覆盖）。3c 不声称 Step 3 全量完成。
+
+### Whole-Branch Review（2026-12-31）
+
+- 评审范围 `3223036..908ebd3`，fresh 只读评审员；评审复查主机 CTest 17/17、ASan/UBSan 17/17、Python 43、`run_all` 5/5、目标构建/镜像 0xa9500/89%、设备日志与全部 Review Focus 条目。
+- 结论：**With fixes — 0 Critical / 1 Important / 6 Minor**。未发现正确性、线程归属、内存、生命周期或构建边界缺陷。
+- **Important（已修复）**：`README.md` 状态横幅开头仍保留 3a/3b 的“尚未接入目标启动/无设备验证”和“App Shell 目标集成/UI 仍为设计/计划阶段”，与同段 3c 已完成目标接线/设备验证矛盾。已重写为 3c 现状（目标 UI 运行时/App Shell/`smoke` 已接入并真机验证；产品 UI/网络/控制面/启动器/Today 等仍待后续），并提交文档修正。
+- **Minor（已处理/文档类）**：计划中“透明根容器”改为实际裁决的黑色不透明根容器；02 §9.1/§9.2 的历史“未接入目标启动/无设备验证”已标注为 3a/3b 当时状态并指向 3c；CONTEXT 中 `components/app_storage` 路径笔误改为 `components/core_storage/target/{nvs_target.c,storage_target.c}`；`ui.csv` 的 `T-COMP-UI-01` 的 `test_ref` 改为设备证据位置（07 §4），并在 notes 说明主机根容器测试与人工/日志证据范围。
+- **Minor（记录为后续加固，未改已验证固件）**：`app_sdk.h` 的旧注释仍把 `app_ctx_root`/`app_post_ui` 写成未来项；`core_ui_start` 15 s 超时后保留 task/semaphore 状态（当前唯一路径是 main 立即 `esp_restart()`，重试返回 `ESP_ERR_INVALID_STATE`），应显式化为失败/不可重试；display flush 错误/超时后的在途 DMA 与 `dma_tile` 复用竞态、以及忽略 `area`/`px_map` 仅依赖 `LV_DISPLAY_RENDER_MODE_FULL` 单缓冲假设（建议失败后停刷并文档化/改状态机）；display/touch 部分初始化失败未逐项释放（当前按致命重启处理）；这些均为错误路径/注释加固，不阻塞 3c，设备已验证固件（`0d122ca`）未改动，后续 UI/显示计划一并处理。
+- **范围/未验证（评审员亦不判断）**：像素级显示质量/触摸坐标精度仅依据用户两次目视/触摸确认；首刷后首次启动日志未捕获（由持久化状态推断）；设备固件身份仅由 App version 日志确认；帧率/延迟/长时稳定性未测。主题/字体/UI Kit、Today、launcher/系统页面、网络/时间/天气、动作/控制面、`core_log`、完整并发压力、2d-b 仍待后续计划；`T-COMP-SCOPE-01`/`T-INT-UI-THREAD-01`/`T-INT-APPSWITCH-01`/`T-INT-UI-01` 保持 planned（部分覆盖）。3c 不声称 Step 3 全量完成。
 
 ---
 
