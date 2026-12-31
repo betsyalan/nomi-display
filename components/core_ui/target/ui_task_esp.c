@@ -157,6 +157,8 @@ lv_obj_t *core_ui_root_create(void)
     lv_obj_remove_style_all(root);
     lv_obj_set_pos(root, 0, 0);
     lv_obj_set_size(root, info->width, info->height);
+    lv_obj_set_style_bg_color(root, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
     lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(root, LV_OBJ_FLAG_CLICKABLE);
     return root;
