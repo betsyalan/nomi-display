@@ -162,13 +162,57 @@ static int test_weather_normal_and_units(void)
     TEST_ASSERT(strcmp(out.wind, "9 km/h") == 0);
     TEST_ASSERT(strcmp(out.status, "") == 0);
 
+    (void)snprintf(in.weather.location_name, sizeof in.weather.location_name,
+                   "%s", "上海市浦东新区");
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.condition_line, "多云 · 上海市浦东新区") == 0);
+    char long_name[64];
+    (void)snprintf(long_name, sizeof long_name, "%s%s%s", "上海市浦东新区",
+                   "上海市浦东新区", "上海市浦东新区");
+    TEST_ASSERT(strlen(long_name) == 63);
+    (void)snprintf(in.weather.location_name, sizeof in.weather.location_name,
+                   "%s", long_name);
+    char expected_line[160];
+    (void)snprintf(expected_line, sizeof expected_line, "%s · %s", "多云",
+                   long_name);
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.condition_line, expected_line) == 0);
+    (void)snprintf(in.weather.location_name, sizeof in.weather.location_name,
+                   "%s", "東京");
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.condition_line, "多云") == 0);
+    (void)snprintf(in.weather.location_name, sizeof in.weather.location_name,
+                   "%s", "上海");
+
     in.units = TODAY_UNITS_IMPERIAL;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
     TEST_ASSERT(strcmp(out.temperature, "49°F") == 0);
     TEST_ASSERT(strcmp(out.range, "高 61° · 低 48°") == 0);
     TEST_ASSERT(strcmp(out.wind, "6 mph") == 0);
 
+    in.weather.has_humidity = true;
+    in.weather.humidity_pct = 0;
+    in.weather.has_wind_speed = true;
+    in.weather.wind_speed_kmh = 0.0f;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.humidity, "0%") == 0);
+    TEST_ASSERT(strcmp(out.wind, "0 mph") == 0);
     in.units = TODAY_UNITS_METRIC;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.humidity, "0%") == 0);
+    TEST_ASSERT(strcmp(out.wind, "0 km/h") == 0);
+
+    in.weather = make_weather();
+    in.language = TODAY_LANG_EN_US;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.condition_line, "Partly cloudy · 上海") == 0);
+    TEST_ASSERT(strcmp(out.temperature, "9°C") == 0);
+    TEST_ASSERT(strcmp(out.range, "H 16° · L 9°") == 0);
+    TEST_ASSERT(strcmp(out.humidity, "62%") == 0);
+    TEST_ASSERT(strcmp(out.wind, "9 km/h") == 0);
+
+    in.weather = make_weather();
+    in.language = TODAY_LANG_ZH_CN;
     in.local.hour = 23;
     in.local.minute = 59;
     in.local.second = 59;
@@ -216,6 +260,14 @@ static int test_weather_conditions(void)
         TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
         TEST_ASSERT(strcmp(out.condition_line, en_conditions[i]) == 0);
     }
+    in.weather.condition = (core_weather_cond_t)99;
+    in.language = TODAY_LANG_ZH_CN;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.condition_line, "未知") == 0);
+    TEST_ASSERT(out.icon == TODAY_ICON_UNKNOWN);
+    in.language = TODAY_LANG_EN_US;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.condition_line, "Unknown") == 0);
     return 0;
 }
 
@@ -250,6 +302,43 @@ static int test_weather_states(void)
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
     TEST_ASSERT(strcmp(out.condition_line, "天气不可用") == 0);
 
+    in.weather.last_error = CORE_WEATHER_ERROR_WAITING_NETWORK;
+    in.weather.fetching = true;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.condition_line, "等待网络") == 0);
+    in.weather.fetching = false;
+
+    const core_weather_error_t unavailable_errors[] = {
+        CORE_WEATHER_ERROR_PROVIDER, CORE_WEATHER_ERROR_PARSE,
+        CORE_WEATHER_ERROR_TIMEOUT, CORE_WEATHER_ERROR_STORAGE,
+        CORE_WEATHER_ERROR_UNSUPPORTED,
+    };
+    for (size_t i = 0;
+         i < sizeof unavailable_errors / sizeof unavailable_errors[0]; ++i) {
+        in.weather.last_error = unavailable_errors[i];
+        TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+        TEST_ASSERT(strcmp(out.condition_line, "天气不可用") == 0);
+    }
+    in.language = TODAY_LANG_EN_US;
+    in.weather.last_error = CORE_WEATHER_ERROR_LOCATION_UNSET;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.condition_line, "Weather not configured") == 0);
+    in.weather.last_error = CORE_WEATHER_ERROR_WAITING_NETWORK;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.condition_line, "Waiting for network") == 0);
+    in.weather.last_error = CORE_WEATHER_ERROR_WAITING_TIME;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.condition_line, "Waiting for time sync") == 0);
+    in.weather.last_error = CORE_WEATHER_ERROR_NONE;
+    in.weather.fetching = true;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.condition_line, "Fetching weather…") == 0);
+    in.weather.last_error = CORE_WEATHER_ERROR_TIMEOUT;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.condition_line, "Weather unavailable") == 0);
+    in.weather.fetching = false;
+    in.language = TODAY_LANG_ZH_CN;
+
     in.weather = make_weather();
     in.weather.last_error = CORE_WEATHER_ERROR_PROVIDER;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
@@ -258,6 +347,13 @@ static int test_weather_states(void)
     in.weather.valid_until = in.now_epoch - 1;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
     TEST_ASSERT(strcmp(out.status, "数据已过期 · 08:00") == 0);
+    in.weather.valid_until = in.now_epoch;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.status, "数据已过期 · 08:00") == 0);
+    in.weather.valid_until = in.now_epoch + 1;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.status, "") == 0);
+    in.weather.valid_until = in.now_epoch - 1;
     in.language = TODAY_LANG_EN_US;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
     TEST_ASSERT(strcmp(out.status, "Data stale · 08:00") == 0);

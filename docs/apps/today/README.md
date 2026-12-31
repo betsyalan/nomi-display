@@ -77,12 +77,13 @@
 
 ## 实现与验证状态（2026-12-31）
 
-- **代码**：`components/apps/today/` 已实现纯 C 视图模型/设置 schema（`today_model`/`today_settings`）、LVGL 视图（`today_view`）与 Descriptor/生命周期（`today_app`）；仅使用 `app_sdk`/公开 Core 头与 LVGL，不直接访问网络/存储/管理中心，不创建任务。今日私有资源为 8 个预生成 8bpp Noto Sans SC 字体（22/20/16/24/40/21/26/98px，无运行时缩放）与 14 种 44px 矢量天气图标（13 个归一化条件含 `UNKNOWN` + 占位；`LV_EVENT_DRAW_MAIN` 按样式色板绘制）。
+- **代码**：`components/apps/today/` 已实现纯 C 视图模型/设置 schema（`today_model`/`today_settings`）、LVGL 视图（`today_view`）与 Descriptor/生命周期（`today_app`）；仅使用 `app_sdk`/公开 Core 头与 LVGL，不直接访问网络/存储/管理中心，不创建任务。今日私有资源为 8 个预生成 8bpp Noto Sans SC 字体（22/20/16/24/40/21/26/98px，无运行时缩放）与 14 种 44px 矢量天气图标（13 个归一化条件含 `UNKNOWN` + 占位；`LV_EVENT_DRAW_MAIN` 按样式色板绘制）。`today_small_20` 额外包含常用中国省市/行政区划位置名字形（418 字符 + ASCII）；`today_model` 用生成头 `today_text_glyphs.h` 检查运行时位置名，不可渲染时省略位置名以避免缺字方框。
 - **接入**：`main/app_registry.c` 只登记 `today_app`（`smoke` 测试组件保留但不再注册）；删除临时 `main/target_selfcheck.c`；目标 `main` 私有依赖改为 Today，不包含 `smoke`。`core_weather_snapshot_t` 末尾新增 `has_humidity`/`has_wind_speed`，Today 据此区分缺失与合法 0。
-- **自动化/构建**：CTest **31/31**（`test_today_model` 7 个函数）、ASan/UBSan **31/31**、Python **46**（Today 资产测试检查字体/字形/OFL/生成 SHA/旧文件清理）；目标构建无 warning/error。最终干净固件 `nomi_display.bin` sha256 `e73078e4698aa8124e8dcb9f935f0670c89f7b719e06d8baec90f5d96fadc94f`、镜像 `0x196360`（factory 余量 74%）、DIRAM `261073/341760`（76.39%）。
+- **自动化/构建**：CTest **31/31**（`test_today_model` 7 个函数扩展断言，`test_core_weather_service` 增补 validity/缺失字段/零值断言；覆盖合法 0、全部状态错误码、英文状态、精确 TTL 边界、长位置名、中文样本位置名与不可渲染位置名省略）、ASan/UBSan **31/31**、Python **46**（Today 资产测试检查字体/字形/位置名字形与生成头文件/OFL/生成 SHA/旧文件清理）；目标构建无 warning/error。最终干净固件 `nomi_display.bin` sha256 与尺寸见 Task 7 验证记录。
 - **真机部分验证（ESP32-S3 `/dev/cu.usbmodem1101`，未擦除 NVS/data）**：临时未提交自测（日志 `/tmp/nomi-today-selftest5.log`）确认真实 Open-Meteo 天气（provider=2、cond=4、5°C、高 12°/低 3°、湿度 82%、风速 18 km/h），Today 配置 `minimal`/`sunset`/`mint`/`classic`、秒开/关、农历开/关、恢复默认均成功（generation 2–10），核心语言英/中、单位英制/公制、天气关闭、位置清除与恢复默认均成功（generation 52–58），无 panic/WDT/错误；临时自测与诊断代码已删除。最终干净固件两次启动/重启日志确认 `nomi.app.today: activate ... objects=42`、`shell ready active=today (restored current)`、`nomi.weather: started`、`SNTP sync ok`、无 panic/WDT/错误（仅既有 CO5300 初始化提示）。资源基线：`ui stack_hwm=1072–1196`、`heap_free≈6.37 MB`、`psram_free≈6.31 MB`、空闲 `flushes=6`；`weather` 任务默认 `stack_hwm=6944–6948/8192`。
 - **用户确认**：修复 CO5300 RGB565 字节序并校准字体/矢量图标后，用户确认字体与图标“光滑清晰”，自测中看到颜色/语言/天气变化，最终干净默认 Today 页面“确认正常”。最终默认状态因测试位置已恢复未配置而显示占位图标 + `天气未配置`、`高 -- · 低 --` 与三栏 `--`，这是预期，不代表真实天气抓取失败。用户未逐项确认四种样式/秒关/农历关/英制/天气关闭的全部视觉细节。
-- **未完成/边界**：启动器/系统页面 UI、控制面、管理中心、`core_log`、动作线程、Custom/Nomi/AI 未实现；完整 Today 视觉/交互/圆心安全区矩阵、管理中心表单、离线无中心矩阵、重复生命周期/部分失败、长跑/性能/功耗与自动化截图尚未验收；`T-TODAY-08/09/10/11/12/13/15` 保持 `planned`（部分证据写在 notes）。`T-INT-UI-01`、`T-INT-APPSWITCH-01` 等仍不构成完整通过。
+- **位置名真机验证（评审修复后）**：临时自测把 `weather_location_name` 设为 `上海市浦东新区`（公开坐标、`open_meteo`），日志确认 `ready provider=2 cond=4 temp=5.4 name=上海市浦东新区`；RAM 帧缓冲与提取图确认 `阴 · 上海市浦东新区` 位于预期坐标、无缺字；随后恢复默认（location unset，`available=0 err=1`）。临时自测与诊断代码已删除，不提交。
+- **未完成/边界**：启动器/系统页面 UI、控制面、管理中心、`core_log`、动作线程、Custom/Nomi/AI 未实现；完整 Today 视觉/交互/管理中心/离线/生命周期/长跑性能矩阵与自动化截图尚未验收；已知极端文本（`18 km/h`、`100 km/h`、闰月长农历、`100%`）的底部行可能超出 r=190 安全圆（最大约 r≈208），属于 `T-TODAY-08` 待调整/验收项；`T-TODAY-08/09/10/11/12/13/15` 保持 `planned`（部分证据写在 notes）。`T-INT-UI-01`、`T-INT-APPSWITCH-01` 等仍不构成完整通过。
 
 ## 相关文档
 

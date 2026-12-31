@@ -6,6 +6,8 @@ ROOT = Path(__file__).resolve().parents[2]
 TODAY = ROOT / "components" / "apps" / "today"
 FONT_DIR = TODAY / "fonts"
 GLYPH_FILE = FONT_DIR / "today_glyphs.txt"
+LOCATION_GLYPH_FILE = FONT_DIR / "today_location_glyphs.txt"
+GLYPH_HEADER = TODAY / "private_include" / "today_text_glyphs.h"
 ASSET_SOURCES = tuple(sorted((TODAY / "src").glob("*.c")))
 
 NOTO_SHA = "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
@@ -30,9 +32,9 @@ STALE_FONTS = (
 )
 
 
-def load_glyphs():
+def load_glyphs(path=GLYPH_FILE):
     chars = set()
-    for line in GLYPH_FILE.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         line = line.split("#", 1)[0]
         chars.update(c for c in line if not c.isspace())
     return chars
@@ -46,7 +48,15 @@ def font_codepoints(text):
 class TodayAssetTests(unittest.TestCase):
     def test_fonts_icons_glyphs_licenses_and_hashes(self):
         self.assertTrue(GLYPH_FILE.exists(), f"missing {GLYPH_FILE}")
+        self.assertTrue(LOCATION_GLYPH_FILE.exists(),
+                        f"missing {LOCATION_GLYPH_FILE}")
         glyphs = load_glyphs()
+        location_glyphs = load_glyphs(LOCATION_GLYPH_FILE)
+        text_glyphs = glyphs | location_glyphs
+        self.assertTrue(location_glyphs)
+        sample_locations = set("上海北京市深圳广州杭州成都浦东")
+        self.assertTrue(sample_locations <= location_glyphs,
+                        "common Chinese location glyphs missing")
         required_small = {chr(c) for c in range(0x21, 0x7F)} | glyphs
         self.assertTrue(ASSET_SOURCES, "no Today source files")
 
@@ -78,6 +88,15 @@ class TodayAssetTests(unittest.TestCase):
         self.assertIn(NOTO_SHA, generator_text)
         self.assertIn("lv_font_conv@1.5.3", generator_text)
         self.assertIn("--no-compress", generator_text)
+        self.assertIn("today_location_glyphs.txt", generator_text)
+        self.assertIn("today_text_glyphs.h", generator_text)
+
+        self.assertTrue(GLYPH_HEADER.exists(), f"missing {GLYPH_HEADER}")
+        header_text = GLYPH_HEADER.read_text(encoding="utf-8")
+        macro = re.search(
+            r'#define TODAY_TEXT_GLYPHS_UTF8 "([^"]*)"', header_text)
+        self.assertIsNotNone(macro, "missing TODAY_TEXT_GLYPHS_UTF8")
+        self.assertEqual(set(macro.group(1)), text_glyphs)
 
         for name in list(FONT_SYMBOLS) + list(SMALL_FONTS):
             path = FONT_DIR / f"{name}.c"
@@ -102,7 +121,10 @@ class TodayAssetTests(unittest.TestCase):
                 if name in KERNED_FONTS:
                     self.assertNotIn(".kern_dsc = NULL", text)
             elif name in SMALL_FONTS:
-                required = {ord(c) for c in required_small}
+                required_chars = required_small
+                if name == "today_small_20":
+                    required_chars = required_small | location_glyphs
+                required = {ord(c) for c in required_chars}
                 missing = required - found
                 self.assertEqual(missing, set(),
                                  f"{name} missing codepoints: {sorted(missing)}")

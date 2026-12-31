@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "today_model.h"
+#include "today_text_glyphs.h"
 
 static const char *const s_month_names_zh[] = {
     "正月", "二月", "三月", "四月", "五月", "六月",
@@ -190,6 +191,83 @@ static const char *unavailable_text(core_weather_error_t error,
     }
 }
 
+/* Accept only text the private 20px font can draw. Location names are runtime
+   data (user configuration or reverse geocoding); omitting an unrenderable
+   name is preferable to displaying missing-glyph boxes. */
+static int utf8_decode_one(const unsigned char *text, uint32_t *out)
+{
+    unsigned char first = text[0];
+    if (first < 0x80) {
+        *out = first;
+        return 1;
+    }
+    int length = 0;
+    uint32_t value = 0;
+    if ((first & 0xE0) == 0xC0) {
+        length = 2;
+        value = first & 0x1F;
+    } else if ((first & 0xF0) == 0xE0) {
+        length = 3;
+        value = first & 0x0F;
+    } else if ((first & 0xF8) == 0xF0) {
+        length = 4;
+        value = first & 0x07;
+    } else {
+        return 0;
+    }
+    for (int i = 1; i < length; ++i) {
+        if ((text[i] & 0xC0) != 0x80) {
+            return 0;
+        }
+        value = (value << 6) | (text[i] & 0x3F);
+    }
+    if ((length == 2 && value < 0x80) || (length == 3 && value < 0x800)
+        || (length == 4 && value < 0x10000) || value > 0x10FFFF
+        || (value >= 0xD800 && value <= 0xDFFF)) {
+        return 0;
+    }
+    *out = value;
+    return length;
+}
+
+static bool glyph_supported(uint32_t codepoint)
+{
+    if (codepoint >= 0x20 && codepoint <= 0x7E) {
+        return true;
+    }
+    const unsigned char *glyphs =
+        (const unsigned char *)TODAY_TEXT_GLYPHS_UTF8;
+    while (*glyphs != '\0') {
+        uint32_t candidate = 0;
+        int length = utf8_decode_one(glyphs, &candidate);
+        if (length <= 0) {
+            return false;
+        }
+        if (candidate == codepoint) {
+            return true;
+        }
+        glyphs += length;
+    }
+    return false;
+}
+
+static bool location_name_renderable(const char *name)
+{
+    if (name == NULL) {
+        return false;
+    }
+    const unsigned char *cursor = (const unsigned char *)name;
+    while (*cursor != '\0') {
+        uint32_t codepoint = 0;
+        int length = utf8_decode_one(cursor, &codepoint);
+        if (length <= 0 || !glyph_supported(codepoint)) {
+            return false;
+        }
+        cursor += length;
+    }
+    return true;
+}
+
 static void format_weather(today_inputs_t const *in, today_view_model_t *out)
 {
     today_language_t language = normalize_language(in->language);
@@ -213,7 +291,8 @@ static void format_weather(today_inputs_t const *in, today_view_model_t *out)
     }
     out->icon = icon_for_condition(in->weather.condition);
     const char *condition = condition_text(in->weather.condition, language);
-    if (in->weather.location_name[0] != '\0') {
+    if (in->weather.location_name[0] != '\0'
+        && location_name_renderable(in->weather.location_name)) {
         (void)snprintf(out->condition_line, sizeof out->condition_line,
                        "%s · %s", condition, in->weather.location_name);
     } else {

@@ -405,6 +405,34 @@ static int test_zero_optional_fields_roundtrip(void)
     return 0;
 }
 
+static int test_missing_optional_fields_snapshot(void)
+{
+    core_weather_service_shutdown();
+    core_weather_settings_t settings = make_settings();
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.now_epoch = TEST_EPOCH;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_OPEN_METEO_MINIMAL, 200,
+                               ESP_OK);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    core_weather_snapshot_t snapshot = {0};
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh);
+    TEST_ASSERT(!snapshot.has_humidity && !snapshot.has_wind_speed);
+    TEST_ASSERT(snapshot.humidity_pct == 0);
+    TEST_ASSERT(snapshot.wind_speed_kmh == 0.0f);
+    TEST_ASSERT(fake.cache_written);
+    core_weather_cache_t decoded = {0};
+    TEST_ASSERT(weather_cache_decode(fake.cache_buf, fake.cache_len, &decoded)
+                == ESP_OK);
+    TEST_ASSERT(!decoded.has_humidity && !decoded.has_wind_speed);
+    return 0;
+}
+
 static int test_cache_write_failure_keeps_snapshot(void)
 {
     core_weather_service_shutdown();
@@ -633,6 +661,8 @@ int main(void)
          test_cache_write_failure_keeps_snapshot},
         {"test_zero_optional_fields_roundtrip",
          test_zero_optional_fields_roundtrip},
+        {"test_missing_optional_fields_snapshot",
+         test_missing_optional_fields_snapshot},
         {"test_subscriptions_and_scope_cleanup",
          test_subscriptions_and_scope_cleanup},
         {"test_subscription_latest_snapshot_and_fresh",
