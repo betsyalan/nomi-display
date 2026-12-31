@@ -12,6 +12,26 @@
 #define PROVIDER_URL_MAX 512u
 #define GEOCODE_NAME_MAX 96u
 
+static void copy_name(char *dst, size_t cap, const char *src)
+{
+    if (dst == NULL || cap == 0) {
+        return;
+    }
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    size_t len = strlen(src);
+    if (len >= cap) {
+        len = cap - 1;
+        while (len > 0 && ((unsigned char)src[len] & 0xC0u) == 0x80u) {
+            len -= 1;
+        }
+    }
+    memcpy(dst, src, len);
+    dst[len] = '\0';
+}
+
 static esp_err_t build_url(char *out, size_t cap, int required)
 {
     (void)out;
@@ -166,8 +186,8 @@ static esp_err_t fetch_open_meteo(const core_weather_settings_t *settings,
     }
     out->provider = CORE_WEATHER_PROVIDER_OPEN_METEO;
     out->observation = observation;
-    (void)snprintf(out->location_name, sizeof out->location_name, "%s",
-                   settings->location_name);
+    copy_name(out->location_name, sizeof out->location_name,
+              settings->location_name);
     return ESP_OK;
 }
 
@@ -214,7 +234,7 @@ static esp_err_t fetch_tencent(const core_weather_settings_t *settings,
     out->observation = observation;
     const char *name = settings->location_name[0] != '\0' ? settings->location_name
                                                           : city;
-    (void)snprintf(out->location_name, sizeof out->location_name, "%s", name);
+    copy_name(out->location_name, sizeof out->location_name, name);
     return ESP_OK;
 }
 

@@ -13,6 +13,7 @@
 #include "nomi/storage_target.h"
 #include "nomi/net_target.h"
 #include "nomi/time_target.h"
+#include "nomi/weather_target.h"
 #include "nomi/ui.h"
 #include "nomi/ui_internal.h"
 
@@ -116,6 +117,11 @@ void app_main(void)
     if (net_error != ESP_OK) {
         ESP_LOGW(TAG, "core net start failed: %s",
                  esp_err_to_name(net_error));
+    }
+    esp_err_t weather_error = core_weather_target_start();
+    if (weather_error != ESP_OK) {
+        ESP_LOGW(TAG, "core weather start failed: %s",
+                 esp_err_to_name(weather_error));
     }
 
     core_ui_start_config_t ui_config = {
