@@ -54,7 +54,7 @@
 - 无效字体角色 `core_ui_font()` 返回 NULL；控件回落 `CORE_UI_FONT_BODY`；纯 C 表的无效角色返回 0。
 - 字体为 Noto Sans SC（OFL-1.1，Google Fonts 可变字体，源 SHA-256 `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`，17,772,300 字节）。`scripts/tools/generate_ui_fonts.py` 用 fontTools 实例化 Regular(400)/Medium(500)/SemiBold(600)，再由 `lv_font_conv@1.5.3` 生成 8bpp/kerning 子集；生成时在临时目录使用相对 `-o` 并规范单个结尾换行，生成文件不含本机绝对输出路径/多余 EOF 空行。**不提交源 TTF、不运行期下载字体**；许可证/来源见 `components/core_ui/fonts/OFL.txt`、`README.md`。`OFL.txt` 保持上游原样。
 - 字形覆盖：ASCII 0x20-0x7E 始终包含；非 ASCII 由 `components/core_ui/fonts/ui_glyphs.txt` 管理（当前 128 个非 ASCII：108 汉字 + 20 标点；每个字体 223 字形，含 ASCII）。`scripts/tests/test_ui_font_glyphs.py` 检查 `ui_widgets.c`/`smoke_app.c` 中每个非 ASCII 字符都在清单且 5 个生成字体包含所有必需码点，并断言 8bpp/kerning、新字体名、无旧字体、相对输出路径与单个 EOF 换行。新增 UI 字符串须先更新清单并重新生成字体；Today 的完整字号数字/天气图标/更多汉字按其设计后续扩展。
-- 安全区固定沿用 3c 的 `466×466 round, safe rectangle (43,43,380,380)`（Today 设计安全圆半径 190px 的初始基线；主题切换/校准留后续）。3e `smoke` gallery 的 list 380×380 居中，card 336×132；按当前行高/间距估算卡片顶角距圆心约 189px，在 190px 安全圆内（用户选择保留当前视觉继续下一轮，未报告裁切/显示异常）。3e 交付边界以 380×380 安全矩形为准；Today 的逐像素约束按 Today UI 设计实现时校准。
+- 安全区固定沿用 3c 的 `466×466 round, safe rectangle (43,43,380,380)`（Today 设计安全圆半径 190px 的初始基线；主题切换/校准留后续）。3e `smoke` gallery 的 list 380×380 居中，card 336×132；gallery 将 card 的 `pad_all` 覆盖为 19 以抵消 1px 边框，内容区为 296×92（92×92 进度环 + 20 间距 + 184 文本列、高 92 贴合）；按当前行高/间距估算卡片顶角距圆心约 189px，在 190px 安全圆内（用户选择保留当前视觉继续下一轮，未报告裁切/显示异常）。3e 交付边界以 380×380 安全矩形为准；Today 的逐像素约束按 Today UI 设计实现时校准。
 
 ## 4. v1 控件契约（冻结签名）
 

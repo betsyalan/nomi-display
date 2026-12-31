@@ -101,7 +101,7 @@
                    ✓ 组件就绪            ← READY：SUCCESS 图标/文字
 ```
 
-- `nomi_list_create` 380×380 居中，gallery 内设为纵向 flex 主/交叉/轨道居中，行距 14，内容在 380×380 安全矩形内；卡片 336×132 位于安全圆内（顶角距圆心约 187px，小于 190px），由用户目视复核。
+- `nomi_list_create` 380×380 居中，gallery 内设为纵向 flex 主/交叉/轨道居中，行距 14，内容在 380×380 安全矩形内；卡片 336×132 位于安全圆内（按最终行高估算顶角距圆心约 188px，小于 190px），由用户目视复核。gallery 将 card `pad_all` 覆盖为 19 以抵消 1px 边框（内容区 296×92）；card 控件默认 padding 仍为 20。
 - 卡片内部：flex 行、交叉轴居中、`pad_column=20`；左侧 92×92 进度环（宽 6，值 62），中心 `62%`（`LABEL_BOLD`/`TEXT`）；右侧透明文本列宽 184、纵向 flex、行距 4：`问候语`（`CAPTION`/`TEXT_MUTED`）+ greeting（`TITLE`/`TEXT`，宽 184，`LV_LABEL_LONG_MODE_DOTS` 防止 32 字节动态配置破坏布局）。
 - 操作行：透明 flex 行（内边距 0、无边框、不可滚动、宽高随内容、列距 16）；`nomi_button_create` 默认 160×52；点击计数 `点击: N` 用 `CAPTION`/`TEXT_SECONDARY`。
 - 状态：`NOMI_STATUS_READY`，`nomi_status_set_text(..., "组件就绪")`。
@@ -243,7 +243,7 @@
 
   - list 380×380 居中，`lv_obj_set_flex_align(list, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER)`，保持 `pad_row=14`。
   - eyebrow `"框架自检 · UI KIT"`（`CAPTION`/`TEXT_MUTED`，`letter_space=1`）；H1 `"诺米"`（`TEXT`）。
-  - card 336×132；设为 flex 行、`LV_FLEX_ALIGN_START/CENTER/CENTER`、`pad_column=20`。ring `(92, 6)` 值 62；`62%`（`LABEL_BOLD`/`TEXT`）居中。
+  - card 336×132；设 `pad_all=19` 抵消 1px 边框，设为 flex 行、`LV_FLEX_ALIGN_START/CENTER/CENTER`、`pad_column=20`。ring `(92, 6)` 值 62；`62%`（`LABEL_BOLD`/`TEXT`）居中。
   - 卡片右侧透明文本列：宽 184、高 `LV_SIZE_CONTENT`、无边框/内边距/滚动、纵向 flex、`pad_row=4`；`问候语`（`CAPTION`/`TEXT_MUTED`）+ greeting（`TITLE`/`TEXT`，宽 184，`LV_LABEL_LONG_MODE_DOTS`）。
   - 操作行：透明 flex 行（`LV_SIZE_CONTENT`、`pad_all=0`、无边框、无滚动、行方向、居中对齐、`pad_column=16`）；默认按钮 `"点我"` + 点击标签 `"点击: 0"`（`CAPTION`/`TEXT_SECONDARY`）；`s_state.tap_label` 保持原回调更新逻辑。
   - 状态 `nomi_status_create(list, NOMI_STATUS_READY)` 后 `nomi_status_set_text(status, "组件就绪")`。
@@ -260,7 +260,7 @@
 
 - [ ] **Step 3: 自检**
 
-  检查：gallery 五行结构完整；`list` 内边距/居中不裁切；卡片/文本列宽度相加等于卡片内容宽度（336-2×20=296=92+20+184）；`greeting` 省略模式生效条件；按钮回调与计数标签仍连接；`smoke_on_config` 仍更新 `s_state.greeting_label`。
+  检查：gallery 五行结构完整；`list` 内边距/居中不裁切；gallery card `pad_all=19` 抵消 1px 边框后内容区为 `336-2×(19+1)=296` 宽、`132-2×(19+1)=92` 高，等于 `92+20+184` 宽且适配 92 高进度环（card 控件默认 padding 仍 20）；`greeting` 省略模式生效条件；按钮回调与计数标签仍连接；`smoke_on_config` 仍更新 `s_state.greeting_label`。
 
 ---
 
@@ -371,7 +371,16 @@
 - **设备（未擦除 NVS/data）**：固件 `326545b`；启动日志 `/tmp/nomi-3e-device-1.log` 确认 App version `326545b`、8 MB PSRAM、`CO5300 466x466`/`CST9217`、`smoke activate ... ui_task=1`、`shell ready active=smoke (restored current)`、`greeting already applied`、`tap count=1`、`ui stats stack_hwm=1300 heap_free=7183592 psram_free=7005852`、无 panic/WDT/错误；`flushes` 2→6。重启 `/tmp/nomi-3e-device-2.log` 确认 current/greeting 恢复、无错误，`flushes=1`。
 - **资源变化**：相对 3d，heap/PSRAM 空闲各减少 **199840 字节**（5 个 8bpp/kerning 字体经 `SPIRAM_RODATA` 映射；字体对象 158KB→357533 字节）；镜像 0xc1520→0xf2460；仍无完整资源预算，后续 Today/网络任务/性能测试继续校准。
 - **用户验收记录**：2026-12-31 查看设备后反馈“先目前这样，，第一个APP已经做了设计，到时按照设计来实现就行。继续下一轮计划。”——保留当前 Nocturne 视觉继续后续计划；Today 设计保留，后续按现有设计实现，3e 未修改 Today 色板/原型。该反馈不是最终美学冻结，也不构成 Today/Step 3 完成声明。
+- **评审修复**：README 当前状态重写为 3e 现状（历史 3d 留在 07/计划列表）；AGENTS/CONTEXT/07 修订行同步；gallery card 因 1px border 将 `pad_all` 覆盖为 19，得到 296×92 内容区（92 环+20 间距+184 文本列），目标固件重建/重刷并复验。
 - **遗留/后续**：Today 四风格及专用数字字体/天气图标/完整汉字集按 Today 设计后续实现；启动器/系统页面 UI、多 APP 切换、动画/滚动性能、按键 indev/手势、网络/时间/天气、动作/控制面、`core_log`、完整并发压力、旋转/局部刷新/PPA 与 2d-b 仍待后续计划。`T-INT-UI-01`、`T-INT-APPSWITCH-01`、`T-INT-UI-THREAD-01`、`T-COMP-SCOPE-01` 仍为 planned/部分覆盖。
+
+### Whole-Branch Review（2026-12-31）
+
+- 评审范围 `0862f94..01b423f`，fresh 只读评审员；复核 CTest 18/18、ASan/UBSan 18/18、Python 45、run_all 5/5、12 色 WCAG 比例、5 个 8bpp/kerning 字体（223 字形/相对 Opts）、gallery 行高/安全圆计算、设备日志、无 TTF/日志/sdkconfig 入库、Today 设计未改。
+- 结论：**With fixes — 0 Critical / 1 Important / 4 Minor**；实现、字体、测试与设备证据一致。
+- **Important（已修复）**：`README.md` 开头“当前状态”仍把 3d Classic/`4993e51`/Python 44/`0xc1520` 当作现状。已重写为 3e Nocturne/`326545b`/Python 45/`0xf2460`/余量 84.23% 的当前摘要，3d 仅以历史基线出现在 07/计划列表。
+- **Minor（已处理）**：`AGENTS.md` 当前阶段 bullet 将 3d Classic/4bpp 标为已被 3e 精修取代的初版基线；`docs/CONTEXT_HANDOFF.md` 主机测试计数 Python 44→45；`07` 修订行补上 3e 条目；gallery card 因 1px border 实际内容区为 294×90，已把 gallery card `pad_all` 覆盖为 19 得到 296×92（92 环+20 间距+184 文本列完整适配），并修正计划/11/01 的内容区算术；目标固件在修复后重建、重刷并复验。
+- **记录为后续（不阻塞）**：评审建议进一步为每个字体断言 `--size`/源字重变体、主机枚举数值断言、生成器自动清理非 ROLES 旧字体；当前测试已覆盖新字体名/8bpp/kerning/无旧文件/相对路径/单 EOF，README 摘要已缩短避免历史与现状混排。OFL 上游空白保持原样。
 
 ## Verification Notes
 

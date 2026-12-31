@@ -108,6 +108,9 @@ static esp_err_t smoke_activate(app_ctx_t *ctx)
         return ESP_ERR_NO_MEM;
     }
     lv_obj_set_size(card, 336, 132);
+    /* The 1 px border consumes layout space; 19 px padding keeps a 296x92
+       content box for the 92 px ring plus a 20 px gap and 184 px text column. */
+    lv_obj_set_style_pad_all(card, 19, 0);
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
