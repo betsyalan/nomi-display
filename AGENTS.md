@@ -13,6 +13,7 @@
 - [core_storage 受管文件评审遗留项修复](docs/superpowers/plans/2026-12-30-core-storage-followups.md) 计划**已按 `executing-plans` 完成（2026-12-30）**：只修复内部 sentinel、测试假后端标志语义与 03 错误优先级表述，不改变公开行为或目标范围。
 - [core_storage 公共 APP 文件 API 与路径/配额](docs/superpowers/plans/2026-12-30-core-storage-public-api.md) 计划**已按 `executing-plans` 完成（2026-12-30）**：03 §7.1 三个公共文件 API、路径隔离、app 注册检查、配额与全局空间检查主机层与 C 测试已落地，主机 CTest 与设计门禁已验证；不含目标 FATFS/FreeRTOS、App SDK 封装或 JSON/`core_config`。其它子计划未经确认不得执行。
 - [core_config 注册、读取、patch 与 JSON/NVS 持久化](docs/superpowers/plans/2026-12-31-core-config-json-persistence.md) 计划**已按 `executing-plans` 完成（2026-12-31）**：03 §5 核心/APP 配置主机层、cJSON v1.7.19 编解码、NVS 门面与受管 `config.json` 辅助；不含真实目标后端、`nomi.apps-state`、控制面、App SDK 或并发锁。其它子计划未经确认不得执行。
+- [ESP-IDF 6.0.2 目标启动与 NVS/FATFS 后端（2d-a）](docs/superpowers/plans/2026-12-31-esp-idf-target-storage.md) 计划**待用户评审确认（2026-12-31）**：目标工程/分区、真实 NVS/FATFS 后端、临时目标自测固件与设备重启持久化验证；设备连接只在刷写/监视任务需要。确认前不得开始目标实现；不含 UI/App Shell/网络/控制面、物理写入中断电注入或产品 APP。
 
 ## 开发工作流（必须）
 
