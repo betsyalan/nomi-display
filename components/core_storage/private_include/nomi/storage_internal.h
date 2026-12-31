@@ -13,6 +13,9 @@
 #define CORE_STORAGE_APP_QUOTA_BYTES (256u * 1024u)
 #define CORE_STORAGE_APP_QUOTA_FILES 64u
 #define CORE_STORAGE_DATA_RESERVE_BYTES (64u * 1024u)
+#define CORE_STORAGE_NVS_NAME_MAX 15u
+#define CORE_STORAGE_NVS_KEY_MAX 15u
+#define CORE_STORAGE_NVS_BLOB_MAX (8u * 1024u)
 
 typedef esp_err_t (*core_storage_validate_fn_t)(const uint8_t *data, size_t len,
                                                 void *ctx);
@@ -75,5 +78,24 @@ typedef struct {
 } core_storage_config_t;
 
 esp_err_t core_storage_configure(const core_storage_config_t *config);
+
+typedef struct {
+    void *ctx;
+    esp_err_t (*get_blob)(void *ctx, const char *name, const char *key,
+                          void *out, size_t *inout_len);
+    esp_err_t (*set_blob)(void *ctx, const char *name, const char *key,
+                          const void *data, size_t len);
+    esp_err_t (*erase_key)(void *ctx, const char *name, const char *key);
+    esp_err_t (*commit)(void *ctx);
+} core_storage_nvs_backend_t;
+
+esp_err_t core_storage_nvs_read(const core_storage_nvs_backend_t *backend,
+                                const char *name, const char *key,
+                                void *out, size_t *inout_len);
+esp_err_t core_storage_nvs_write(const core_storage_nvs_backend_t *backend,
+                                 const char *name, const char *key,
+                                 const void *data, size_t len);
+esp_err_t core_storage_nvs_erase(const core_storage_nvs_backend_t *backend,
+                                 const char *name, const char *key);
 
 #endif
