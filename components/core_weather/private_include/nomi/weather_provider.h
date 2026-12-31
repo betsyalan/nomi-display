@@ -7,9 +7,6 @@
 #include "nomi/net.h"
 #include "nomi/weather_internal.h"
 
-typedef esp_err_t (*core_weather_http_get_fn_t)(void *ctx,
-                                                core_net_http_get_t *io);
-
 typedef struct {
     core_weather_provider_t provider;
     weather_observation_t observation;
@@ -18,7 +15,7 @@ typedef struct {
 
 esp_err_t weather_provider_fetch(weather_provider_setting_t requested,
                                  const core_weather_settings_t *settings,
-                                 core_weather_http_get_fn_t http_get,
+                                 weather_http_get_fn_t http_get,
                                  void *http_ctx, uint8_t *response_buf,
                                  size_t response_cap,
                                  weather_provider_result_t *out);

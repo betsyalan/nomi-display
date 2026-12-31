@@ -236,3 +236,11 @@ nomi_add_host_test(test_core_weather_provider
   ../../components/core_weather/src/weather_parse.c
   ../../components/core_weather/src/weather_cache.c
   ../../components/core_weather/src/weather_provider.c)
+nomi_add_host_test(test_core_weather_service
+  test_core_weather_service.c
+  fake_weather_port.c
+  ../../components/cjson/cJSON.c
+  ../../components/core_weather/src/weather_parse.c
+  ../../components/core_weather/src/weather_cache.c
+  ../../components/core_weather/src/weather_provider.c
+  ../../components/core_weather/src/weather_service.c)

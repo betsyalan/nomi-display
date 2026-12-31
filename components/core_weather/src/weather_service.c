@@ -1,0 +1,470 @@
+#include <math.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "nomi/weather_cache.h"
+#include "nomi/weather_internal.h"
+#include "nomi/weather_provider.h"
+
+static core_weather_port_t s_port;
+static bool s_initialized;
+static bool s_started;
+static core_weather_settings_t s_settings;
+static core_weather_snapshot_t s_snapshot;
+static uint32_t s_generation;
+static uint8_t s_backoff_step;
+static bool s_manual_refresh;
+static bool s_next_attempt_valid;
+static uint64_t s_next_attempt_ms;
+static uint8_t s_response_buf[CORE_WEATHER_RESPONSE_MAX];
+
+static void copy_name(char *dst, size_t cap, const char *src)
+{
+    if (dst == NULL || cap == 0) {
+        return;
+    }
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    size_t len = strlen(src);
+    if (len >= cap) {
+        len = cap - 1;
+        while (len > 0 && ((unsigned char)src[len] & 0xC0u) == 0x80u) {
+            len -= 1;
+        }
+    }
+    memcpy(dst, src, len);
+    dst[len] = '\0';
+}
+
+static void snapshot_defaults(bool preserve_fetching)
+{
+    bool fetching = preserve_fetching ? s_snapshot.fetching : false;
+    memset(&s_snapshot, 0, sizeof s_snapshot);
+    s_snapshot.fetching = fetching;
+    s_snapshot.provider = CORE_WEATHER_PROVIDER_NONE;
+    s_snapshot.condition = CORE_WEATHER_COND_UNKNOWN;
+    s_snapshot.provider_condition_code = -1;
+    s_snapshot.temp_min_c = NAN;
+    s_snapshot.temp_max_c = NAN;
+    s_snapshot.wind_direction_deg = 0xFFFF;
+}
+
+static void weather_publish(void)
+{
+    /* Subscription delivery is added with the scope lifecycle task. */
+}
+
+static core_weather_error_t map_error(esp_err_t error)
+{
+    switch (error) {
+    case ESP_ERR_NOMI_TIMEOUT:
+        return CORE_WEATHER_ERROR_TIMEOUT;
+    case ESP_ERR_NOMI_VALIDATION:
+        return CORE_WEATHER_ERROR_PARSE;
+    case ESP_ERR_NOMI_UNSUPPORTED:
+        return CORE_WEATHER_ERROR_UNSUPPORTED;
+    case ESP_ERR_NOMI_STORAGE_IO:
+    case ESP_ERR_NOMI_STORAGE_FULL:
+    case ESP_ERR_NOMI_QUOTA:
+        return CORE_WEATHER_ERROR_STORAGE;
+    default:
+        return CORE_WEATHER_ERROR_PROVIDER;
+    }
+}
+
+static uint32_t next_backoff_ms(void)
+{
+    static const uint32_t delays[] = {
+        CORE_WEATHER_RETRY_1_MS,
+        CORE_WEATHER_RETRY_2_MS,
+        CORE_WEATHER_RETRY_3_MS,
+    };
+    size_t index = s_backoff_step < 2 ? s_backoff_step : 2;
+    if (s_backoff_step < 2) {
+        s_backoff_step += 1;
+    }
+    return delays[index];
+}
+
+static bool location_changed(const core_weather_settings_t *settings)
+{
+    return s_settings.has_location != settings->has_location
+           || (settings->has_location
+               && (s_settings.latitude != settings->latitude
+                   || s_settings.longitude != settings->longitude));
+}
+
+static void apply_snapshot_from_observation(const weather_provider_result_t *result,
+                                            const core_weather_settings_t *settings,
+                                            int64_t fetched_at)
+{
+    const weather_observation_t *obs = &result->observation;
+    s_snapshot.available = true;
+    s_snapshot.fetching = false;
+    s_snapshot.provider = result->provider;
+    s_snapshot.condition = obs->condition;
+    s_snapshot.provider_condition_code = obs->provider_condition_code;
+    s_snapshot.temperature_c = obs->temperature_c;
+    s_snapshot.temp_min_c = obs->has_temp_min ? obs->temp_min_c : NAN;
+    s_snapshot.temp_max_c = obs->has_temp_max ? obs->temp_max_c : NAN;
+    s_snapshot.humidity_pct = obs->has_humidity ? obs->humidity_pct : 0;
+    s_snapshot.wind_speed_kmh = obs->has_wind_speed ? obs->wind_speed_kmh : 0.0f;
+    s_snapshot.wind_direction_deg = obs->has_wind_direction
+                                       ? obs->wind_direction_deg
+                                       : 0xFFFF;
+    s_snapshot.observed_at = obs->observed_at;
+    s_snapshot.fetched_at = fetched_at;
+    s_snapshot.valid_until = fetched_at
+                             + (int64_t)settings->refresh_minutes * 60;
+    copy_name(s_snapshot.location_name, sizeof s_snapshot.location_name,
+              result->location_name);
+    s_snapshot.last_error = CORE_WEATHER_ERROR_NONE;
+    s_snapshot.fresh = false;
+}
+
+static void cache_from_snapshot(const core_weather_settings_t *settings,
+                                core_weather_cache_t *cache)
+{
+    memset(cache, 0, sizeof *cache);
+    cache->provider = s_snapshot.provider;
+    cache->latitude = settings->latitude;
+    cache->longitude = settings->longitude;
+    copy_name(cache->location_name, sizeof cache->location_name,
+              s_snapshot.location_name);
+    cache->fetched_at = s_snapshot.fetched_at;
+    cache->observed_at = s_snapshot.observed_at;
+    cache->valid_until = s_snapshot.valid_until;
+    cache->condition = s_snapshot.condition;
+    cache->provider_condition_code = s_snapshot.provider_condition_code;
+    cache->temperature_c = s_snapshot.temperature_c;
+    cache->has_temp_min = !isnan(s_snapshot.temp_min_c);
+    cache->temp_min_c = s_snapshot.temp_min_c;
+    cache->has_temp_max = !isnan(s_snapshot.temp_max_c);
+    cache->temp_max_c = s_snapshot.temp_max_c;
+    cache->has_humidity = s_snapshot.humidity_pct != 0;
+    cache->humidity_pct = s_snapshot.humidity_pct;
+    cache->has_wind_speed = s_snapshot.wind_speed_kmh != 0.0f;
+    cache->wind_speed_kmh = s_snapshot.wind_speed_kmh;
+    cache->has_wind_direction = s_snapshot.wind_direction_deg != 0xFFFF;
+    cache->wind_direction_deg = s_snapshot.wind_direction_deg;
+}
+
+esp_err_t core_weather_service_init(const core_weather_port_t *port)
+{
+    if (port == NULL || port->lock == NULL || port->unlock == NULL
+        || port->now_ms == NULL || port->time_valid == NULL
+        || port->now_epoch == NULL || port->network_ready == NULL
+        || port->http_get == NULL || port->cache_load == NULL
+        || port->cache_write == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    if (s_initialized) {
+        return ESP_ERR_NOMI_CONFLICT;
+    }
+    memset(&s_port, 0, sizeof s_port);
+    memset(&s_settings, 0, sizeof s_settings);
+    s_settings.enabled = false;
+    s_settings.provider = WEATHER_PROVIDER_AUTO;
+    s_settings.refresh_minutes = CORE_WEATHER_REFRESH_DEFAULT_MINUTES;
+    snapshot_defaults(false);
+    s_generation = 0;
+    s_backoff_step = 0;
+    s_manual_refresh = false;
+    s_next_attempt_valid = false;
+    s_next_attempt_ms = 0;
+    s_started = false;
+    s_port = *port;
+    s_initialized = true;
+    return ESP_OK;
+}
+
+void core_weather_service_shutdown(void)
+{
+    if (s_initialized) {
+        s_port.lock(s_port.ctx);
+        s_initialized = false;
+        s_port.unlock(s_port.ctx);
+    }
+    memset(&s_port, 0, sizeof s_port);
+    memset(&s_settings, 0, sizeof s_settings);
+    s_snapshot = (core_weather_snapshot_t){0};
+    s_generation = 0;
+    s_backoff_step = 0;
+    s_manual_refresh = false;
+    s_next_attempt_valid = false;
+    s_next_attempt_ms = 0;
+    s_started = false;
+}
+
+void core_weather_service_apply_settings(const core_weather_settings_t *settings)
+{
+    if (settings == NULL || !s_initialized) {
+        return;
+    }
+    s_port.lock(s_port.ctx);
+    bool moved = location_changed(settings);
+    bool provider_changed = s_settings.provider != settings->provider;
+    bool refresh_changed = s_settings.refresh_minutes != settings->refresh_minutes;
+    bool enabled_changed = s_settings.enabled != settings->enabled;
+    bool name_changed = strcmp(s_settings.location_name, settings->location_name) != 0;
+    if (moved) {
+        snapshot_defaults(true);
+        s_generation += 1;
+        s_next_attempt_valid = false;
+        s_manual_refresh = false;
+        s_backoff_step = 0;
+        s_snapshot.last_error = settings->enabled
+                                    ? (settings->has_location
+                                           ? CORE_WEATHER_ERROR_NONE
+                                           : CORE_WEATHER_ERROR_LOCATION_UNSET)
+                                    : CORE_WEATHER_ERROR_NONE;
+    }
+    s_settings = *settings;
+    copy_name(s_settings.location_name, sizeof s_settings.location_name,
+              settings->location_name);
+    if (name_changed && !moved) {
+        copy_name(s_snapshot.location_name, sizeof s_snapshot.location_name,
+                  s_settings.location_name);
+    }
+    if (!settings->enabled) {
+        s_manual_refresh = false;
+        s_snapshot.last_error = CORE_WEATHER_ERROR_NONE;
+        s_next_attempt_valid = false;
+    } else if (!settings->has_location) {
+        s_snapshot.last_error = CORE_WEATHER_ERROR_LOCATION_UNSET;
+    }
+    if (provider_changed || refresh_changed || enabled_changed) {
+        s_generation += 1;
+        s_next_attempt_valid = false;
+        s_manual_refresh = false;
+    }
+    s_port.unlock(s_port.ctx);
+    weather_publish();
+}
+
+void core_weather_service_get_settings(core_weather_settings_t *out)
+{
+    if (out == NULL || !s_initialized) {
+        return;
+    }
+    s_port.lock(s_port.ctx);
+    *out = s_settings;
+    s_port.unlock(s_port.ctx);
+}
+
+esp_err_t core_weather_service_start(void)
+{
+    if (!s_initialized) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    if (s_started) {
+        return ESP_OK;
+    }
+    size_t cache_len = 0;
+    bool cache_present = s_port.cache_load(s_port.ctx, s_response_buf,
+                                           sizeof s_response_buf,
+                                           &cache_len) == ESP_OK;
+    core_weather_cache_t cache = {0};
+    bool cache_valid = cache_present
+                       && weather_cache_decode(s_response_buf, cache_len, &cache)
+                              == ESP_OK;
+    bool time_valid = s_port.time_valid(s_port.ctx);
+    int64_t now_epoch = time_valid ? s_port.now_epoch(s_port.ctx) : 0;
+    uint64_t now_ms = s_port.now_ms(s_port.ctx);
+    s_port.lock(s_port.ctx);
+    s_started = true;
+    if (cache_valid && s_settings.has_location
+        && fabs(cache.latitude - s_settings.latitude) <= 1e-6
+        && fabs(cache.longitude - s_settings.longitude) <= 1e-6) {
+        s_snapshot.available = true;
+        s_snapshot.fresh = false;
+        s_snapshot.fetching = false;
+        s_snapshot.provider = cache.provider;
+        s_snapshot.fetched_at = cache.fetched_at;
+        s_snapshot.observed_at = cache.observed_at;
+        s_snapshot.valid_until = cache.valid_until;
+        s_snapshot.condition = cache.condition;
+        s_snapshot.provider_condition_code = cache.provider_condition_code;
+        s_snapshot.temperature_c = cache.temperature_c;
+        s_snapshot.temp_min_c = cache.has_temp_min ? cache.temp_min_c : NAN;
+        s_snapshot.temp_max_c = cache.has_temp_max ? cache.temp_max_c : NAN;
+        s_snapshot.humidity_pct = cache.has_humidity ? cache.humidity_pct : 0;
+        s_snapshot.wind_speed_kmh = cache.has_wind_speed ? cache.wind_speed_kmh
+                                                         : 0.0f;
+        s_snapshot.wind_direction_deg = cache.has_wind_direction
+                                            ? cache.wind_direction_deg
+                                            : 0xFFFF;
+        if (s_settings.location_name[0] != '\0') {
+            copy_name(s_snapshot.location_name, sizeof s_snapshot.location_name,
+                      s_settings.location_name);
+        } else {
+            copy_name(s_snapshot.location_name, sizeof s_snapshot.location_name,
+                      cache.location_name);
+        }
+        s_snapshot.last_error = CORE_WEATHER_ERROR_NONE;
+        if (time_valid && cache.valid_until > now_epoch) {
+            s_next_attempt_ms = now_ms
+                                + (uint64_t)(cache.valid_until - now_epoch)
+                                      * 1000u;
+            s_next_attempt_valid = true;
+        } else {
+            s_next_attempt_valid = false;
+        }
+    }
+    s_port.unlock(s_port.ctx);
+    weather_publish();
+    return ESP_OK;
+}
+
+esp_err_t core_weather_service_step(void)
+{
+    if (!s_initialized) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    uint64_t now_ms = s_port.now_ms(s_port.ctx);
+    bool time_valid = s_port.time_valid(s_port.ctx);
+    int64_t now_epoch = time_valid ? s_port.now_epoch(s_port.ctx) : 0;
+    bool network_ready = s_port.network_ready(s_port.ctx);
+    s_port.lock(s_port.ctx);
+    if (!s_initialized) {
+        s_port.unlock(s_port.ctx);
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    if (s_snapshot.fetching) {
+        s_port.unlock(s_port.ctx);
+        return ESP_OK;
+    }
+    bool due = s_manual_refresh || !s_next_attempt_valid
+               || now_ms >= s_next_attempt_ms;
+    if (!s_settings.enabled) {
+        s_manual_refresh = false;
+        s_snapshot.fetching = false;
+        s_next_attempt_valid = false;
+        s_snapshot.last_error = CORE_WEATHER_ERROR_NONE;
+        s_port.unlock(s_port.ctx);
+        weather_publish();
+        return ESP_OK;
+    }
+    if (!s_settings.has_location) {
+        s_manual_refresh = false;
+        s_next_attempt_valid = false;
+        s_snapshot.fetching = false;
+        s_snapshot.last_error = CORE_WEATHER_ERROR_LOCATION_UNSET;
+        s_port.unlock(s_port.ctx);
+        weather_publish();
+        return ESP_OK;
+    }
+    if (!due) {
+        s_port.unlock(s_port.ctx);
+        return ESP_OK;
+    }
+    if (!network_ready) {
+        s_manual_refresh = false;
+        s_next_attempt_valid = false;
+        s_snapshot.last_error = CORE_WEATHER_ERROR_WAITING_NETWORK;
+        s_port.unlock(s_port.ctx);
+        weather_publish();
+        return ESP_OK;
+    }
+    if (!time_valid) {
+        s_manual_refresh = false;
+        s_next_attempt_valid = false;
+        s_snapshot.last_error = CORE_WEATHER_ERROR_WAITING_TIME;
+        s_port.unlock(s_port.ctx);
+        weather_publish();
+        return ESP_OK;
+    }
+    core_weather_settings_t settings = s_settings;
+    uint32_t generation = s_generation;
+    s_snapshot.fetching = true;
+    s_snapshot.last_error = CORE_WEATHER_ERROR_NONE;
+    s_manual_refresh = false;
+    s_port.unlock(s_port.ctx);
+
+    weather_provider_result_t result;
+    memset(&result, 0, sizeof result);
+    esp_err_t error = weather_provider_fetch(settings.provider, &settings,
+                                             s_port.http_get, s_port.ctx,
+                                             s_response_buf,
+                                             sizeof s_response_buf, &result);
+    uint64_t after_ms = s_port.now_ms(s_port.ctx);
+    s_port.lock(s_port.ctx);
+    if (!s_initialized || generation != s_generation) {
+        if (s_initialized) {
+            s_snapshot.fetching = false;
+            s_next_attempt_valid = false;
+            s_manual_refresh = false;
+        }
+        s_port.unlock(s_port.ctx);
+        weather_publish();
+        return ESP_OK;
+    }
+    if (error == ESP_OK) {
+        apply_snapshot_from_observation(&result, &settings, now_epoch);
+        s_backoff_step = 0;
+        s_next_attempt_ms = after_ms
+                            + (uint64_t)settings.refresh_minutes * 60u * 1000u;
+        s_next_attempt_valid = true;
+        core_weather_cache_t cache;
+        cache_from_snapshot(&settings, &cache);
+        s_port.unlock(s_port.ctx);
+        size_t cache_len = 0;
+        esp_err_t cache_error = weather_cache_encode(&cache, s_response_buf,
+                                                     sizeof s_response_buf,
+                                                     &cache_len);
+        if (cache_error == ESP_OK) {
+            cache_error = s_port.cache_write(s_port.ctx, s_response_buf,
+                                             cache_len);
+        }
+        s_port.lock(s_port.ctx);
+        if (s_initialized && generation == s_generation
+            && cache_error != ESP_OK) {
+            s_snapshot.last_error = CORE_WEATHER_ERROR_STORAGE;
+        }
+        s_port.unlock(s_port.ctx);
+        weather_publish();
+        return ESP_OK;
+    }
+    s_snapshot.fetching = false;
+    s_snapshot.last_error = map_error(error);
+    s_next_attempt_ms = after_ms + next_backoff_ms();
+    s_next_attempt_valid = true;
+    s_port.unlock(s_port.ctx);
+    weather_publish();
+    return ESP_OK;
+}
+
+esp_err_t core_weather_get_snapshot(core_weather_snapshot_t *out)
+{
+    if (out == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    if (!s_initialized) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    s_port.lock(s_port.ctx);
+    *out = s_snapshot;
+    s_port.unlock(s_port.ctx);
+    bool time_valid = s_port.time_valid(s_port.ctx);
+    int64_t now_epoch = time_valid ? s_port.now_epoch(s_port.ctx) : 0;
+    out->fresh = out->available && time_valid && now_epoch < out->valid_until;
+    return ESP_OK;
+}
+
+esp_err_t core_weather_request_refresh(void)
+{
+    if (!s_initialized) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    s_port.lock(s_port.ctx);
+    if (!s_snapshot.fetching) {
+        s_manual_refresh = true;
+    }
+    s_port.unlock(s_port.ctx);
+    return ESP_OK;
+}

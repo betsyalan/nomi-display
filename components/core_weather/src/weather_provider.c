@@ -102,7 +102,7 @@ esp_err_t weather_provider_build_tencent_url(const char *province,
     return build_url(out, cap, required);
 }
 
-static esp_err_t do_http(core_weather_http_get_fn_t http_get, void *http_ctx,
+static esp_err_t do_http(weather_http_get_fn_t http_get, void *http_ctx,
                          const char *url, uint8_t *response_buf,
                          size_t response_cap, size_t *out_len)
 {
@@ -142,7 +142,7 @@ static void init_result(weather_provider_result_t *out)
 }
 
 static esp_err_t fetch_open_meteo(const core_weather_settings_t *settings,
-                                  core_weather_http_get_fn_t http_get,
+                                  weather_http_get_fn_t http_get,
                                   void *http_ctx, uint8_t *response_buf,
                                   size_t response_cap,
                                   weather_provider_result_t *out)
@@ -172,7 +172,7 @@ static esp_err_t fetch_open_meteo(const core_weather_settings_t *settings,
 }
 
 static esp_err_t fetch_tencent(const core_weather_settings_t *settings,
-                               core_weather_http_get_fn_t http_get,
+                               weather_http_get_fn_t http_get,
                                void *http_ctx, uint8_t *response_buf,
                                size_t response_cap,
                                weather_provider_result_t *out)
@@ -220,7 +220,7 @@ static esp_err_t fetch_tencent(const core_weather_settings_t *settings,
 
 esp_err_t weather_provider_fetch(weather_provider_setting_t requested,
                                  const core_weather_settings_t *settings,
-                                 core_weather_http_get_fn_t http_get,
+                                 weather_http_get_fn_t http_get,
                                  void *http_ctx, uint8_t *response_buf,
                                  size_t response_cap,
                                  weather_provider_result_t *out)
