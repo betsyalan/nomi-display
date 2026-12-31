@@ -43,5 +43,10 @@ esp_err_t app_shell_show_system_page(void);
 app_shell_app_state_t app_shell_app_state(const char *app_id);
 const app_descriptor_t *app_shell_active(void);
 app_shell_foreground_kind_t app_shell_foreground(void);
+esp_err_t app_shell_set_enabled(const char *app_id, bool enabled);
+esp_err_t app_shell_set_order(const char *const *ordered_ids, size_t count);
+size_t app_shell_visible_count(void);
+const app_descriptor_t *app_shell_visible_get(size_t index);
+bool app_shell_is_enabled(const char *app_id);
 
 #endif

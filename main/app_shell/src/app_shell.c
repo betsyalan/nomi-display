@@ -71,6 +71,156 @@ static bool app_enabled_by_state(const app_descriptor_t *descriptor)
     return descriptor->default_enabled;
 }
 
+static bool app_id_format_valid(const char *id)
+{
+    if (id == NULL) {
+        return false;
+    }
+    size_t len = strlen(id);
+    if (len == 0 || len > APP_ID_MAX_LEN || id[0] < 'a' || id[0] > 'z') {
+        return false;
+    }
+    for (size_t i = 1; i < len; ++i) {
+        char c = id[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static esp_err_t clone_state(const core_config_apps_state_t *src,
+                             core_config_apps_state_t *dst)
+{
+    memset(dst, 0, sizeof *dst);
+    dst->generation = src->generation;
+    if (src->current != NULL) {
+        dst->current = dup_text(src->current);
+        if (dst->current == NULL) {
+            goto fail;
+        }
+    }
+    if (src->enabled_count > 0) {
+        dst->enabled = calloc(src->enabled_count, sizeof *dst->enabled);
+        if (dst->enabled == NULL) {
+            goto fail;
+        }
+        for (size_t i = 0; i < src->enabled_count; ++i) {
+            dst->enabled[i].app_id = dup_text(src->enabled[i].app_id);
+            if (dst->enabled[i].app_id == NULL) {
+                goto fail;
+            }
+            dst->enabled[i].enabled = src->enabled[i].enabled;
+            dst->enabled_count += 1;
+        }
+    }
+    if (src->order_count > 0) {
+        dst->order = calloc(src->order_count, sizeof *dst->order);
+        if (dst->order == NULL) {
+            goto fail;
+        }
+        for (size_t i = 0; i < src->order_count; ++i) {
+            dst->order[i] = dup_text(src->order[i]);
+            if (dst->order[i] == NULL) {
+                goto fail;
+            }
+            dst->order_count += 1;
+        }
+    }
+    return ESP_OK;
+
+fail:
+    core_config_apps_state_free(dst);
+    return ESP_ERR_NO_MEM;
+}
+
+static esp_err_t state_commit(core_config_apps_state_t *candidate)
+{
+    uint32_t generation = g_apps_state.generation;
+    candidate->generation = generation;
+    esp_err_t error = core_config_apps_state_save(candidate, &generation);
+    if (error != ESP_OK) {
+        return error;
+    }
+    candidate->generation = generation;
+    core_config_apps_state_free(&g_apps_state);
+    g_apps_state = *candidate;
+    memset(candidate, 0, sizeof *candidate);
+    return ESP_OK;
+}
+
+static esp_err_t state_set_enabled_override(core_config_apps_state_t *state,
+                                            const char *app_id, bool enabled)
+{
+    for (size_t i = 0; i < state->enabled_count; ++i) {
+        if (strcmp(state->enabled[i].app_id, app_id) == 0) {
+            state->enabled[i].enabled = enabled;
+            return ESP_OK;
+        }
+    }
+    char *copy = dup_text(app_id);
+    if (copy == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+    core_config_app_enabled_t *grown =
+        realloc(state->enabled, (state->enabled_count + 1) * sizeof *grown);
+    if (grown == NULL) {
+        free(copy);
+        return ESP_ERR_NO_MEM;
+    }
+    state->enabled = grown;
+    state->enabled[state->enabled_count].app_id = copy;
+    state->enabled[state->enabled_count].enabled = enabled;
+    state->enabled_count += 1;
+    return ESP_OK;
+}
+
+static esp_err_t state_append_order(core_config_apps_state_t *state,
+                                    const char *app_id)
+{
+    char *copy = dup_text(app_id);
+    if (copy == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+    char **grown = realloc(state->order, (state->order_count + 1) * sizeof *grown);
+    if (grown == NULL) {
+        free(copy);
+        return ESP_ERR_NO_MEM;
+    }
+    state->order = grown;
+    state->order[state->order_count] = copy;
+    state->order_count += 1;
+    return ESP_OK;
+}
+
+static void prune_state_to_registry(void)
+{
+    size_t write = 0;
+    for (size_t i = 0; i < g_apps_state.enabled_count; ++i) {
+        if (find_app_index(g_apps_state.enabled[i].app_id) < g_app_count) {
+            if (write != i) {
+                g_apps_state.enabled[write] = g_apps_state.enabled[i];
+            }
+            write += 1;
+        } else {
+            free(g_apps_state.enabled[i].app_id);
+        }
+    }
+    g_apps_state.enabled_count = write;
+    write = 0;
+    for (size_t i = 0; i < g_apps_state.order_count; ++i) {
+        if (find_app_index(g_apps_state.order[i]) < g_app_count) {
+            if (write != i) {
+                g_apps_state.order[write] = g_apps_state.order[i];
+            }
+            write += 1;
+        } else {
+            free(g_apps_state.order[i]);
+        }
+    }
+    g_apps_state.order_count = write;
+}
+
 static bool same_optional_id(const char *left, const char *right)
 {
     if (left == NULL || right == NULL) {
@@ -193,6 +343,7 @@ esp_err_t app_shell_start(void)
         shell_reset();
         return error;
     }
+    prune_state_to_registry();
     for (size_t i = 0; i < g_app_count; ++i) {
         g_apps[i].state = app_enabled_by_state(g_apps[i].descriptor)
                               ? APP_STATE_INACTIVE
@@ -310,4 +461,176 @@ const app_descriptor_t *app_shell_active(void)
 app_shell_foreground_kind_t app_shell_foreground(void)
 {
     return g_foreground;
+}
+
+esp_err_t app_shell_set_enabled(const char *app_id, bool enabled)
+{
+    if (!g_started) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    if (app_id == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    size_t index = find_app_index(app_id);
+    if (index >= g_app_count) {
+        return ESP_ERR_NOMI_NOT_FOUND;
+    }
+    const app_descriptor_t *descriptor = g_apps[index].descriptor;
+    if (app_enabled_by_state(descriptor) == enabled) {
+        return ESP_OK;
+    }
+    core_config_apps_state_t candidate;
+    esp_err_t error = clone_state(&g_apps_state, &candidate);
+    if (error != ESP_OK) {
+        return error;
+    }
+    error = state_set_enabled_override(&candidate, app_id, enabled);
+    if (error != ESP_OK) {
+        core_config_apps_state_free(&candidate);
+        return error;
+    }
+    bool disable_active = !enabled && g_active != NULL
+                          && strcmp(g_active->id, app_id) == 0;
+    if (!enabled && g_apps_state.current != NULL
+        && strcmp(g_apps_state.current, app_id) == 0) {
+        free(candidate.current);
+        candidate.current = NULL;
+    }
+    if (disable_active) {
+        deactivate_active();
+    }
+    error = state_commit(&candidate);
+    if (error != ESP_OK) {
+        core_config_apps_state_free(&candidate);
+        if (disable_active) {
+            (void)app_shell_activate(app_id);
+        }
+        return error;
+    }
+    if (!enabled) {
+        g_apps[index].state = APP_STATE_DISABLED;
+    } else if (g_apps[index].state == APP_STATE_DISABLED) {
+        g_apps[index].state = APP_STATE_INACTIVE;
+    }
+    return ESP_OK;
+}
+
+esp_err_t app_shell_set_order(const char *const *ordered_ids, size_t count)
+{
+    if (!g_started) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    if (count > 0 && ordered_ids == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        if (!app_id_format_valid(ordered_ids[i])) {
+            return ESP_ERR_NOMI_VALIDATION;
+        }
+        for (size_t j = 0; j < i; ++j) {
+            if (strcmp(ordered_ids[j], ordered_ids[i]) == 0) {
+                return ESP_ERR_NOMI_VALIDATION;
+            }
+        }
+    }
+    core_config_apps_state_t candidate;
+    esp_err_t error = clone_state(&g_apps_state, &candidate);
+    if (error != ESP_OK) {
+        return error;
+    }
+    for (size_t i = 0; i < candidate.order_count; ++i) {
+        free(candidate.order[i]);
+    }
+    free(candidate.order);
+    candidate.order = NULL;
+    candidate.order_count = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (find_app_index(ordered_ids[i]) >= g_app_count) {
+            continue;
+        }
+        error = state_append_order(&candidate, ordered_ids[i]);
+        if (error != ESP_OK) {
+            core_config_apps_state_free(&candidate);
+            return error;
+        }
+    }
+    error = state_commit(&candidate);
+    if (error != ESP_OK) {
+        core_config_apps_state_free(&candidate);
+        return error;
+    }
+    return ESP_OK;
+}
+
+bool app_shell_is_enabled(const char *app_id)
+{
+    size_t index = find_app_index(app_id);
+    if (index >= g_app_count) {
+        return false;
+    }
+    return app_enabled_by_state(g_apps[index].descriptor);
+}
+
+static int visible_compare(const void *left, const void *right)
+{
+    const app_descriptor_t *a = *(const app_descriptor_t *const *)left;
+    const app_descriptor_t *b = *(const app_descriptor_t *const *)right;
+    size_t rank_a = SIZE_MAX;
+    size_t rank_b = SIZE_MAX;
+    for (size_t i = 0; i < g_apps_state.order_count; ++i) {
+        if (strcmp(g_apps_state.order[i], a->id) == 0) {
+            rank_a = i;
+        }
+        if (strcmp(g_apps_state.order[i], b->id) == 0) {
+            rank_b = i;
+        }
+    }
+    if (rank_a != rank_b) {
+        if (rank_a == SIZE_MAX) {
+            return 1;
+        }
+        if (rank_b == SIZE_MAX) {
+            return -1;
+        }
+        return rank_a < rank_b ? -1 : 1;
+    }
+    if (rank_a == SIZE_MAX) {
+        if (a->default_order != b->default_order) {
+            return a->default_order < b->default_order ? -1 : 1;
+        }
+        return strcmp(a->id, b->id);
+    }
+    return 0;
+}
+
+size_t app_shell_visible_count(void)
+{
+    size_t count = 0;
+    for (size_t i = 0; i < g_app_count; ++i) {
+        if (app_enabled_by_state(g_apps[i].descriptor)) {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+const app_descriptor_t *app_shell_visible_get(size_t index)
+{
+    if (g_app_count == 0) {
+        return NULL;
+    }
+    const app_descriptor_t **list = malloc(g_app_count * sizeof *list);
+    if (list == NULL) {
+        return NULL;
+    }
+    size_t count = 0;
+    for (size_t i = 0; i < g_app_count; ++i) {
+        if (app_enabled_by_state(g_apps[i].descriptor)) {
+            list[count++] = g_apps[i].descriptor;
+        }
+    }
+    qsort(list, count, sizeof *list, visible_compare);
+    const app_descriptor_t *result = index < count ? list[index] : NULL;
+    free(list);
+    return result;
 }
