@@ -20,7 +20,9 @@ function(nomi_add_host_test name)
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/app_sdk/private_include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../main/app_shell/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_ui/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_ui/private_include)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_ui/private_include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_time/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_time/private_include)
   target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -UNDEBUG)
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
@@ -165,3 +167,6 @@ target_link_libraries(test_core_ui_scope PRIVATE Threads::Threads)
 nomi_add_host_test(test_core_ui_theme
   test_core_ui_theme.c
   ../../components/core_ui/src/ui_theme_table.c)
+nomi_add_host_test(test_core_time_calc
+  test_core_time_calc.c
+  ../../components/core_time/src/time_calc.c)
