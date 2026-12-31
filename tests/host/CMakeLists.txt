@@ -14,7 +14,10 @@ function(nomi_add_host_test name)
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_config/private_include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/cjson
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_storage/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_storage/private_include)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_storage/private_include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/app_sdk/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/app_sdk/private_include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../main/app_shell/include)
   target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -UNDEBUG)
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
@@ -61,6 +64,21 @@ nomi_add_host_test(test_core_config_engine
   test_core_config_engine.c
   fake_nvs_backend.c
   fake_storage_backend.c
+  ../../components/core_config/src/config_schema.c
+  ../../components/core_config/src/config_value.c
+  ../../components/core_config/src/config_core_schema.c
+  ../../components/core_config/src/config_engine.c
+  ../../components/core_config/src/config_json.c
+  ../../components/cjson/cJSON.c
+  ../../components/core_storage/src/storage_nvs.c
+  ../../components/core_storage/src/storage_managed_file.c
+  ../../components/core_storage/src/storage_path.c
+  ../../components/core_storage/src/storage_app_api.c)
+nomi_add_host_test(test_app_sdk
+  test_app_sdk.c
+  fake_nvs_backend.c
+  fake_storage_backend.c
+  ../../components/app_sdk/src/app_sdk.c
   ../../components/core_config/src/config_schema.c
   ../../components/core_config/src/config_value.c
   ../../components/core_config/src/config_core_schema.c
