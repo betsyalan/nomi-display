@@ -1,0 +1,3 @@
+id,kind,title,design_ref,test_ref,status,notes
+T-UNIT-UI-01,test,UI 作用域/队列逻辑,docs/design/03-Core服务接口规范.md;docs/design/07-测试与验收规范.md,tests/host/test_core_ui_scope.c,implemented,3b 主机层 core_ui scope/queue 已实现（32 项/非阻塞/满队列/销毁丢弃/stale 安全 NOT_READY/重入 FIFO/4 线程并发/ASan）；真实 UI 任务与 LVGL 目标调用归属仍待后续
+T-COMP-SCOPE-01,test,激活作用域/UI 投递（目标板）,docs/design/01-系统架构与线程模型.md;docs/design/03-Core服务接口规范.md;docs/design/07-测试与验收规范.md,,planned,3b 仅完成主机层 scope/队列与 App Shell 作用域接线；目标 LVGL UI 任务、跨任务 LVGL 归属断言、重复 activate-deactivate 运行与设备回归待后续 UI/LVGL 计划

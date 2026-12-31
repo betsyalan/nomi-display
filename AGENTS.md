@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-- **产品固件（App Shell 目标集成/UI/网络/控制面）、管理中心与 APP 仍为设计/计划阶段；框架主机校验基础、`core_storage` 受管文件/公共文件 API 主机层、`core_config` 注册/读取/patch/JSON/NVS 持久化主机层、2d-a ESP-IDF 6.0.2 目标启动/真实 NVS/FATFS 后端（临时片上自测固件，已在 ESP32-S3 真机验证）与 3a App SDK/Registry/App Shell 生命周期主机层（尚未接入目标启动/无设备验证）已完成并验证。** 在用户明确批准对应计划之前，不要开始其它固件、管理中心或产品 APP 代码；已批准的设计门禁基础脚本/测试/CI 与框架主机校验基础均已完成并验证。
+- **产品固件（App Shell 目标集成/UI/网络/控制面）、管理中心与 APP 仍为设计/计划阶段；框架主机校验基础、`core_storage` 受管文件/公共文件 API 主机层、`core_config` 注册/读取/patch/JSON/NVS 持久化主机层、2d-a ESP-IDF 6.0.2 目标启动/真实 NVS/FATFS 后端（临时片上自测固件，已在 ESP32-S3 真机验证）、3a App SDK/Registry/App Shell 生命周期主机层与 3b core_ui 作用域/UI 投递主机层（均尚未接入目标启动/无设备验证）已完成并验证。** 在用户明确批准对应计划之前，不要开始其它固件、管理中心或产品 APP 代码；已批准的设计门禁基础脚本/测试/CI 与框架主机校验基础均已完成并验证。
 - 工程实现与评审以 `docs/design/` 的规格为准；规格 v0.1 为设计基线，待用户评审/冻结。规格变更需同步更新对应版本、ADR 与测试条款，不静默偏离。
 - 批准后的下一步：先做框架，再完成原生 **Today** APP 来验证框架。Custom、Nomi APP、AI 在其后。
 - 第一份实施计划 [设计门禁与追溯基础](docs/superpowers/plans/2026-12-30-design-guardrails.md) 已按 `executing-plans` 完成（2026-12-30）；后续子计划未经用户确认前，不得开始对应实现。
@@ -15,7 +15,7 @@
 - [core_config 注册、读取、patch 与 JSON/NVS 持久化](docs/superpowers/plans/2026-12-31-core-config-json-persistence.md) 计划**已按 `executing-plans` 完成（2026-12-31）**：03 §5 核心/APP 配置主机层、cJSON v1.7.19 编解码、NVS 门面与受管 `config.json` 辅助；不含真实目标后端、`nomi.apps-state`、控制面、App SDK 或并发锁。其它子计划未经确认不得执行。
 - [ESP-IDF 6.0.2 目标启动与 NVS/FATFS 后端（2d-a）](docs/superpowers/plans/2026-12-31-esp-idf-target-storage.md) 计划**已按 `executing-plans` 完成（2026-12-31）并在真实 ESP32-S3 设备验证**：目标工程/分区、真实 NVS/FATFS 后端、临时目标自测固件、首次空白格式化、受管恢复、高版本只读与两阶段重启持久化；whole-branch 评审 0 Critical / 2 Important（`dir_stats` 的 `readdir` 错误传播与片上自测 APP 配置断言）均已修复并真机复验（主机 CTest 11/11、ASan/UBSan 11/11、Python 43、目标构建成功，应用 0x41110 字节/factory 余量 96%；详见计划 Execution Results 与 07 §4）；不含 UI/App Shell/网络/控制面、物理写入中断电注入（2d-b 需另行确认计划/夹具）或产品 APP。2c 远端 `host-tests` CI 构建失败按用户指示保持未处理，`design-guards` 通过。
 - [App SDK / Registry / App Shell 生命周期主机层（3a）](docs/superpowers/plans/2026-12-31-app-sdk-shell-host.md) 计划**已按 `executing-plans` 完成（2026-12-31）**：App SDK 封装、Descriptor 静态校验、有效 Registry、生命周期/切换/回退、`nomi.apps-state` 持久化、启用/排序与 `on_config` 派发的主机层（主机 CTest 16/16、ASan/UBSan 16/16、Python 43、目标构建成功 0x41100 字节/factory 余量 96%）；**未接入目标 App Shell 启动、无新增设备验证**；whole-branch 评审 0 Critical / 2 Important（configure 停用活动 APP、start 失败重试/重复 configure-start 复用注册与单 listener）均已修复并回归（提交 `3982e78`）；不含 LVGL/`core_ui`、UI 任务/作用域、动作执行、控制面、产品 APP 或目标固件接线，并发锁与 `core_log` 日志待后续；详见计划 Execution Results 与 07 §4。
-- 下一批 [core_ui 作用域/队列与 App Shell UI 投递主机层（3b）](docs/superpowers/plans/2026-12-31-core-ui-scope-host.md) 计划**已获用户确认（2026-12-31），正在按 `executing-plans` 执行**：有界 32 项作用域队列、UI 任务身份/端口、`app_post_ui`、App Shell 作用域生命周期与 `on_config` UI 派发/合并；不含 LVGL/显示/主题控件/`app_ctx_root`/目标 App Shell 接线或设备验证。确认前不开始实现。
+- [core_ui 作用域/队列与 App Shell UI 投递主机层（3b）](docs/superpowers/plans/2026-12-31-core-ui-scope-host.md) 计划**已按 `executing-plans` 完成（2026-12-31）**：主机 CTest 17/17、ASan/UBSan 17/17、Python 43、目标构建成功 0x41100 字节/96% 余量；**未接入目标 App Shell/无新增设备验证**；有界 32 项作用域队列、UI 任务身份/端口、`app_post_ui`、App Shell 作用域生命周期与 `on_config` UI 派发/合并；不含 LVGL/显示/主题控件/`app_ctx_root`/目标 App Shell 接线或设备验证。
 
 ## 开发工作流（必须）
 
