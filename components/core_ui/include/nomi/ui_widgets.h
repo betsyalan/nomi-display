@@ -5,12 +5,19 @@
 
 #include "nomi/ui_theme.h"
 
+/* Shared UI Kit v1. All functions must be called from the UI task.
+   Created objects are owned by the LVGL parent tree: delete the parent or
+   call lv_obj_delete() from the UI task. Button callbacks run in the UI task;
+   user_ctx is borrowed and must stay valid while the button exists. The
+   library frees only its internal callback context wrapper. */
+
 typedef void (*nomi_button_cb_t)(void *user_ctx);
 
 typedef enum {
     NOMI_STATUS_LOADING = 0,
     NOMI_STATUS_EMPTY,
     NOMI_STATUS_ERROR,
+    NOMI_STATUS_READY,
 } nomi_status_kind_t;
 
 lv_obj_t *nomi_label_create(lv_obj_t *parent, const char *text,

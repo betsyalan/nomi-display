@@ -69,10 +69,11 @@ lv_obj_t *nomi_button_create(lv_obj_t *parent, const char *text,
     if (button == NULL) {
         return NULL;
     }
-    lv_obj_set_size(button, 160, 56);
-    lv_obj_set_style_bg_color(button, core_ui_color(CORE_UI_COLOR_SURFACE), 0);
+    lv_obj_set_size(button, 160, 52);
+    lv_obj_set_style_bg_color(button, core_ui_color(CORE_UI_COLOR_ACCENT), 0);
     lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(button, 16, 0);
+    lv_obj_set_style_bg_opa(button, LV_OPA_80, LV_STATE_PRESSED);
+    lv_obj_set_style_radius(button, 26, 0);
     lv_obj_set_style_border_width(button, 0, 0);
     lv_obj_set_style_shadow_width(button, 0, 0);
     lv_obj_set_style_pad_all(button, 12, 0);
@@ -85,7 +86,7 @@ lv_obj_t *nomi_button_create(lv_obj_t *parent, const char *text,
     }
     lv_label_set_text(label, text != NULL ? text : "");
     lv_obj_set_style_text_font(label, theme_font(CORE_UI_FONT_LABEL_BOLD), 0);
-    lv_obj_set_style_text_color(label, core_ui_color(CORE_UI_COLOR_TEXT), 0);
+    lv_obj_set_style_text_color(label, core_ui_color(CORE_UI_COLOR_BG), 0);
     lv_obj_center(label);
 
     if (cb != NULL) {
@@ -115,10 +116,12 @@ lv_obj_t *nomi_card_create(lv_obj_t *parent)
     lv_obj_remove_style_all(card);
     lv_obj_set_style_bg_color(card, core_ui_color(CORE_UI_COLOR_SURFACE), 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 16, 0);
-    lv_obj_set_style_border_width(card, 0, 0);
+    lv_obj_set_style_radius(card, 24, 0);
+    lv_obj_set_style_border_width(card, 1, 0);
+    lv_obj_set_style_border_color(card, core_ui_color(CORE_UI_COLOR_BORDER), 0);
+    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_shadow_width(card, 0, 0);
-    lv_obj_set_style_pad_all(card, 16, 0);
+    lv_obj_set_style_pad_all(card, 20, 0);
     lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
     return card;
 }
@@ -137,7 +140,7 @@ lv_obj_t *nomi_list_create(lv_obj_t *parent)
     lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(list, 0, 0);
     lv_obj_set_style_pad_all(list, 0, 0);
-    lv_obj_set_style_pad_row(list, 8, 0);
+    lv_obj_set_style_pad_row(list, 14, 0);
     lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
@@ -158,16 +161,19 @@ lv_obj_t *nomi_progress_ring_create(lv_obj_t *parent, int32_t size,
         return NULL;
     }
     lv_obj_set_size(arc, size, size);
+    lv_arc_set_mode(arc, LV_ARC_MODE_NORMAL);
     lv_arc_set_bg_angles(arc, 0, 360);
     lv_arc_set_rotation(arc, 270);
     lv_arc_set_range(arc, 0, 100);
     lv_arc_set_value(arc, 0);
     lv_obj_set_style_arc_width(arc, width, LV_PART_MAIN);
     lv_obj_set_style_arc_width(arc, width, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(arc, core_ui_color(CORE_UI_COLOR_SURFACE),
+    lv_obj_set_style_arc_color(arc, core_ui_color(CORE_UI_COLOR_ACCENT_SOFT),
                                LV_PART_MAIN);
     lv_obj_set_style_arc_color(arc, core_ui_color(CORE_UI_COLOR_ACCENT),
                                LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(arc, true, LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(arc, true, LV_PART_INDICATOR);
     lv_obj_remove_style(arc, NULL, LV_PART_KNOB);
     lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
     return arc;
@@ -194,7 +200,7 @@ lv_obj_t *nomi_status_create(lv_obj_t *parent, nomi_status_kind_t kind)
         return NULL;
     }
     if (kind != NOMI_STATUS_LOADING && kind != NOMI_STATUS_EMPTY
-        && kind != NOMI_STATUS_ERROR) {
+        && kind != NOMI_STATUS_ERROR && kind != NOMI_STATUS_READY) {
         kind = NOMI_STATUS_EMPTY;
     }
     const char *icon = LV_SYMBOL_LIST;
@@ -203,10 +209,14 @@ lv_obj_t *nomi_status_create(lv_obj_t *parent, nomi_status_kind_t kind)
     if (kind == NOMI_STATUS_LOADING) {
         icon = LV_SYMBOL_REFRESH;
         text = "加载中…";
+    } else if (kind == NOMI_STATUS_READY) {
+        icon = LV_SYMBOL_OK;
+        text = "就绪";
+        color = CORE_UI_COLOR_SUCCESS;
     } else if (kind == NOMI_STATUS_ERROR) {
         icon = LV_SYMBOL_WARNING;
         text = "出错了";
-        color = CORE_UI_COLOR_WARNING;
+        color = CORE_UI_COLOR_DANGER;
     }
 
     lv_obj_t *status = lv_obj_create(parent);
