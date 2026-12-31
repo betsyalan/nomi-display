@@ -1,6 +1,6 @@
 # core_weather：设备直连天气、缓存、刷新与订阅（4c） Implementation Plan
 
-> 评审/执行状态：**计划待用户确认（2026-12-31）；确认前不开始实现。** 确认后按 `executing-plans` 本地内联执行并逐步 TDD；完成后同步规范、追溯、目标构建、设备验证与评审。
+> 评审/执行状态：**已获用户确认（2026-12-31，含 BigDataCloud 反查省市与天气启动前移）**；按 `executing-plans` 在独立 worktree 本地内联执行并逐步 TDD；完成后同步规范、追溯、目标构建、设备验证与评审。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 实现 [03-Core服务接口规范](../../design/03-Core服务接口规范.md) §6 的 `core_weather`：读取 `core_config` 天气设置、加载 `/data/weather/cache.json`、按位置/网络/时间条件刷新腾讯天气或 Open-Meteo、失败有界退避并保留最后有效快照、提供 `core_weather_get_snapshot/request_refresh/subscribe/unsubscribe` 与 `app_weather_subscribe/unsubscribe`，并为后续 Today 提供设备直连天气数据。不实现 Today UI、控制面或管理中心。
