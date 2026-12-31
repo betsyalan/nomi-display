@@ -1,5 +1,6 @@
 idf_component_register(
     SRCS "src/ui_scope.c" "src/ui_screen.c" "src/ui_theme_table.c"
+         "src/ui_theme.c" "src/ui_widgets.c"
          "fonts/nomi_font_caption_14.c" "fonts/nomi_font_body_16.c"
          "fonts/nomi_font_label_bold_16.c" "fonts/nomi_font_title_20.c"
          "fonts/nomi_font_h1_32.c"
