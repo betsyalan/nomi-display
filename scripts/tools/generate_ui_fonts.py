@@ -3,8 +3,8 @@
 
 The source Noto Sans SC variable font is not committed. Download it from the
 URL in components/core_ui/fonts/README.md, verify the expected SHA-256, and
-run this script. It instantiates Regular (400) and SemiBold (600), then calls
-lv_font_conv 1.5.3 through npx for each UI font role.
+run this script. It instantiates Regular (400), Medium (500) and SemiBold
+(600), then calls lv_font_conv 1.5.3 through npx for each UI font role.
 """
 
 import argparse
@@ -21,14 +21,15 @@ EXPECTED_SHA256 = (
 )
 VARIANTS = (
     ("Regular", 400, "NotoSansSC-Regular.ttf"),
+    ("Medium", 500, "NotoSansSC-Medium.ttf"),
     ("SemiBold", 600, "NotoSansSC-SemiBold.ttf"),
 )
 ROLES = (
-    ("nomi_font_caption_14", "Regular", 14),
+    ("nomi_font_caption_14", "Medium", 14),
     ("nomi_font_body_16", "Regular", 16),
     ("nomi_font_label_bold_16", "SemiBold", 16),
-    ("nomi_font_title_20", "SemiBold", 20),
-    ("nomi_font_h1_32", "SemiBold", 32),
+    ("nomi_font_title_22", "SemiBold", 22),
+    ("nomi_font_h1_36", "Medium", 36),
 )
 
 
@@ -98,19 +99,20 @@ def main() -> int:
             command = [
                 "npx", "--yes", "lv_font_conv@1.5.3",
                 "--size", str(size),
-                "--bpp", "4",
+                "--bpp", "8",
                 "--format", "lvgl",
                 "--no-compress",
-                "--no-kerning",
                 "--font", variant_file,
                 "--range", "0x20-0x7E",
                 "--symbols", symbols,
                 "--lv-font-name", name,
                 "--lv-include", "lvgl.h",
-                "-o", str(output),
+                "-o", f"{name}.c",
             ]
             print("running:", " ".join(command))
             subprocess.run(command, cwd=tmp_dir, check=True)
+            generated = (tmp_dir / f"{name}.c").read_text(encoding="utf-8")
+            output.write_text(generated.rstrip() + "\n", encoding="utf-8")
             print(f"generated {output}")
     return 0
 

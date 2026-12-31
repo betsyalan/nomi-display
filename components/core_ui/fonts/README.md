@@ -15,11 +15,11 @@
   python3 -m unittest discover -s scripts/tests
   ```
 
-  生成脚本校验源字体 SHA-256，用 fontTools 实例化 Regular(400)/SemiBold(600)，再通过 `npx --yes lv_font_conv@1.5.3` 以 4bpp、`--no-compress`、`--no-kerning` 生成以下文件（均已提交）：
-  - `nomi_font_caption_14.c` — Regular 14，`CORE_UI_FONT_CAPTION`
+  生成脚本校验源字体 SHA-256，用 fontTools 实例化 Regular(400)/Medium(500)/SemiBold(600)，再通过 `npx --yes lv_font_conv@1.5.3` 以 8bpp、`--no-compress`、开启 kerning 生成以下文件（均已提交）：
+  - `nomi_font_caption_14.c` — Medium 14，`CORE_UI_FONT_CAPTION`
   - `nomi_font_body_16.c` — Regular 16，`CORE_UI_FONT_BODY`
   - `nomi_font_label_bold_16.c` — SemiBold 16，`CORE_UI_FONT_LABEL_BOLD`
-  - `nomi_font_title_20.c` — SemiBold 20，`CORE_UI_FONT_TITLE`
-  - `nomi_font_h1_32.c` — SemiBold 32，`CORE_UI_FONT_H1`
+  - `nomi_font_title_22.c` — SemiBold 22，`CORE_UI_FONT_TITLE`
+  - `nomi_font_h1_36.c` — Medium 36，`CORE_UI_FONT_H1`
 
-- 新增 UI 字符串时：把新非 ASCII 字符加入 `ui_glyphs.txt`，重新运行生成脚本并运行字形覆盖测试；不要手工编辑生成的字体 C 文件，也不要提交源 TTF。Today 专用数字/天气图标/更多汉字后续另行扩展（本目录只覆盖当前 UI Kit/smoke gallery 与基础 UI 词语）。
+- 新增 UI 字符串时：把新非 ASCII 字符加入 `ui_glyphs.txt`，重新运行生成脚本并运行字形覆盖测试；不要手工编辑生成的字体 C 文件，也不要提交源 TTF。8bpp 提供更细的抗锯齿灰阶，kerning 改善拉丁字符间距；每个字体仍包含 ASCII 与基础 UI 字形子集（当前 223 字形）。Today 专用数字/天气图标/更多汉字后续另行扩展。

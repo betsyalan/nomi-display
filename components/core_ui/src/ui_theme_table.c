@@ -38,9 +38,9 @@ uint16_t core_ui_theme_font_size(core_ui_font_role_t role)
     case CORE_UI_FONT_BODY:
         return 16u;
     case CORE_UI_FONT_TITLE:
-        return 20u;
+        return 22u;
     case CORE_UI_FONT_H1:
-        return 32u;
+        return 36u;
     case CORE_UI_FONT_CAPTION:
         return 14u;
     case CORE_UI_FONT_LABEL_BOLD:

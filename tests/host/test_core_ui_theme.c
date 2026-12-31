@@ -25,8 +25,8 @@ static int test_color_roles(void)
 static int test_font_sizes(void)
 {
     TEST_ASSERT(core_ui_theme_font_size(CORE_UI_FONT_BODY) == 16u);
-    TEST_ASSERT(core_ui_theme_font_size(CORE_UI_FONT_TITLE) == 20u);
-    TEST_ASSERT(core_ui_theme_font_size(CORE_UI_FONT_H1) == 32u);
+    TEST_ASSERT(core_ui_theme_font_size(CORE_UI_FONT_TITLE) == 22u);
+    TEST_ASSERT(core_ui_theme_font_size(CORE_UI_FONT_H1) == 36u);
     TEST_ASSERT(core_ui_theme_font_size(CORE_UI_FONT_CAPTION) == 14u);
     TEST_ASSERT(core_ui_theme_font_size(CORE_UI_FONT_LABEL_BOLD) == 16u);
     TEST_ASSERT(core_ui_theme_font_size((core_ui_font_role_t)99) == 0u);

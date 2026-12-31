@@ -9,9 +9,10 @@ FONT_NAMES = (
     "nomi_font_caption_14",
     "nomi_font_body_16",
     "nomi_font_label_bold_16",
-    "nomi_font_title_20",
-    "nomi_font_h1_32",
+    "nomi_font_title_22",
+    "nomi_font_h1_36",
 )
+OLD_FONT_NAMES = ("nomi_font_title_20", "nomi_font_h1_32")
 SOURCES = (
     ROOT / "components" / "core_ui" / "src" / "ui_widgets.c",
     ROOT / "components" / "apps" / "smoke" / "src" / "smoke_app.c",
@@ -41,6 +42,7 @@ class UiFontGlyphTests(unittest.TestCase):
         readme = readme_path.read_text(encoding="utf-8")
         self.assertIn("Noto Sans SC", readme)
         self.assertIn("OFL", readme)
+        self.assertIn("8bpp", readme)
 
         for source in SOURCES:
             self.assertTrue(source.exists(), f"missing {source}")
@@ -56,6 +58,12 @@ class UiFontGlyphTests(unittest.TestCase):
             path = FONT_DIR / f"{name}.c"
             self.assertTrue(path.exists(), f"missing font {path}")
             text = path.read_text(encoding="utf-8")
+            self.assertIn(".bpp = 8", text)
+            self.assertIn(".kern_dsc = &", text)
+            self.assertNotIn(".kern_dsc = NULL", text)
+            self.assertIn(f"-o {name}.c", text)
+            self.assertNotIn("-o /", text)
+            self.assertTrue(text.endswith("\n") and not text.endswith("\n\n"))
             found = {int(code, 16) for code in
                      re.findall(r"/\* U\+([0-9A-Fa-f]{4,6})", text)}
             missing = sorted(ord(c) for c in required if ord(c) not in found)
@@ -63,6 +71,9 @@ class UiFontGlyphTests(unittest.TestCase):
                 missing, [],
                 f"{name}.c missing codepoints: "
                 f"{', '.join(f'U+{code:04X}' for code in missing)}")
+        for old_name in OLD_FONT_NAMES:
+            self.assertFalse((FONT_DIR / f"{old_name}.c").exists(),
+                             f"stale font file: {old_name}.c")
 
 
 if __name__ == "__main__":

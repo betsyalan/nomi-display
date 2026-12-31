@@ -7,8 +7,8 @@
 LV_FONT_DECLARE(nomi_font_caption_14)
 LV_FONT_DECLARE(nomi_font_body_16)
 LV_FONT_DECLARE(nomi_font_label_bold_16)
-LV_FONT_DECLARE(nomi_font_title_20)
-LV_FONT_DECLARE(nomi_font_h1_32)
+LV_FONT_DECLARE(nomi_font_title_22)
+LV_FONT_DECLARE(nomi_font_h1_36)
 
 const lv_font_t *core_ui_font(core_ui_font_role_t role)
 {
@@ -17,9 +17,9 @@ const lv_font_t *core_ui_font(core_ui_font_role_t role)
     case CORE_UI_FONT_BODY:
         return &nomi_font_body_16;
     case CORE_UI_FONT_TITLE:
-        return &nomi_font_title_20;
+        return &nomi_font_title_22;
     case CORE_UI_FONT_H1:
-        return &nomi_font_h1_32;
+        return &nomi_font_h1_36;
     case CORE_UI_FONT_CAPTION:
         return &nomi_font_caption_14;
     case CORE_UI_FONT_LABEL_BOLD:
