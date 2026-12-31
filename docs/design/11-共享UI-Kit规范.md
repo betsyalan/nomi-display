@@ -45,8 +45,8 @@
 
 - 无效颜色角色在目标 `core_ui_color()` 回落 `CORE_UI_COLOR_TEXT`；无效字体角色 `core_ui_font()` 返回 NULL，控件回落 `CORE_UI_FONT_BODY`。纯 C 表的无效角色返回 0（主机测试断言）。
 - 字体为 Noto Sans SC（OFL-1.1，Google Fonts 可变字体，源 SHA-256 `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`），由 `scripts/tools/generate_ui_fonts.py` 实例化 400/600 后用 `lv_font_conv@1.5.3` 生成 4bpp/`--no-compress`/`--no-kerning` 的 C 字体并提交；**不提交源 TTF、不运行期下载字体**。许可证/来源见 `components/core_ui/fonts/OFL.txt`、`README.md`。
-- 字形覆盖：ASCII 0x20-0x7E 始终包含；非 ASCII 字符由 `components/core_ui/fonts/ui_glyphs.txt` 管理（当前为基础 UI Kit/smoke gallery 约 150 个汉字与标点）。`scripts/tests/test_ui_font_glyphs.py` 检查 `ui_widgets.c`/`smoke_app.c` 中每个非 ASCII 字符都在清单且 5 个生成字体都包含所有必需码点。新增 UI 字符串须先更新清单并重新生成字体；Today 的完整字号数字/天气图标/更多汉字由后续 Today/主题计划扩展。
-- 安全区固定沿用 3c 的 `466×466 round, safe rectangle (43,43,380,380)`（Today 设计安全圆半径 190px 的初始基线；主题切换/校准留后续）。
+- 字形覆盖：ASCII 0x20-0x7E 始终包含；非 ASCII 字符由 `components/core_ui/fonts/ui_glyphs.txt` 管理（当前为基础 UI Kit/smoke gallery 的 128 个非 ASCII 字符（108 汉字 + 20 标点；每个字体 223 字形，含 ASCII））。`scripts/tests/test_ui_font_glyphs.py` 检查 `ui_widgets.c`/`smoke_app.c` 中每个非 ASCII 字符都在清单且 5 个生成字体都包含所有必需码点。新增 UI 字符串须先更新清单并重新生成字体；Today 的完整字号数字/天气图标/更多汉字由后续 Today/主题计划扩展。
+- 安全区固定沿用 3c 的 `466×466 round, safe rectangle (43,43,380,380)`（Today 设计安全圆半径 190px 的初始基线；主题切换/校准留后续）。3d `smoke` gallery 的 list 360×360 居中，card 320×140 位于 380×380 安全矩形内；卡片顶部角点距圆心约 193.6px，略超 Today 半径 190 圆约 3.6px（用户目视确认无裁切）。3d 交付边界以 380×380 安全矩形为准，Today 圆半径 190 的逐像素约束留待 Today UI 实现校准。
 
 ## 4. v1 控件契约（冻结签名）
 

@@ -238,12 +238,22 @@
 ## Execution Results（2026-12-31）
 
 - **提交**：`2cd7cee`（Task 1 主题角色枚举/纯 C 表/`test_core_ui_theme`）、`70faf67`（Task 2 Noto Sans SC 字体子集/OFL/字形测试/生成脚本）、`cd56732`（Task 3 `nomi/ui_theme.h`/`nomi/ui_widgets.h` 与目标实现）、`4993e51`（Task 4 `smoke` 中文主题/UI Kit gallery）；文档同步与评审修复提交见分支后续提交。
-- **主机/工具验证**：CTest **18/18**（新增 `test_core_ui_theme` 2 函数：8 色 RGB/5 字号/无效角色）；ASan/UBSan **18/18**；Python **44**（新增 `test_ui_font_glyphs`：OFL/README、源字符串字形子集、5 个生成字体码点覆盖）；`check_links.py`/`check_traceability.py` 通过；`git diff --check -- . ':(exclude)components/cjson'` 干净。
+- **主机/工具验证**：CTest **18/18**（新增 `test_core_ui_theme` 2 函数：8 色 RGB/5 字号/无效角色）；ASan/UBSan **18/18**；Python **44**（新增 `test_ui_font_glyphs`：OFL/README、源字符串字形子集、5 个生成字体码点覆盖）；`check_links.py`/`check_traceability.py` 通过；工作树 `git diff --check -- . ':(exclude)components/cjson'` 干净。提交范围 `git diff --check base..HEAD` 仅命中上游 `OFL.txt` 一行行尾空白与 5 个 `lv_font_conv` 生成字体末尾空行（许可证/生成产物按原样提交，未改字体/许可证；Minor 记录）。
 - **字体/授权**：Noto Sans SC（OFL-1.1，Google Fonts 可变字体，下载 SHA-256 `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`，17,772,300 字节）仅在本机 `/tmp` 使用、不提交；`scripts/tools/generate_ui_fonts.py` 用 fontTools 实例化 400/600 后经 `npx lv_font_conv@1.5.3` 生成 5 个 4bpp/no-compress 字体（caption 14 111K、body 16 134K、label_bold 16 139K、title 20 200K、h1 32 436K 源文件；编译对象约 158KB rodata；每个 223 字形）；`components/core_ui/fonts/{OFL.txt,README.md,ui_glyphs.txt,5 字体 .c}` 已提交。
 - **目标构建**：`nomi_display.bin` **0xc1520** 字节，factory 0x600000，余量 **0x53eae0（87%）**；DIRAM **206405/341760（60.39%）**；无 warning/error；`CONFIG_LV_USE_ARC=y`/`CONFIG_LV_USE_FLEX=y`/Montserrat 20 已生成确认；`nomi/ui.h` 保持 LVGL-free，`nomi/ui_theme.h`/`ui_widgets.h` 仅目标/APP 使用。
 - **设备验证**（`/dev/cu.usbmodem101`，**未擦除 NVS/data**；最终固件 `4993e51`）：`idf.py -B build/target -p /dev/cu.usbmodem101 flash` 写入 bootloader/partition/app 并 `Hash of data verified`。启动 `/tmp/nomi-3d-device-1.log`：App version `4993e51`、8 MB PSRAM、`CO5300/CST9217 ready`、`smoke activate root=... ui_task=1`、`shell ready active=smoke (restored current)`、`greeting already applied`、`tap count=1..4`、无 panic/WDT/错误；用户确认中文 `诺米/框架自检/进度/62%/Nomi online/点我/点击: 0/组件就绪` 无缺字/重叠/溢出，黑底主题/卡片/进度环/状态/按钮触摸正常；重启 `/tmp/nomi-3d-device-2.log`：`restored current=smoke`、`greeting already applied`、无错误。资源：`stack_hwm=1300`（字节口径）、`heap_free=7383432`、`psram_free=7205692`（较 3c 少约 96KB，因字体/rodata 经 `SPIRAM_RODATA` 映射到 PSRAM，属预期）、`flushes=1`（静态）/触摸后 22。原始串口日志仅本机 `/tmp`，不提交。
 - **执行裁决/边界**：`nomi/ui.h` 仅加纯 C 角色枚举并保持 LVGL-free，LVGL 类型函数放入 `nomi/ui_theme.h`，控件放入 `nomi/ui_widgets.h`（更新 03/02/11）；固定 Classic 主题，不做四风格运行时切换；字体采用 Google Fonts Noto Sans SC OFL，子集化、不提交源 TTF；`nomi_button_create` 的 `cb/user_ctx` 上下文随按钮 `LV_EVENT_DELETE` 释放，v1 只验证触摸（焦点标志保留但无硬件按键 indev）；状态占位无动画/定时器；`smoke` 仅替换 UI 渲染，descriptor/config/logs 不变；未删除/复制旧实现。
 - **未完成/后续**：Today/四风格/专用 98/26px 数字字体/天气图标/完整汉字、启动器/系统页面 UI、多 APP 切换、按键 indev/手势、动画/滚动性能、网络/时间/天气、动作/控制面、管理中心、`core_log`、完整并发压力、旋转/局部刷新/PPA、2d-b 断电注入。新增 `T-UNIT-UI-02`/`T-COMP-UI-02` 已覆盖本切片；`T-INT-UI-01`、`T-INT-APPSWITCH-01`、`T-INT-UI-THREAD-01`、`T-COMP-SCOPE-01` 仍 planned（部分覆盖）。3d 不声称 Step 3/Today/首期全量完成。
+
+### Whole-Branch Review（2026-12-31）
+
+- 评审范围 `33659d0..fb9ed00`，fresh 只读评审员；复查 CTest 18/18、ASan/UBSan 18/18、Python 44、`run_all` 5/5、源字体 SHA-256/脚本重新生成（除嵌入输出路径外逐字节一致）、目标 0xc1520/87%、DIRAM 60.39%、设备日志/触摸/恢复、flash 无擦除、头文件边界、控件 NULL/所有权/清理、LVGL 9.4 API（含 arc knob 处理）、CMake/sdkconfig、提交内容（无 TTF/日志/秘密/sdkconfig/managed_components）。
+- 结论：**With fixes — 0 Critical / 1 Important / 6 Minor**。实现/主题/字体/授权/设备证据与计划/规范一致。
+- **Important（已修复，docs-only 提交）**：主状态文档仍残留 3d 前状态/计数——`README.md` 状态横幅把“主题/字体/颜色/共享 UI Kit”列为未完成且“本地主机测试 17/17”；`docs/CONTEXT_HANDOFF.md` 同一句仍写“ASan/UBSan 17/17；Python 43”；`docs/design/traceability/README.md` apps.csv 说明把“主题/字体/UI Kit”列为后续。已分别改为 3d 完成/18/18/Python 44，并从待办列表移除已完成项（历史 3a/3b/3c 记录保留）。
+- **Minor（已处理）**：11 规范字形数改为实际 128 个非 ASCII（108 汉字+20 标点；每字体 223 字形）；澄清 3d 交付安全区为 380×380 矩形，smoke 卡片顶角距圆心约 193.6px（略超 Today 半径 190 约 3.6px，用户目视确认无裁切），Today 圆半径逐像素约束留给 Today UI；`test_ui_font_glyphs.py` 改为断言源文件存在（不再缺失时跳过）；计划中 `git diff --check` 说明区分工作树与提交范围（提交范围仅命中原样 OFL 行尾空白与 5 个生成字体末尾空行）。
+- **Minor（记录为后续，不改已验证固件）**：生成字体 `Opts` 注释含本机绝对输出路径且末尾有空行（仅注释/空白；生成脚本未来可改为相对 `-o` 并清理，许可证 `OFL.txt` 保持原样）；公开 `nomi/ui_widgets.h` 尚缺线程/所有权注释（完整契约已在 11 规范，后续补头注释）；按钮事件回调未额外加 UI 任务断言（LVGL 事件本就在 UI 任务；可选加固）；`smoke.greeting` 为最长 32 字节动态配置，超出当前字形子集的字符会缺字（本切片明确排除完整 CJK，后续 Today/字体计划扩展）。
+- **评审未判断/范围外**：用户目视确认仅来自用户本人（评审员无法看屏）；旧项目未在仓库内不可检查（分支无旧标识，字体可由固定源重建）；远端 CI 未由评审员查询；长时稳定性/性能/CJK 渲染吞吐未测，属 3d 范围外。`T-INT-UI-01`/`T-INT-APPSWITCH-01`/`T-INT-UI-THREAD-01`/`T-COMP-SCOPE-01` 仍 planned（部分覆盖）；3d 不声称 Today/首期完成。
+- 评审修复为文档/测试与计划说明，**未修改固件源文件**；设备仍运行已验证固件 `4993e51`，无需重刷。最终合并/推送/CI 状态见最终报告与账本。
 
 ---
 

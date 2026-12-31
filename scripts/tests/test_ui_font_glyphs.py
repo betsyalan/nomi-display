@@ -43,8 +43,7 @@ class UiFontGlyphTests(unittest.TestCase):
         self.assertIn("OFL", readme)
 
         for source in SOURCES:
-            if not source.exists():
-                continue
+            self.assertTrue(source.exists(), f"missing {source}")
             text = source.read_text(encoding="utf-8")
             missing_chars = sorted({c for c in text
                                     if ord(c) > 127 and c not in glyphs})
