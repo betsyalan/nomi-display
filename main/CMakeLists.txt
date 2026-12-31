@@ -2,7 +2,7 @@ idf_component_register(
     SRCS "app_main.c" "app_registry.c" "target_selfcheck.c"
          "app_shell/src/app_shell.c" "app_shell/src/app_registry.c"
     INCLUDE_DIRS ""
-    PRIV_REQUIRES core_storage core_config core_ui core_common app_sdk
+    PRIV_REQUIRES core_storage core_config core_time core_ui core_common app_sdk
                   nvs_flash fatfs cjson smoke)
 
 target_include_directories(${COMPONENT_LIB} PRIVATE
@@ -11,4 +11,5 @@ target_include_directories(${COMPONENT_LIB} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/../components/app_sdk/private_include"
     "${CMAKE_CURRENT_SOURCE_DIR}/../components/core_ui/private_include"
     "${CMAKE_CURRENT_SOURCE_DIR}/../components/core_storage/private_include"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../components/core_config/private_include")
+    "${CMAKE_CURRENT_SOURCE_DIR}/../components/core_config/private_include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../components/core_time/private_include")

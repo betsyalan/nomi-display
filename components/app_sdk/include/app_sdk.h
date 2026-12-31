@@ -8,6 +8,7 @@
 #include "nomi/config.h"
 #include "nomi/errors.h"
 #include "nomi/storage.h"
+#include "nomi/time.h"
 #include "nomi/ui.h"
 
 #define APP_SDK_VERSION 1u

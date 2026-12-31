@@ -11,6 +11,7 @@
 #include "nomi/config_internal.h"
 #include "nomi/errors.h"
 #include "nomi/storage_target.h"
+#include "nomi/time_target.h"
 #include "nomi/ui.h"
 #include "nomi/ui_internal.h"
 
@@ -99,6 +100,11 @@ void app_main(void)
     ESP_LOGI(TAG, "NOMI target config generation=%" PRIu32, generation);
     ESP_LOGI(TAG, "NOMI target app registry count=%u",
              (unsigned)g_app_registry_count);
+    esp_err_t time_error = core_time_target_start();
+    if (time_error != ESP_OK) {
+        ESP_LOGW(TAG, "core time start failed: %s",
+                 esp_err_to_name(time_error));
+    }
 
     core_ui_start_config_t ui_config = {
         .stack_size = 8192,
