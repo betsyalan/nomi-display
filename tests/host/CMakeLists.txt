@@ -272,3 +272,10 @@ nomi_add_host_test(test_core_weather_config
   ../../components/core_weather/src/weather_provider.c
   ../../components/core_weather/src/weather_service.c
   ../../components/core_weather/src/weather_config.c)
+nomi_add_host_test(test_today_model
+  test_today_model.c
+  ../../components/apps/today/src/today_model.c
+  ../../components/apps/today/src/today_settings.c
+  ../../components/core_config/src/config_schema.c)
+target_include_directories(test_today_model PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../components/apps/today/private_include)
