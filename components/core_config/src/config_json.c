@@ -204,8 +204,9 @@ static esp_err_t encode_document(const core_config_doc_t *doc, const char *forma
                                  size_t file_limit, size_t values_limit,
                                  char *out, size_t out_size, size_t *out_len)
 {
-    if (doc == NULL || settings == NULL || out == NULL || out_len == NULL
-        || count > CORE_CONFIG_MAX_SETTINGS || doc->count != count || format == NULL) {
+    if (doc == NULL || (count > 0 && settings == NULL) || out == NULL
+        || out_len == NULL || count > CORE_CONFIG_MAX_SETTINGS
+        || doc->count != count || format == NULL) {
         return ESP_ERR_NOMI_VALIDATION;
     }
     if (app_id != NULL && app_id[0] == '\0') {

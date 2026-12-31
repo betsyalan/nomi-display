@@ -412,6 +412,23 @@ static int test_size_limits_buffer_and_oversized_documents(void)
     return 0;
 }
 
+static int test_empty_schema_encodes_empty_values(void)
+{
+    core_config_doc_t doc;
+    core_config_doc_init_defaults(NULL, 0, &doc);
+    doc.schema_version = 1;
+    doc.generation = 1;
+    char out[128];
+    size_t out_len = 0;
+    TEST_ASSERT(core_config_json_encode_app(&doc, "today", NULL, 0, out, sizeof out,
+                                            &out_len) == ESP_OK);
+    TEST_ASSERT(strcmp(out,
+        "{\"format\":\"nomi.app-config\",\"format_version\":1,\"app_id\":\"today\","
+        "\"schema_version\":1,\"generation\":1,\"values\":{}}") == 0);
+    core_config_doc_free(&doc);
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -432,6 +449,8 @@ int main(void)
          test_decode_versions_read_only_and_old_schema},
         {"test_size_limits_buffer_and_oversized_documents",
          test_size_limits_buffer_and_oversized_documents},
+        {"test_empty_schema_encodes_empty_values",
+         test_empty_schema_encodes_empty_values},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof tests / sizeof tests[0]; ++i) {
