@@ -8,6 +8,7 @@
 #include "nomi/config.h"
 #include "nomi/errors.h"
 #include "nomi/storage.h"
+#include "nomi/ui.h"
 
 #define APP_SDK_VERSION 1u
 #define APP_ID_MAX_LEN 24
@@ -16,6 +17,7 @@
 
 typedef struct app_ctx app_ctx_t;
 typedef struct app_action_ctx app_action_ctx_t;
+typedef core_ui_cb_t app_ui_fn_t;
 
 typedef struct app_action_desc {
     const char *id;
@@ -69,5 +71,6 @@ esp_err_t app_storage_write(const app_ctx_t *ctx, core_storage_area_t area,
                             const char *rel_path, const void *data, size_t len);
 esp_err_t app_storage_delete(const app_ctx_t *ctx, core_storage_area_t area,
                              const char *rel_path);
+esp_err_t app_post_ui(app_ctx_t *ctx, app_ui_fn_t fn, void *arg);
 
 #endif

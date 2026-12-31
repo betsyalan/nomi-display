@@ -6,10 +6,13 @@
 #include "app_sdk.h"
 #include "config_fixtures.h"
 #include "fake_nvs_backend.h"
+#include "fake_ui_port.h"
 #include "fake_storage_backend.h"
 #include "nomi/app_ctx_internal.h"
 #include "nomi/config_internal.h"
 #include "nomi/storage_internal.h"
+#include "nomi/ui.h"
+#include "nomi/ui_internal.h"
 #include "test_support.h"
 
 static fake_nvs_backend_t nvs;
@@ -49,9 +52,43 @@ static int setup_runtime(void)
     return core_config_register_app("today", 2, app_settings, 5) == ESP_OK ? 0 : 1;
 }
 
+typedef struct {
+    int calls;
+    int value;
+} ui_callback_arg_t;
+
+static void ui_callback(void *arg)
+{
+    ui_callback_arg_t *entry = arg;
+    entry->calls += 1;
+}
+
+static int test_app_post_ui(void)
+{
+    fake_ui_port_reset();
+    fake_ui_port_set_ui_task(true);
+    TEST_ASSERT(setup_runtime() == 0);
+    core_ui_scope_t *scope = core_ui_scope_create();
+    TEST_ASSERT(scope != NULL);
+    app_ctx_t ctx = {.app_id = "today", .scope = scope};
+    ui_callback_arg_t arg = {.calls = 0, .value = 7};
+    TEST_ASSERT(app_post_ui(&ctx, ui_callback, &arg) == ESP_OK);
+    TEST_ASSERT(arg.calls == 0);
+    TEST_ASSERT(core_ui_scope_process(scope) == ESP_OK);
+    TEST_ASSERT(arg.calls == 1);
+    TEST_ASSERT(app_post_ui(NULL, ui_callback, &arg) == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(app_post_ui(&ctx, NULL, &arg) == ESP_ERR_NOMI_VALIDATION);
+    app_ctx_t no_scope = {.app_id = "today", .scope = NULL};
+    TEST_ASSERT(app_post_ui(&no_scope, ui_callback, &arg) == ESP_ERR_NOMI_VALIDATION);
+    core_ui_scope_destroy(scope);
+    TEST_ASSERT(app_post_ui(&ctx, ui_callback, &arg) == ESP_ERR_NOMI_NOT_READY);
+    TEST_ASSERT(core_ui_scope_process(ctx.scope) == ESP_ERR_NOMI_NOT_READY);
+    return 0;
+}
+
 static int test_ctx_app_id(void)
 {
-    app_ctx_t ctx = {.app_id = "today"};
+    app_ctx_t ctx = {.app_id = "today", .scope = NULL};
     TEST_ASSERT(strcmp(app_ctx_app_id(&ctx), "today") == 0);
     TEST_ASSERT(app_ctx_app_id(NULL) == NULL);
     return 0;
@@ -60,7 +97,7 @@ static int test_ctx_app_id(void)
 static int test_config_wrappers(void)
 {
     TEST_ASSERT(setup_runtime() == 0);
-    app_ctx_t ctx = {.app_id = "today"};
+    app_ctx_t ctx = {.app_id = "today", .scope = NULL};
     bool b = false;
     int32_t i = 0;
     double n = 0.0;
@@ -132,7 +169,7 @@ static int test_config_wrappers(void)
 static int test_storage_wrappers(void)
 {
     TEST_ASSERT(setup_runtime() == 0);
-    app_ctx_t ctx = {.app_id = "today"};
+    app_ctx_t ctx = {.app_id = "today", .scope = NULL};
     static const uint8_t state_data[] = "sdk-state";
     static const uint8_t cache_data[] = "sdk-cache";
     uint8_t buffer[32];
@@ -161,7 +198,7 @@ static int test_storage_wrappers(void)
     TEST_ASSERT(app_storage_read(&ctx, CORE_STORAGE_AREA_STATE, "state.bin",
                                  buffer, &len) == ESP_ERR_NOMI_NOT_FOUND);
 
-    app_ctx_t other = {.app_id = "other"};
+    app_ctx_t other = {.app_id = "other", .scope = NULL};
     TEST_ASSERT(app_storage_write(&other, CORE_STORAGE_AREA_STATE, "state.bin",
                                   state_data, sizeof state_data - 1)
                 == ESP_ERR_NOMI_NOT_FOUND);
@@ -185,6 +222,7 @@ int main(void)
         int (*run)(void);
     } tests[] = {
         {"test_ctx_app_id", test_ctx_app_id},
+        {"test_app_post_ui", test_app_post_ui},
         {"test_config_wrappers", test_config_wrappers},
         {"test_storage_wrappers", test_storage_wrappers},
     };

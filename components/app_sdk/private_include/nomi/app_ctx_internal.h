@@ -6,6 +6,7 @@
 /* Internal to App Shell/app_sdk; never exposed to APP code. */
 struct app_ctx {
     const char *app_id;
+    core_ui_scope_t *scope;
 };
 
 #endif

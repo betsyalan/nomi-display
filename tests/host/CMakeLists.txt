@@ -81,7 +81,9 @@ nomi_add_host_test(test_app_sdk
   test_app_sdk.c
   fake_nvs_backend.c
   fake_storage_backend.c
+  fake_ui_port.c
   ../../components/app_sdk/src/app_sdk.c
+  ../../components/core_ui/src/ui_scope.c
   ../../components/core_config/src/config_schema.c
   ../../components/core_config/src/config_value.c
   ../../components/core_config/src/config_core_schema.c
@@ -92,6 +94,7 @@ nomi_add_host_test(test_app_sdk
   ../../components/core_storage/src/storage_managed_file.c
   ../../components/core_storage/src/storage_path.c
   ../../components/core_storage/src/storage_app_api.c)
+target_link_libraries(test_app_sdk PRIVATE Threads::Threads)
 nomi_add_host_test(test_core_config_apps_state
   test_core_config_apps_state.c
   fake_nvs_backend.c
@@ -115,9 +118,11 @@ nomi_add_host_test(test_app_shell_lifecycle
   test_app_shell_lifecycle.c
   fake_nvs_backend.c
   fake_storage_backend.c
+  fake_ui_port.c
   ../../main/app_shell/src/app_shell.c
   ../../main/app_shell/src/app_registry.c
   ../../components/app_sdk/src/app_sdk.c
+  ../../components/core_ui/src/ui_scope.c
   ../../components/core_config/src/config_schema.c
   ../../components/core_config/src/config_value.c
   ../../components/core_config/src/config_core_schema.c
@@ -129,13 +134,16 @@ nomi_add_host_test(test_app_shell_lifecycle
   ../../components/core_storage/src/storage_managed_file.c
   ../../components/core_storage/src/storage_path.c
   ../../components/core_storage/src/storage_app_api.c)
+target_link_libraries(test_app_shell_lifecycle PRIVATE Threads::Threads)
 nomi_add_host_test(test_app_shell_state
   test_app_shell_state.c
   fake_nvs_backend.c
   fake_storage_backend.c
+  fake_ui_port.c
   ../../main/app_shell/src/app_shell.c
   ../../main/app_shell/src/app_registry.c
   ../../components/app_sdk/src/app_sdk.c
+  ../../components/core_ui/src/ui_scope.c
   ../../components/core_config/src/config_schema.c
   ../../components/core_config/src/config_value.c
   ../../components/core_config/src/config_core_schema.c
@@ -147,6 +155,7 @@ nomi_add_host_test(test_app_shell_state
   ../../components/core_storage/src/storage_managed_file.c
   ../../components/core_storage/src/storage_path.c
   ../../components/core_storage/src/storage_app_api.c)
+target_link_libraries(test_app_shell_state PRIVATE Threads::Threads)
 nomi_add_host_test(test_core_ui_scope
   test_core_ui_scope.c
   fake_ui_port.c

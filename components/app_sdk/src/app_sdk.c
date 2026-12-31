@@ -85,3 +85,11 @@ esp_err_t app_storage_delete(const app_ctx_t *ctx, core_storage_area_t area,
     }
     return core_storage_delete_file(ctx->app_id, area, rel_path);
 }
+
+esp_err_t app_post_ui(app_ctx_t *ctx, app_ui_fn_t fn, void *arg)
+{
+    if (!ctx_valid(ctx) || ctx->scope == NULL || fn == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    return core_ui_scope_post(ctx->scope, fn, arg);
+}
