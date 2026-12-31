@@ -11,6 +11,7 @@
 #include "nomi/config_internal.h"
 #include "nomi/errors.h"
 #include "nomi/storage_target.h"
+#include "nomi/net_target.h"
 #include "nomi/time_target.h"
 #include "nomi/ui.h"
 #include "nomi/ui_internal.h"
@@ -22,6 +23,12 @@ static uint8_t storage_work_buf[CORE_STORAGE_APP_FILE_MAX];
 static esp_err_t s_shell_error;
 
 void nomi_target_selfcheck_config_patch(void);
+
+static void target_network_ready(bool ready, void *ctx)
+{
+    (void)ctx;
+    core_time_target_set_network_ready(ready);
+}
 
 static bool target_app_registered(const char *app_id, void *ctx)
 {
@@ -104,6 +111,11 @@ void app_main(void)
     if (time_error != ESP_OK) {
         ESP_LOGW(TAG, "core time start failed: %s",
                  esp_err_to_name(time_error));
+    }
+    esp_err_t net_error = core_net_target_start(target_network_ready, NULL);
+    if (net_error != ESP_OK) {
+        ESP_LOGW(TAG, "core net start failed: %s",
+                 esp_err_to_name(net_error));
     }
 
     core_ui_start_config_t ui_config = {
