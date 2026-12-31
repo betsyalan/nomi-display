@@ -240,6 +240,9 @@ static int test_enum_rules(void)
     options[1].value = "zh-CN";
     TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_ERR_NOMI_VALIDATION);
     options[1].value = "en-US";
+    options[1].value = "Asia/Shanghai";
+    TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_OK);
+    options[1].value = "en-US";
     options[0].label_zh = NULL;
     TEST_ASSERT(core_config_validate_settings(&e, 1, kMaxCount, true) == ESP_ERR_NOMI_VALIDATION);
     options[0].label_zh = "中文";

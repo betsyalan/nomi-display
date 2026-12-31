@@ -59,4 +59,21 @@ typedef struct {
     uint32_t schema_version;
 } core_config_patch_result_t;
 
+esp_err_t core_config_get_core_bool(const char *id, bool *out);
+esp_err_t core_config_get_core_int(const char *id, int32_t *out);
+esp_err_t core_config_get_core_number(const char *id, double *out);
+esp_err_t core_config_get_core_string(const char *id, char *out, size_t *inout_len);
+esp_err_t core_config_get_core_enum(const char *id, char *out, size_t *inout_len);
+esp_err_t core_config_get_core_generation(uint32_t *generation);
+
+esp_err_t core_config_get_app_bool(const char *app_id, const char *key, bool *out);
+esp_err_t core_config_get_app_int(const char *app_id, const char *key, int32_t *out);
+esp_err_t core_config_get_app_number(const char *app_id, const char *key, double *out);
+esp_err_t core_config_get_app_string(const char *app_id, const char *key, char *out,
+                                     size_t *inout_len);
+esp_err_t core_config_get_app_enum(const char *app_id, const char *key, char *out,
+                                   size_t *inout_len);
+esp_err_t core_config_get_app_generation(const char *app_id, uint32_t *generation);
+esp_err_t core_config_get_app_schema_version(const char *app_id, uint32_t *version);
+
 #endif

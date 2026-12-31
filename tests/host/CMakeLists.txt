@@ -53,3 +53,17 @@ nomi_add_host_test(test_core_config_json
   test_core_config_json.c
   ../../components/core_config/src/config_json.c
   ../../components/cjson/cJSON.c)
+nomi_add_host_test(test_core_config_engine
+  test_core_config_engine.c
+  fake_nvs_backend.c
+  fake_storage_backend.c
+  ../../components/core_config/src/config_schema.c
+  ../../components/core_config/src/config_value.c
+  ../../components/core_config/src/config_core_schema.c
+  ../../components/core_config/src/config_engine.c
+  ../../components/core_config/src/config_json.c
+  ../../components/cjson/cJSON.c
+  ../../components/core_storage/src/storage_nvs.c
+  ../../components/core_storage/src/storage_managed_file.c
+  ../../components/core_storage/src/storage_path.c
+  ../../components/core_storage/src/storage_app_api.c)

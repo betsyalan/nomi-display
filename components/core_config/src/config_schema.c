@@ -48,7 +48,7 @@ static bool valid_option_value(const char *value)
     while (value[length] != '\0') {
         char c = value[length];
         if (!(is_lower(c) || is_upper(c) || is_digit(c) || c == '.' ||
-              c == '_' || c == '-')) {
+              c == '_' || c == '-' || c == '/')) {
             return false;
         }
         ++length;
