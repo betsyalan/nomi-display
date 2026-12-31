@@ -1,6 +1,6 @@
 # ESP-IDF 6.0.2 目标启动与 NVS/FATFS 后端（2d-a） Implementation Plan
 
-> 评审/执行状态：已获用户确认（2026-12-31），按 `executing-plans` 本地内联执行；结果见提交历史与最终验证报告。
+> 评审/执行状态：已获用户确认（2026-12-31），已按 `executing-plans` 本地内联完成 Task 1–6 实现、目标构建与真实 ESP32-S3 设备验证（2026-12-31）；whole-branch 评审结论与合并状态见最终报告/账本。
 > 用户于 2026-12-31 指示：跳过 `host-tests` 的 Linux CI 复现，直接在 ESP-IDF/真实设备环境验证；需要连接设备时先告知。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；计划确认后才执行。
 
@@ -302,7 +302,9 @@ ls -1 /dev/cu.* /dev/tty.usb* 2>/dev/null || true
 在用户确认后，使用专用测试设备：
 
 ```bash
-source "$HOME/.espressif/v6.0.2/esp-idf/export.sh"
+set +u
+source "$HOME/.espressif/tools/activate_idf_v6.0.2.sh"
+set -u
 idf.py -B build/target -p <PORT> erase-flash
 idf.py -B build/target -p <PORT> flash monitor
 ```
@@ -311,7 +313,7 @@ idf.py -B build/target -p <PORT> flash monitor
 
 - [ ] **Step 3: 二次运行/幂等验证（不擦除）**
 
-不擦除 Flash，再执行 `idf.py -B build/target -p <PORT> flash monitor`（若仅重启可 `idf.py -B build/target -p <PORT> monitor`），确认阶段 1/已持久化结果可见、数据分区不重新格式化、核心/APP 配置 generation/值保持；收集串口日志。若需要重跑阶段 0，必须先向用户确认擦除范围，不能擅自擦除。
+不擦除 Flash，再执行 `idf.py -B build/target -p <PORT> monitor`（或 `flash monitor`；纯监视不写 Flash），确认阶段 1/已持久化结果可见、数据分区不重新格式化、核心/APP 配置 generation/值保持；收集串口日志。若需要重跑阶段 0，必须先向用户确认擦除范围，不能擅自擦除。
 
 - [ ] **Step 4: 记录结果**
 
@@ -363,6 +365,18 @@ git commit -m "docs: record ESP-IDF target storage verification"
 ```
 
 之后按流程做 whole-branch review（fresh reviewer）；只修复 Critical/Important；记录 Rulings/Minors；合并 `main`、推送、核实远端 CI。设备结果以 Task 5 的真实串口证据为准，未连接设备时不得标记 2d 完成。
+
+---
+
+## Execution Results（2026-12-31）
+
+- **Task 1–4**：提交 `a413606`（目标工程骨架与分区/组件 CMake）、`68d23ea`（真实 NVS 适配器）、`36bd1f6`（FATFS 挂载/空白检测与文件后端）、`387e252`（临时片上自测固件与两阶段重启持久化）。每个任务均运行目标构建与主机 CTest 10/10。
+- **环境**：复用既有 ESP-IDF v6.0.2 激活脚本 `~/.espressif/tools/activate_idf_v6.0.2.sh`（venv 在 `~/.espressif/tools/python/v6.0.2/venv`），未重装环境；目标构建目录 `build/target`，主机测试 `build/host`。计划中 `export.sh` 的缺省 venv 路径不存在，已在计划中更正。
+- **Task 5 设备**：用户确认整片擦除并刷写后，使用 `/dev/cu.usbmodem101`（ESP32-S3 QFN56 rev v0.2、8 MB PSRAM、16 MB Flash、USB-Serial/JTAG）执行 `erase-flash`、`flash`、`monitor`。首次运行使用默认 3584 字节 main 任务栈时，在 `test_app_config_persistence` 的 FATFS `stat` 处触发任务看门狗（核心配置测试此前已 PASS）；判断为栈不足（`core_config_configure`/解码路径的两个 `core_config_doc_t` 栈局部量约 1.8 KiB/个，叠加 FATFS 栈帧），在 `sdkconfig.defaults` 增加 `CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384`（提交 `3f6f545`），重新构建、重新擦除并刷写后两阶段均通过。未测栈高水位。
+- **Task 5 最终设备结果**：阶段 0 `directories`、`core-config-persistence`、`app-config-persistence`、`public-file-storage`、`managed-recovery`、`future-version-read-only` 全部 PASS，打印 `RESULT: PASS` 与 `REBOOTING`；自动重启后阶段 1 `reboot-persistence: PASS`、`RESULT: PASS`。不擦除再次监视启动，阶段 1 仍 PASS，且无 FATFS 格式化/挂载失败日志；首次启动日志确认空 `data` 分区先报 `No filesystem detected` 再格式化、挂载并建立三个目录。串口原始日志保存在本机临时目录（`/tmp/nomi-device-2.log`、`/tmp/nomi-device-3.log`，不提交仓库）。
+- **构建/资源**：`idf.py -B build/target build` 成功；`nomi_display.bin` 0x40890 字节（factory 0x600000，0x5bf770 / 96% 余量）；分区与 05 §2.1 一致。
+- **主机/门禁回归**：主机 CTest 10/10；ASan/UBSan（`ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1`）10/10；Python 43 项通过；`scripts/checks/run_all.py` 在提交后以 `origin/main` 为 base 验证（见最终验证报告/账本）；`git diff --check`（排除 vendored cJSON）无输出。
+- **未完成/不在 2d-a 范围**：写入中物理断电注入与完整目标故障注入（2d-b，需用户另行确认计划与电源夹具）；超限高版本文件写入前识别；FreeRTOS 并发锁；非空白挂载失败/IO 注入；配额/满/只读错误路径；`nomi.apps-state`、App SDK/App Shell/UI/网络/控制面与产品 APP。2c 远端 `host-tests` GitHub Actions 构建失败按用户明示跳过，保持未处理；本地主机测试通过。
 
 ---
 

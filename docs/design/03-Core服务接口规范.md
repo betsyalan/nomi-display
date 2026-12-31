@@ -403,7 +403,7 @@ esp_err_t core_config_core_patch(uint32_t schema_version,
 - APP 注册：`core_config` 未配置或 `core_storage` 未配置返回 `NOT_READY` 且不留下 APP 状态；非法 app_id/版本/APP schema（`require_defaults=true`）/重复注册返回 `VALIDATION`。注册通过 `core_storage` 内部受管文件辅助加载；缺失/损坏/旧 schema/高版本只读按 05 DATA-08；NVS/文件 I/O 错误（非 `NOT_READY`）回默认值并注册成功；高版本格式/schema 文件只读且后续 patch `SCHEMA_VERSION`。
 - patch 顺序：目标/版本/只读 → expected generation → 校验（重复 id、类型/范围/枚举/长度、跨字段最终状态）→ 复制当前值并应用 → 序列化（大小上限）→ 持久化 → 成功才替换快照/递增 generation/调用 listener。`result` 必须非 NULL；目标存在时失败也会返回当前 generation/schema_version；空 patch 按第 8 条返回当前值。
 - 主机层不实现锁/并发保护；配置引擎使用堆内存保存快照、APP 表和字符串（受上面大小/数量上限约束），FreeRTOS 串行化、真实 NVS/FATFS 与目标断电测试归 2d/后续计划。
-- 高版本识别只覆盖读取上限内的数据（核心 blob ≤8 KiB、APP 文件 ≤16 KiB）；超过上限的 blob/文件按大小限制回退为默认且可写。2d 目标后端/更高层必须在写入前识别超限的高版本文件，禁止覆盖（记录为 2026-12-31 计划评审裁决）。
+- 高版本识别只覆盖读取上限内的数据（核心 blob ≤8 KiB、APP 文件 ≤16 KiB）；超过上限的 blob/文件按大小限制回退为默认且可写。写入前识别超限高版本文件、禁止覆盖仍为未完成项（记录为 2026-12-31 计划评审裁决）；2d-a 已接入真实 NVS/FATFS 目标后端，但未实现该识别。
 
 ### 5.5 核心设置值生效
 
@@ -518,7 +518,7 @@ esp_err_t core_storage_delete_file(const char *app_id, core_storage_area_t area,
 
 ### 7.2 核心内部存储 API（不对 APP 公开）
 
-- `core_storage_nvs_*`（主机层为 `read/write/erase`，带命名空间/键长度校验；目标层的打开/命名空间封装见 2d）：只允许 `core_config`、`core_net`、`core_control` 等核心服务在内部头中使用；命名空间和键见 05。
+- `core_storage_nvs_*`（主机层为 `read/write/erase`，带命名空间/键长度校验；目标层真实 NVS 适配器见本节末「目标后端（2d-a，2026-12-31）」）：只允许 `core_config`、`core_net`、`core_control` 等核心服务在内部头中使用；命名空间和键见 05。
 - 受管文件原子写/恢复（`/data/apps/<id>/config.json`、`/data/weather/cache.json`）由 `core_storage` 内部接口提供；主机层 `config.json` 辅助为 `core_storage_build_app_config_path`、`core_storage_app_config_load/write`；`core_config`/`core_weather` 不得自己拼路径或直接调用 FATFS。
 - 秘密读写（`nomi_sec`）只提供内部受控 API；不得有公开读接口；错误/日志不回显值。
 
@@ -643,15 +643,34 @@ esp_err_t core_storage_nvs_erase(const core_storage_nvs_backend_t *backend,
 #endif
 ```
 
-- 后端 `core_storage_backend_t` 暴露八种原始操作：`file_size`/`read_file`/`write_file`/`remove_file`/`rename_file`/`dir_stats`/`ensure_dir`/`free_space`。`file_size` 与 `rename_file` 缺失源路径返回 `ESP_ERR_NOMI_NOT_FOUND`；`remove_file` 幂等；`write_file` 仅在完整写入并完成同步/关闭后返回 `ESP_OK`；`rename_file` 目标存在时替换。`dir_stats` 递归统计目录下普通文件的总字节数和文件数（包含 `.bak`/`.corrupt`/残留 `.tmp`），目录不存在返回 `ESP_ERR_NOMI_NOT_FOUND`；`ensure_dir` 递归创建目录（已存在返回 OK）；`free_space` 返回指定路径所在文件系统的剩余字节数。真实 ESP-IDF/VFS 实现由后续目标计划提供；不得绕过该函数表直接访问文件系统。
+- 后端 `core_storage_backend_t` 暴露八种原始操作：`file_size`/`read_file`/`write_file`/`remove_file`/`rename_file`/`dir_stats`/`ensure_dir`/`free_space`。`file_size` 与 `rename_file` 缺失源路径返回 `ESP_ERR_NOMI_NOT_FOUND`；`remove_file` 幂等；`write_file` 仅在完整写入并完成同步/关闭后返回 `ESP_OK`；`rename_file` 目标存在时替换。`dir_stats` 递归统计目录下普通文件的总字节数和文件数（包含 `.bak`/`.corrupt`/残留 `.tmp`），目录不存在返回 `ESP_ERR_NOMI_NOT_FOUND`；`ensure_dir` 递归创建目录（已存在返回 OK）；`free_space` 返回指定路径所在文件系统的剩余字节数。2d-a 已提供真实 ESP-IDF/VFS 实现（见本节末「目标后端（2d-a，2026-12-31）」）；不得绕过该函数表直接访问文件系统。
 - `core_storage_managed_write` 先校验参数/输入数据（含 `len <= max_size`、校验回调、路径与派生后缀容纳于 `CORE_STORAGE_MANAGED_PATH_MAX`），再按 05 §7.3 恢复目标既有状态；随后写 `.tmp`、读回校验大小/字节/校验回调、删除旧 `.bak`、按需将主文件改名 `.bak`、再将 `.tmp` 改名主文件。最终改名失败时保留 `.tmp` 并尝试用 `.bak` 恢复主文件，返回 `ESP_ERR_NOMI_STORAGE_IO`；此前失败必须清理 `.tmp` 并返回原始错误。
 - `core_storage_managed_load` 依次检查主文件、`.tmp`、`.bak`，返回有效数据与 `core_storage_recovery_source_t`；主文件内容无效时尽力保留一份 `.corrupt`；候选顺序固定 `.tmp` → `.bak`。主文件读取/大小查询的后端错误（含 I/O 与 `ESP_ERR_NOMI_VALIDATION`）不得当作内容无效，应原样返回。候选读取/大小查询的后端错误继续尝试后续候选；没有有效版本时，若候选出现后端错误（含 `ESP_ERR_NOMI_VALIDATION`）则返回第一个此类错误（优先于 `NOT_FOUND`），否则返回 `ESP_ERR_NOMI_NOT_FOUND`。公共 APP 文件 API 以单文件上限 64 KiB 作为 `max_size`：既有主文件超过 64 KiB 时按内容无效处理（尽力改名为 `.corrupt`，返回 `ESP_ERR_NOMI_NOT_FOUND`），不返回部分内容。
 - 调用方提供 `verify_buf`/`out_buf`，容量必须至少为 `max_size`，不足时在任何后端调用前返回 `ESP_ERR_NOMI_BUFFER_TOO_SMALL`；`data` 与 `verify_buf` 不得重叠，重叠时在任何后端调用前返回 `ESP_ERR_NOMI_VALIDATION`；校验回调 `core_storage_validate_fn_t` 使用传入数据与字节长度。受管文件层不分配堆内存、不持有全局状态、不实现 JSON/schema 校验或恢复日志。
 - 公共 APP 文件 API 使用文件内单例运行时配置：`core_storage_configure` 保存 `core_storage_config_t` 的浅拷贝（backend、调用方提供的至少 64 KiB `work_buf`、`app_registered` 回调及上下文），不接管其内存所有权；`backend`、`work_buf` 和 `app_registered_ctx` 指向的对象必须在后续公共 API 调用期间保持有效（直至重新配置或不再调用公共 API）。公共 `read` 的 `buf` 与 `write` 的 `data` 不得与配置的 `work_buf` 范围重叠，重叠时在任何后端调用或恢复之前返回 `ESP_ERR_NOMI_VALIDATION`。后端/工作缓冲/回调任一项无效返回 `ESP_ERR_NOMI_VALIDATION` 且不覆盖先前有效配置；公共 API 未配置返回 `ESP_ERR_NOMI_NOT_READY`。运行时配置是唯一的静态状态；不分配堆内存、当前不实现并发/重入锁（目标 FreeRTOS 计划负责）。
 - 公共 `write` 在参数/路径/注册与重叠检查后，对 `len > 64 KiB` 返回 `ESP_ERR_NOMI_QUOTA`；长度合法时先用配置的 `work_buf` 恢复目标既有文件，再调用 `dir_stats` 汇总 `state`+`cache`（`ESP_ERR_NOMI_NOT_FOUND` 视为 0 字节/0 文件，其他错误传播），按 §7.1 的物理配额检查文件数/字节（`len` 已在上一步检查），再调用 `free_space("/data")` 检查全局预留、`ensure_dir` 创建父目录，最后复用 `core_storage_managed_write`。配额/空间/目录检查失败时不执行本次新写入，也不创建新的 `.tmp`；但恢复在检查之前已执行，其材料化/清理结果会保留。公共 `read`/`delete` 使用同一 app 注册与路径校验。
-- NVS 门面 `core_storage_nvs_read/write/erase`：namespace/key 必须非空且 ≤15 字节；read 的 `*inout_len` 为容量/实际或所需长度，缓冲不足返回 `BUFFER_TOO_SMALL` 并写回所需长度，缺失返回 `NOT_FOUND`，后端错误原样传播；write 要求 data 非空、1..8 KiB，先 `set_blob` 成功后再 `commit`；erase 先 `erase_key` 成功后再 `commit`，失败不提交。后端指针/操作缺失或参数错误返回 `VALIDATION`。该门面不持有状态、不分配堆；目标 2d 将注入真实 `nvs_get_blob`/`nvs_set_blob`/`nvs_erase_key`/`nvs_commit` 适配。
+- NVS 门面 `core_storage_nvs_read/write/erase`：namespace/key 必须非空且 ≤15 字节；read 的 `*inout_len` 为容量/实际或所需长度，缓冲不足返回 `BUFFER_TOO_SMALL` 并写回所需长度，缺失返回 `NOT_FOUND`，后端错误原样传播；write 要求 data 非空、1..8 KiB，先 `set_blob` 成功后再 `commit`；erase 先 `erase_key` 成功后再 `commit`，失败不提交。后端指针/操作缺失或参数错误返回 `VALIDATION`。该门面不持有状态、不分配堆；2d-a 已注入真实 `nvs_get_blob`/`nvs_set_blob`/`nvs_erase_key`/`nvs_commit` 适配（见下方）。
 - 受管 APP 配置辅助：`CORE_STORAGE_APP_CONFIG_FILE_MAX=16 KiB`；`core_storage_build_app_config_path` 构造 `/data/apps/<app_id>/config.json`（容量不足不修改输出）。`core_storage_app_config_load` 以 16 KiB `max_size` 和传入校验回调调用 `core_storage_managed_load`，未配置返回 `NOT_READY`。`core_storage_app_config_write` 参数校验/不与 `work_buf` 重叠后 `len > 16 KiB` 返回 `QUOTA`；先恢复目标（错误传播），再要求 `free_space("/data") ≥ len + 64 KiB`（否则 `STORAGE_FULL`），`ensure_dir("/data/apps/<app_id>")`，最后 `core_storage_managed_write`；不统计 APP state/cache 配额。恢复副作用在后续空间/目录检查失败后保留；这些检查本身不创建新的 `.tmp`。
-- 本接口仅内部使用，不暴露给 APP；真实 ESP-IDF/VFS 后端、FreeRTOS 锁与目标配额统计仍由后续目标计划提供。归属隔离由后续 App SDK 封装保证（`core_storage` 只验证 app_id 已注册）。
+- 本接口仅内部使用，不暴露给 APP；2d-a 已提供真实 ESP-IDF/VFS 后端目标适配器（见下方）；FreeRTOS 锁、目标配额统计与完整故障注入仍待后续计划。归属隔离由后续 App SDK 封装保证（`core_storage` 只验证 app_id 已注册）。
+
+**目标后端（2d-a，2026-12-31，仅目标构建）**
+
+声明在 `components/core_storage/private_include/nomi/storage_target.h`，仅供 `core_config`/`main` 等通过组件私有 include 使用，不进入公开头或 APP/SDK：
+
+```c
+esp_err_t core_storage_target_nvs_init(void);
+const core_storage_nvs_backend_t *core_storage_target_nvs_backend(void);
+esp_err_t core_storage_target_data_mount(void);
+const core_storage_backend_t *core_storage_target_file_backend(void);
+```
+
+- **初始化**：`core_storage_target_nvs_init()` 只调用 `nvs_flash_init()` 并原样返回 IDF 错误；不自动擦除 NVS，遇到 `ESP_ERR_NVS_NO_FREE_PAGES`/`ESP_ERR_NVS_NEW_VERSION_FOUND` 由调用方处理（2d-a 设备测试在用户确认后整片擦除）。`core_storage_target_data_mount()` 按 `ESP_PARTITION_TYPE_DATA`/`ESP_PARTITION_SUBTYPE_DATA_FAT`/标签 `data` 查找分区，缺失返回 `ESP_ERR_NOMI_NOT_FOUND`；成功后记录 `wl_handle` 与已挂载标志并在进程生命周期内不卸载，重复调用直接返回 `ESP_OK`；挂载或目录建立失败返回映射后的错误（`/data/apps`、`/data/weather`、`/data/system`）。
+- **NVS 适配器语义**：`get_blob` 每次打开临时只读句柄，先查询所需长度；容量不足写回所需长度并返回 `ESP_ERR_NOMI_BUFFER_TOO_SMALL`，缺失返回 `ESP_ERR_NOMI_NOT_FOUND`，成功后关闭只读句柄。`set_blob`/`erase_key` 打开读写句柄并保留为“待提交句柄”，由随后的 `commit` 提交（`nvs_commit`）并关闭；`commit` 无待提交句柄时返回 `ESP_OK`。`set_blob`/`erase_key` 的打开或写入失败立即关闭句柄并清空待提交状态；新的 `set_blob`/`erase_key` 或 `nvs_init` 会先关闭旧的未提交句柄。由于门面 `commit(ctx)` 无命名空间参数，同一时间只支持一个待提交句柄；并发/多写者安全不在 2d-a 范围内。
+- **NVS 错误映射**：`ESP_ERR_NVS_NOT_FOUND` → `ESP_ERR_NOMI_NOT_FOUND`；`ESP_ERR_NVS_NOT_ENOUGH_SPACE` → `ESP_ERR_NOMI_STORAGE_FULL`；`ESP_ERR_NVS_INVALID_LENGTH` → `ESP_ERR_NOMI_BUFFER_TOO_SMALL`；其他非 `ESP_OK` 错误 → `ESP_ERR_NOMI_STORAGE_IO`；参数无效 → `ESP_ERR_NOMI_VALIDATION`。
+- **文件后端语义**：只接受 `/data` 或 `/data/...` 路径（否则 `ESP_ERR_NOMI_VALIDATION`）。`file_size` 要求普通文件（非普通文件返回 `STORAGE_IO`），缺失 `ENOENT`/`ENOTDIR` → `NOT_FOUND`；`read_file` 读取请求长度，短读按 `EIO` 映射为 `STORAGE_IO`，其他失败按 errno 映射；`write_file` 循环写满、`fflush`、`fsync`（`ENOSYS`/`EINVAL` 视为不支持并忽略，以关闭结果为准）、`fclose`，`ENOSPC` → `STORAGE_FULL`，其余失败 → `STORAGE_IO`；`remove_file` 缺失（`ENOENT`）返回 `OK`；`rename_file` 源缺失 → `NOT_FOUND`，目标存在时先移除目标（`ENOENT` 忽略），再 `rename`，失败按 errno 映射（`ENOSPC` → `STORAGE_FULL`，其余 → `STORAGE_IO`）；`dir_stats` 递归统计普通文件字节数/文件数，目录缺失 → `NOT_FOUND`，路径拼接溢出或统计失败 → `STORAGE_IO`；`ensure_dir` 递归 `mkdir`（`EEXIST` 容忍），最终必须为目录否则 `STORAGE_IO`；`free_space` 通过 `esp_vfs_fat_info("/data", ...)` 返回剩余字节数（超出 `size_t` 时截断），失败 → `STORAGE_IO`。
+- **FATFS 挂载/格式化限制**：`core_storage_target_data_mount()` 用 `esp_vfs_fat_spiflash_mount_rw_wl("/data", "data", &mount_config, &wl_handle)` 挂载（磨损均衡），`mount_config.max_files = 8`、`allocation_unit_size = 0`、LFN 使用堆（`CONFIG_FATFS_LFN_HEAP=y`）。仅当分区前导 `min(partition->size, 4096)` 字节全部为 `0xFF`（空白/首次使用）时 `format_if_mount_failed = true`；非空白分区一律 `false`，挂载失败返回 `ESP_ERR_NOMI_STORAGE_IO`，不改写/格式化分区（细节见 05 §2.2）。挂载后确保 `/data/apps`、`/data/weather`、`/data/system` 存在；目录创建失败返回映射后的错误。
+- **主任务栈要求**：`sdkconfig.defaults` 设置 `CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384`。设备实测（2026-12-31）默认 3584 字节栈在 `test_app_config_persistence` 的 FATFS `stat` 处触发任务看门狗并挂起，原因是 `core_config_configure`/解码路径在栈上保存两个 `core_config_doc_t`（约 1.8 KiB/个）并叠加 FATFS 栈帧；提高到 16 KiB 后同一固件两阶段均通过。16 KiB 是当前目标自测入口已验证的配置值（未做更小值的二分验证），未测栈高水位；后续 App Shell/工作线程必须按实际任务单独校准栈，不能直接假设所有任务都可用默认栈。
+- **验证与限制**：真实设备自测覆盖目录/挂载、核心与 APP 配置经真实 NVS/FATFS 持久化、公共文件读写删、损坏主文件 + 有效 `.bak` 恢复、读取上限内高版本（`format_version=2`）只读、自动重启后持久化与不擦除二次启动（见 07 §4、05 §2.2）。**未覆盖**写入中物理断电（2d-b 待另行计划/夹具）、非空白文件系统挂载失败/IO 错误注入、配额/满/只读错误路径、并发锁、控制面与 UI。高版本只读仍受 8 KiB/16 KiB 读取上限限制：超限的高版本文件/ blob 在写入前识别并禁止覆盖尚未实现。
 
 ## 8. `core_log`
 
