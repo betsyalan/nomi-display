@@ -7,6 +7,7 @@
 #include "config_fixtures.h"
 #include "fake_nvs_backend.h"
 #include "fake_storage_backend.h"
+#include "fake_ui_port.h"
 #include "nomi/app_ctx_internal.h"
 #include "nomi/app_shell.h"
 #include "nomi/config_internal.h"
@@ -116,6 +117,8 @@ static void reset_test_apps(void)
 
 static int fresh_runtime(void)
 {
+    fake_ui_port_reset();
+    fake_ui_port_set_ui_task(true);
     (void)app_shell_show_launcher();
     fake_nvs_init(&nvs);
     fake_storage_init(&fake);

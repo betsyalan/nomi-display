@@ -7,6 +7,8 @@
 #include "nomi/app_ctx_internal.h"
 #include "nomi/app_shell.h"
 #include "nomi/config_internal.h"
+#include "nomi/ui.h"
+#include "nomi/ui_internal.h"
 
 typedef struct {
     const app_descriptor_t *descriptor;
@@ -21,6 +23,8 @@ static bool g_started;
 static const app_descriptor_t *g_active;
 static app_ctx_t g_ctx;
 static app_shell_foreground_kind_t g_foreground = APP_SHELL_FOREGROUND_NONE;
+static bool g_on_config_pending;
+static bool g_on_config_queued;
 
 static char *dup_text(const char *text)
 {
@@ -37,12 +41,18 @@ static char *dup_text(const char *text)
 
 static void shell_reset(void)
 {
+    if (g_ctx.scope != NULL) {
+        core_ui_scope_destroy(g_ctx.scope);
+        g_ctx.scope = NULL;
+    }
     free(g_apps);
     g_apps = NULL;
     g_app_count = 0;
     core_config_apps_state_free(&g_apps_state);
     g_active = NULL;
     g_ctx.app_id = NULL;
+    g_on_config_pending = false;
+    g_on_config_queued = false;
     g_foreground = APP_SHELL_FOREGROUND_NONE;
     g_started = false;
 }
@@ -273,9 +283,29 @@ static void deactivate_active(void)
     if (index < g_app_count) {
         g_apps[index].state = APP_STATE_INACTIVE;
     }
+    if (g_ctx.scope != NULL) {
+        core_ui_scope_destroy(g_ctx.scope);
+        g_ctx.scope = NULL;
+    }
+    g_on_config_pending = false;
+    g_on_config_queued = false;
     g_active = NULL;
     g_ctx.app_id = NULL;
     g_foreground = APP_SHELL_FOREGROUND_LAUNCHER;
+}
+
+static void shell_on_config_deliver(void *arg)
+{
+    (void)arg;
+    g_on_config_queued = false;
+    if (!g_started || g_active == NULL || g_ctx.scope == NULL) {
+        g_on_config_pending = false;
+        return;
+    }
+    g_on_config_pending = false;
+    if (g_active->on_config != NULL) {
+        g_active->on_config(&g_ctx);
+    }
 }
 
 static void shell_config_listener(const char *app_id, void *ctx)
@@ -287,7 +317,14 @@ static void shell_config_listener(const char *app_id, void *ctx)
     if (strcmp(app_id, g_active->id) != 0 || g_active->on_config == NULL) {
         return;
     }
-    g_active->on_config(&g_ctx);
+    if (g_ctx.scope == NULL) {
+        return;
+    }
+    g_on_config_pending = true;
+    if (!g_on_config_queued
+        && core_ui_scope_post(g_ctx.scope, shell_on_config_deliver, NULL) == ESP_OK) {
+        g_on_config_queued = true;
+    }
 }
 
 esp_err_t app_shell_configure(const app_shell_config_t *config)
@@ -413,6 +450,12 @@ esp_err_t app_shell_activate(const char *app_id)
     if (g_active != NULL) {
         deactivate_active();
     }
+    core_ui_scope_t *scope = core_ui_scope_create();
+    if (scope == NULL) {
+        g_foreground = APP_SHELL_FOREGROUND_LAUNCHER;
+        return ESP_ERR_NO_MEM;
+    }
+    g_ctx.scope = scope;
     target->state = APP_STATE_ACTIVATING;
     g_ctx.app_id = target->descriptor->id;
     esp_err_t error = target->descriptor->activate(&g_ctx);
@@ -421,6 +464,10 @@ esp_err_t app_shell_activate(const char *app_id)
         if (target->descriptor->deactivate != NULL) {
             target->descriptor->deactivate(&g_ctx);
         }
+        core_ui_scope_destroy(g_ctx.scope);
+        g_ctx.scope = NULL;
+        g_on_config_pending = false;
+        g_on_config_queued = false;
         target->state = APP_STATE_FAILED;
         g_ctx.app_id = NULL;
         g_active = NULL;
@@ -434,6 +481,10 @@ esp_err_t app_shell_activate(const char *app_id)
         if (target->descriptor->deactivate != NULL) {
             target->descriptor->deactivate(&g_ctx);
         }
+        core_ui_scope_destroy(g_ctx.scope);
+        g_ctx.scope = NULL;
+        g_on_config_pending = false;
+        g_on_config_queued = false;
         target->state = APP_STATE_INACTIVE;
         g_ctx.app_id = NULL;
         g_active = NULL;
@@ -660,4 +711,30 @@ const app_descriptor_t *app_shell_visible_get(size_t index)
     const app_descriptor_t *result = index < count ? list[index] : NULL;
     free(list);
     return result;
+}
+
+esp_err_t app_shell_process_ui(void)
+{
+    if (!g_started) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    for (int pass = 0; pass < 2; ++pass) {
+        core_ui_scope_t *scope = g_ctx.scope;
+        if (scope == NULL) {
+            return ESP_OK;
+        }
+        if (g_on_config_pending && !g_on_config_queued) {
+            if (core_ui_scope_post(scope, shell_on_config_deliver, NULL) == ESP_OK) {
+                g_on_config_queued = true;
+            }
+        }
+        esp_err_t error = core_ui_scope_process(scope);
+        if (error != ESP_OK) {
+            return error;
+        }
+        if (!(g_on_config_pending && !g_on_config_queued)) {
+            break;
+        }
+    }
+    return ESP_OK;
 }

@@ -48,5 +48,6 @@ esp_err_t app_shell_set_order(const char *const *ordered_ids, size_t count);
 size_t app_shell_visible_count(void);
 const app_descriptor_t *app_shell_visible_get(size_t index);
 bool app_shell_is_enabled(const char *app_id);
+esp_err_t app_shell_process_ui(void);
 
 #endif
