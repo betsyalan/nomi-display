@@ -170,3 +170,6 @@ nomi_add_host_test(test_core_ui_theme
 nomi_add_host_test(test_core_time_calc
   test_core_time_calc.c
   ../../components/core_time/src/time_calc.c)
+nomi_add_host_test(test_core_time_lunar
+  test_core_time_lunar.c
+  ../../components/core_time/src/time_lunar.c)
