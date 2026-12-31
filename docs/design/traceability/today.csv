@@ -11,6 +11,6 @@ T-TODAY-09,test,输入/Shell/启动器/系统页面边界,docs/apps/today/验收
 T-TODAY-10,test,管理中心表单与 Today 配置持久化,docs/apps/today/验收与测试.md;docs/apps/today/配置规范.md,tests/host/test_today_model.c,planned,"部分：schema 主机校验通过；临时设备自测用 core_config_app_patch 验证配置/核心配置切换、on_config 日志与 schema1 generation10 跨重启保留；管理中心/控制面未实现，表单/冲突/离线/重置端到端未验收"
 T-TODAY-11,test,离线无中心/断网/重启,docs/apps/today/验收与测试.md;docs/apps/today/功能设计.md,,planned,"部分：Today 已实现并读取 Core 本地时间/农历与天气内存快照；设备有本地 WiFi 时验证真实天气与未配置占位，关闭中心/拔 USB/断网/仅 WiFi 重启的完整离线矩阵未执行"
 T-TODAY-12,test,生命周期/线程/内存/重复激活,docs/apps/today/验收与测试.md;docs/apps/today/功能设计.md,,planned,"部分：Today 不创建任务、timer/订阅/deactivate 清理代码已实现，单次设备激活与在线配置变更通过；重复 enter/exit、activate 部分失败、scope 取消/deactivate 后晚到回调的设备回归未执行"
-T-TODAY-13,test,性能/功耗/AMOLED/长跑,docs/apps/today/验收与测试.md;docs/apps/today/UI设计.md,,planned,"部分：1 Hz、objects=42、ui stack_hwm=1072–1196、heap/psram/flushes 基线已记录；无长跑、帧时间、CPU/功耗、连续天气/配置循环与内存泄漏测量"
+T-TODAY-13,test,性能/功耗/AMOLED/长跑,docs/apps/today/验收与测试.md;docs/apps/today/UI设计.md,,planned,"部分：1 Hz、objects=42、ui stack_hwm=1216–1308、heap/psram/flushes 基线已记录；无长跑、帧时间、CPU/功耗、连续天气/配置循环与内存泄漏测量"
 T-TODAY-14,test,字体/字形/天气图标资源,docs/apps/today/验收与测试.md;docs/apps/today/UI设计.md,scripts/tests/test_today_assets.py,implemented,"Python 46 中包含资产门禁：8 个 8bpp/不压缩字体、基础与位置名字形覆盖/样本城市/生成头文件一致性、OFL/SHA、旧字体/Weather Icons 文件移除；设备修复 RGB565 字节序并校准 8 字体/14 种 44px 矢量图标后用户确认光滑清晰无彩色杂点；未归档逐项截图/全部图标单独验收"
 T-TODAY-15,test,视觉验收（四样式/状态板/原型对照）,docs/apps/today/验收与测试.md;docs/apps/today/UI设计.md,,planned,"部分：用户确认默认干净 Today 页面正常、自测看到样式/语言/天气变化；未对照原型/四样式/五状态/中英文/长文案逐项人工评审并归档截图，不能视为完整视觉验收"

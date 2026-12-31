@@ -4,7 +4,7 @@
 > 日期：2026-12-30  
 > 适用范围：首期框架 + Today 原生 APP；Custom、Nomi APP、AI 在后续阶段按同一套规格扩展。  
 > 本目录是**设计文档**，不代表已实现；在用户明确批准实施前，不编写固件或管理中心产品代码。
-> 实现进展（2026-12-31）：**Today 设计 v1.0 已确认并实现，完成主机与部分真机验证**（CTest 31/31、ASan/UBSan 31/31、Python 46；最终干净固件 sha256 `e73078e4698aa8124e8dcb9f935f0670c89f7b719e06d8baec90f5d96fadc94f`、镜像 `0x196360`、DIRAM `261073/341760`、`objects=42`）；启动器/系统页面、控制面、管理中心、`core_log`、Custom/Nomi/AI 与完整验收仍未实现/未通过。
+> 实现进展（2026-12-31）：**Today 设计 v1.0 已确认并实现，完成主机与部分真机验证**（CTest 31/31、ASan/UBSan 31/31、Python 46；最终干净固件 sha256 `86f9831919b13f389c4190779e36ed43f9671238a1928f9583ee88a3a25f8d5d`、镜像 `0x1bb1b0`、DIRAM `261073/341760`、`objects=42`）；启动器/系统页面、控制面、管理中心、`core_log`、Custom/Nomi/AI 与完整验收仍未实现/未通过。
 
 ## 1. 目的与定位
 
@@ -119,4 +119,4 @@ APP 级功能、UI、配置与验收设计不放在本目录，统一放在 [doc
 | Today UI 行为/配置字段的最终清单 | **Today 设计 v1.0 已确认（2026-12-31）并已实现**（[docs/apps/today/](../apps/today/README.md)）：四风格/布局/配置字段与 Descriptor 已落地；Today 使用私有字体/矢量图标，不修改 Nocturne 主题与 v1 UI Kit（见 11）。管理中心/控制面与完整视觉/离线/性能验收仍待后续；逐项状态见 [验收与测试](../apps/today/验收与测试.md) 与 [today.csv](traceability/today.csv) | 02、05、apps/today、11 |
 | 独立的安全审计/Flash Encryption | 不在本期威胁模型内；仅保证 API/日志/协议层不泄露密钥 | 04、06 |
 
-**当前实现/验证摘要（2026-12-31）**：Today 已实现（`components/apps/today`，仅公开 SDK/Core + LVGL，8 个私有字体、14 种 44px 矢量天气图标、1 Hz timer、天气订阅）；目标只注册 `today_app`、不注册 `smoke`。`core_weather_snapshot_t` 已追加 `has_humidity`/`has_wind_speed`；`core_ui` 修复 CO5300 QSPI RGB565 wire-order（flush `__builtin_bswap16`）。最终干净固件 sha256 `e73078e4698aa8124e8dcb9f935f0670c89f7b719e06d8baec90f5d96fadc94f`、镜像 `0x196360`（factory 余量 74%）、DIRAM `261073/341760`（76.39%）、Today `objects=42`、`ui stack_hwm=1072–1196`、`heap_free≈6370004–6370012`、`psram_free=6312104`、空闲 `flushes=6`；主机 CTest 31/31、ASan/UBSan 31/31、Python 46；设备临时自测验证真实 Open-Meteo、配置/核心配置切换与恢复默认、最终默认页面（用户确认）。启动器/系统页面、控制面/管理中心、`core_log`、动作线程、完整离线/视觉/生命周期/长跑性能与 2d-b 仍未完成；`T-INT-UI-01` 等保持部分覆盖。
+**当前实现/验证摘要（2026-12-31）**：Today 已实现（`components/apps/today`，仅公开 SDK/Core + LVGL，8 个私有字体、14 种 44px 矢量天气图标、1 Hz timer、天气订阅）；目标只注册 `today_app`、不注册 `smoke`。`core_weather_snapshot_t` 已追加 `has_humidity`/`has_wind_speed`；`core_ui` 修复 CO5300 QSPI RGB565 wire-order（flush `__builtin_bswap16`）。最终干净固件 sha256 `86f9831919b13f389c4190779e36ed43f9671238a1928f9583ee88a3a25f8d5d`、镜像 `0x1bb1b0`（factory 余量 71%）、DIRAM `261073/341760`（76.39%）、Today `objects=42`、`ui stack_hwm=1216–1308`、`heap_free≈6219536–6219560`、`psram_free=6161676`、空闲 `flushes=6`；主机 CTest 31/31、ASan/UBSan 31/31、Python 46；设备临时自测验证真实 Open-Meteo、配置/核心配置切换与恢复默认、最终默认页面（用户确认）。启动器/系统页面、控制面/管理中心、`core_log`、动作线程、完整离线/视觉/生命周期/长跑性能与 2d-b 仍未完成；`T-INT-UI-01` 等保持部分覆盖。
