@@ -1,12 +1,12 @@
 # Today APP 设计
 
-> 状态：**v1.0 已确认（2026-12-31，随 Today 实施计划确认）**  
+> 状态：**v1.0 已确认（2026-12-31，随 Today 实施计划确认）；已实现并通过主机与 ESP32-S3 部分真机验证（见“实现与验证状态”）**
 > 日期：2026-12-30  
 > app_id：`today` · 名称：Today（中/英相同）  
 > 阶段：首期框架完成后第一个实现的原生 APP，用于验证框架与独立运行；Custom、Nomi APP、AI 后续。  
 > 管理中心：**按当前方案保持为宿主机本地管理中心**（不是内置到设备），配置由管理中心按 Descriptor schema 动态编辑。
 
-本目录是 Today 的功能与 UI 设计；设计已确认并冻结，按 [Today 实施计划](../../superpowers/plans/2026-12-31-today-app.md) 实施；**仍不是已实现代码**。工程契约以 [docs/design](../../design/README.md) 为准。
+本目录是 Today 的功能与 UI 设计；设计已确认并冻结，已按 [Today 实施计划](../../superpowers/plans/2026-12-31-today-app.md) 实现。工程契约以 [docs/design](../../design/README.md) 为准；设备验收的逐项状态见 [验收与测试](验收与测试.md) 与 [今日追溯表](../../design/traceability/today.csv)。
 
 ## 文档地图
 
@@ -72,8 +72,17 @@
 4. **时钟样式**：保留 `classic`（默认）/`minimal`/`sunset`/`mint` 与 UI 设计的四套配色；Minimal 隐藏外圈进度环与 24h 刻度。
 5. **交互**：Today 只读，不响应内容点击/长按，不做自有翻页/页面点；系统手势、切换、返回由 App Shell 负责（启动器/系统页面 UI 本计划不实现）。
 6. **配置字段**：首期仅 `clock_style`、`show_seconds`、`show_lunar`；固定 24 小时制，不增加 `time_format`/`font_scale`/`show_progress_ring`。
-7. **字体/图标归属**：大号数字、辅助文本与天气图标先由 Today 私有资源提供（Noto Sans SC 私有子集 + Weather Icons 2.0.10 图标字体）；不修改 `core_ui` 共享字体。
+7. **字体/图标归属**：大号数字与辅助文本由 Today 私有 Noto Sans SC 预生成子集提供（8 个 8bpp 字体）；天气图标在真机校准后改为 Today 私有矢量绘制（`today_view.c`，不修改 `core_ui` 共享字体，也不再使用 Weather Icons 图标字体）。
 8. **状态文案**：采用功能设计 T-FN-14 的中文文案；英文固定为 `Weather not configured`/`Waiting for network`/`Waiting for time sync`/`Fetching weather…`/`Weather unavailable`/`Offline`/`Data stale`/`Updated`，实现细节见实施计划 Scope and Decisions。
+
+## 实现与验证状态（2026-12-31）
+
+- **代码**：`components/apps/today/` 已实现纯 C 视图模型/设置 schema（`today_model`/`today_settings`）、LVGL 视图（`today_view`）与 Descriptor/生命周期（`today_app`）；仅使用 `app_sdk`/公开 Core 头与 LVGL，不直接访问网络/存储/管理中心，不创建任务。今日私有资源为 8 个预生成 8bpp Noto Sans SC 字体（22/20/16/24/40/21/26/98px，无运行时缩放）与 14 种 44px 矢量天气图标（13 个归一化条件含 `UNKNOWN` + 占位；`LV_EVENT_DRAW_MAIN` 按样式色板绘制）。
+- **接入**：`main/app_registry.c` 只登记 `today_app`（`smoke` 测试组件保留但不再注册）；删除临时 `main/target_selfcheck.c`；目标 `main` 私有依赖改为 Today，不包含 `smoke`。`core_weather_snapshot_t` 末尾新增 `has_humidity`/`has_wind_speed`，Today 据此区分缺失与合法 0。
+- **自动化/构建**：CTest **31/31**（`test_today_model` 7 个函数）、ASan/UBSan **31/31**、Python **46**（Today 资产测试检查字体/字形/OFL/生成 SHA/旧文件清理）；目标构建无 warning/error。最终干净固件 `nomi_display.bin` sha256 `e73078e4698aa8124e8dcb9f935f0670c89f7b719e06d8baec90f5d96fadc94f`、镜像 `0x196360`（factory 余量 74%）、DIRAM `261073/341760`（76.39%）。
+- **真机部分验证（ESP32-S3 `/dev/cu.usbmodem1101`，未擦除 NVS/data）**：临时未提交自测（日志 `/tmp/nomi-today-selftest5.log`）确认真实 Open-Meteo 天气（provider=2、cond=4、5°C、高 12°/低 3°、湿度 82%、风速 18 km/h），Today 配置 `minimal`/`sunset`/`mint`/`classic`、秒开/关、农历开/关、恢复默认均成功（generation 2–10），核心语言英/中、单位英制/公制、天气关闭、位置清除与恢复默认均成功（generation 52–58），无 panic/WDT/错误；临时自测与诊断代码已删除。最终干净固件两次启动/重启日志确认 `nomi.app.today: activate ... objects=42`、`shell ready active=today (restored current)`、`nomi.weather: started`、`SNTP sync ok`、无 panic/WDT/错误（仅既有 CO5300 初始化提示）。资源基线：`ui stack_hwm=1072–1196`、`heap_free≈6.37 MB`、`psram_free≈6.31 MB`、空闲 `flushes=6`；`weather` 任务默认 `stack_hwm=6944–6948/8192`。
+- **用户确认**：修复 CO5300 RGB565 字节序并校准字体/矢量图标后，用户确认字体与图标“光滑清晰”，自测中看到颜色/语言/天气变化，最终干净默认 Today 页面“确认正常”。最终默认状态因测试位置已恢复未配置而显示占位图标 + `天气未配置`、`高 -- · 低 --` 与三栏 `--`，这是预期，不代表真实天气抓取失败。用户未逐项确认四种样式/秒关/农历关/英制/天气关闭的全部视觉细节。
+- **未完成/边界**：启动器/系统页面 UI、控制面、管理中心、`core_log`、动作线程、Custom/Nomi/AI 未实现；完整 Today 视觉/交互/圆心安全区矩阵、管理中心表单、离线无中心矩阵、重复生命周期/部分失败、长跑/性能/功耗与自动化截图尚未验收；`T-TODAY-08/09/10/11/12/13/15` 保持 `planned`（部分证据写在 notes）。`T-INT-UI-01`、`T-INT-APPSWITCH-01` 等仍不构成完整通过。
 
 ## 相关文档
 

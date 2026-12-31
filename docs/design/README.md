@@ -4,6 +4,7 @@
 > 日期：2026-12-30  
 > 适用范围：首期框架 + Today 原生 APP；Custom、Nomi APP、AI 在后续阶段按同一套规格扩展。  
 > 本目录是**设计文档**，不代表已实现；在用户明确批准实施前，不编写固件或管理中心产品代码。
+> 实现进展（2026-12-31）：**Today 设计 v1.0 已确认并实现，完成主机与部分真机验证**（CTest 31/31、ASan/UBSan 31/31、Python 46；最终干净固件 sha256 `e73078e4698aa8124e8dcb9f935f0670c89f7b719e06d8baec90f5d96fadc94f`、镜像 `0x196360`、DIRAM `261073/341760`、`objects=42`）；启动器/系统页面、控制面、管理中心、`core_log`、Custom/Nomi/AI 与完整验收仍未实现/未通过。
 
 ## 1. 目的与定位
 
@@ -41,7 +42,7 @@
 
 阅读顺序建议：01 → 02 → 03 → 04/05 → 07；管理中心开发人员重点读 04、05、06。
 
-APP 级功能、UI、配置与验收设计不放在本目录，统一放在 [docs/apps/](../apps/README.md) 的 `app_id` 子目录（当前 Today 设计草案见 [docs/apps/today/](../apps/today/README.md)）。
+APP 级功能、UI、配置与验收设计不放在本目录，统一放在 [docs/apps/](../apps/README.md) 的 `app_id` 子目录（当前 Today 为 v1.0 已确认并已实现，见 [docs/apps/today/](../apps/today/README.md)；其余 APP 尚未设计）。
 
 开发流程与门禁：按 [09](09-开发流程与设计同步规范.md) 先计划/评审/执行并同步设计；自动门禁已按 [10](10-自动化门禁与追溯设计.md) 落地基础脚本、测试与 CI，并建立[追溯表](traceability/README.md)。第一份实施计划 [设计门禁与追溯基础](../superpowers/plans/2026-12-30-design-guardrails.md) 已完成并验证；PR/ADR 模板见 [PR 模板](../../.github/pull_request_template.md) 与 [ADR 模板](adr/template.md)。
 
@@ -115,5 +116,7 @@ APP 级功能、UI、配置与验收设计不放在本目录，统一放在 [doc
 | Wi-Fi 天气源精确请求头/字段/证书 | **4c 已冻结并真机验证**：Open-Meteo、BigDataCloud 反查、腾讯 `wis.qq.com` 的无密钥/无自定义头请求、Accept/8000 ms/8 KiB 上限与证书包依赖见 03 §6.2；合成/脱敏 fixture 在 `tests/host/weather_fixtures.h`；后续接口变化需同步规格/夹具/合同测试 | 03 |
 | 任务栈、LVGL 周期、堆/PSRAM 预算数值 | 给出初始基线；2d-a 实测 main 任务栈默认 3584 字节会触发看门狗，目标工程用 `CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384` 验证通过；3c 实测 ui 栈 8192 高水位剩余 1300 字节、heap_free=7479760、psram_free=7302016；3d 中文主题/UI Kit gallery 实测 stack_hwm=1300、heap_free=7383432、psram_free=7205692（字体/rodata 经 SPIRAM_RODATA 映射约 96KB）、镜像 0xc1520/87% 余量；3e Nocturne 12 色/8bpp 字体 gallery 实测 stack_hwm=1300、heap_free=7183592、psram_free=7005852（较 3d 少 199840 字节，8bpp/kerning 字体经 SPIRAM_RODATA 映射；字体对象合计 357533 字节）、镜像 992352 字节/0xf2460/余量 84.23%；4a core_time 目标验证实测 stack_hwm=1308、heap_free=7099320、psram_free=6927224、镜像 1061136 字节/0x103110/余量 83.13%、DIRAM 207441/341760（60.7%）；4b core_net 真机联网实测 stack_hwm=1308、heap_free=6328772、psram_free=6243216、镜像 1769840 字节/0x1b0170/余量 72%、DIRAM 242833/341760（71.05%）；4c core_weather 真机实测 weather 栈高水位 2628/8192（Open-Meteo+腾讯抓取后，默认 6944–6952）、ui stack_hwm≈1124–1212、默认 heap_free≈6300744–6300824/psram_free≈6241472、镜像 1789920 字节/0x1b4fe0/余量约 72%、DIRAM 260913/341760（76.34%）、flushes=1，TWDT 全局由 5 s 校准为 15 s（Open-Meteo TLS 约 8.6 s；panic 未启用，见 01 ARC-29/ARC-30）；非完整资源预算，后续 Today/控制面任务/LVGL 周期仍待校准（03 §7.2、07 §4） | 01、03、07、05 |
 | 分区最终尺寸与文件系统参数 | 按暂定分区表设计；2d-a 已在 16 MiB Flash ESP32-S3 与 ESP-IDF 6.0.2 上按 05 §2.1 构建并确认分区/挂载/首次格式化（最终应用 0x41110 字节，factory 余量 96%）；数据分区容量利用、NVS 空闲页与写入中物理断电结果仍待 2d-b/后续 | 05、07 |
-| Today UI 行为/配置字段的最终清单 | 已形成 Today 设计草案（[docs/apps/today/](../apps/today/README.md)），待评审冻结；本套规格定义承载能力；3e 已冻结固定 Nocturne 主题与 v1 UI Kit（见 11）；Today 的四风格/专用数字/天气图标按现有 Today 设计后续实现，3e 未修改其色板/原型 | 02、05、apps/today、11 |
+| Today UI 行为/配置字段的最终清单 | **Today 设计 v1.0 已确认（2026-12-31）并已实现**（[docs/apps/today/](../apps/today/README.md)）：四风格/布局/配置字段与 Descriptor 已落地；Today 使用私有字体/矢量图标，不修改 Nocturne 主题与 v1 UI Kit（见 11）。管理中心/控制面与完整视觉/离线/性能验收仍待后续；逐项状态见 [验收与测试](../apps/today/验收与测试.md) 与 [today.csv](traceability/today.csv) | 02、05、apps/today、11 |
 | 独立的安全审计/Flash Encryption | 不在本期威胁模型内；仅保证 API/日志/协议层不泄露密钥 | 04、06 |
+
+**当前实现/验证摘要（2026-12-31）**：Today 已实现（`components/apps/today`，仅公开 SDK/Core + LVGL，8 个私有字体、14 种 44px 矢量天气图标、1 Hz timer、天气订阅）；目标只注册 `today_app`、不注册 `smoke`。`core_weather_snapshot_t` 已追加 `has_humidity`/`has_wind_speed`；`core_ui` 修复 CO5300 QSPI RGB565 wire-order（flush `__builtin_bswap16`）。最终干净固件 sha256 `e73078e4698aa8124e8dcb9f935f0670c89f7b719e06d8baec90f5d96fadc94f`、镜像 `0x196360`（factory 余量 74%）、DIRAM `261073/341760`（76.39%）、Today `objects=42`、`ui stack_hwm=1072–1196`、`heap_free≈6370004–6370012`、`psram_free=6312104`、空闲 `flushes=6`；主机 CTest 31/31、ASan/UBSan 31/31、Python 46；设备临时自测验证真实 Open-Meteo、配置/核心配置切换与恢复默认、最终默认页面（用户确认）。启动器/系统页面、控制面/管理中心、`core_log`、动作线程、完整离线/视觉/生命周期/长跑性能与 2d-b 仍未完成；`T-INT-UI-01` 等保持部分覆盖。

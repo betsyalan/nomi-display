@@ -2,6 +2,7 @@
 
 > 状态：v0.1 设计基线（待评审）  
 > 相关：[01-系统架构与线程模型](01-系统架构与线程模型.md)、[03-Core服务接口规范](03-Core服务接口规范.md)、[05-数据与存储格式规范](05-数据与存储格式规范.md)、[ADR-0004](adr/0004-系统页面与APP回退.md)
+> 修订（2026-12-31）：Today 原生 APP 已实现并注册（§9.8）；目标不再注册 `smoke`，`main/target_selfcheck.c` 已删除。
 
 ## 1. 目标与范围
 
@@ -310,7 +311,15 @@ const app_descriptor_t today_app = {
 - **SDK 转出与 wrapper**：`app_sdk.h` 已转出 `nomi/weather.h`（保持 LVGL-free），新增 `app_weather_subscribe(app_ctx_t *ctx, core_weather_cb_t cb, void *user_ctx, core_weather_sub_t *sub)` 与 `app_weather_unsubscribe(core_weather_sub_t *sub)`；无效 ctx/回调/句柄返回 `ESP_ERR_NOMI_VALIDATION`，经真实 `core_weather` service/scope 验证订阅回调在 UI 作用域投递与退订；`app_ctx_t` 私有 scope 结构不变；`nomi/net.h` 仍不转出，APP 不能直接发网络请求。
 - **Core 实现**：`components/core_weather` 提供 `nomi/weather.h`、缓存/提供方/状态机/配置/订阅与 `target/weather_task_esp.c`；`main` 在 `core_net_target_start()` 后、`core_ui_start()` 前启动天气，`weather` 任务 8192/3/0 并订阅 TWDT（全局 TWDT 15 s 校准，见 01 ARC-29）。`weather_units` 展示层转换未实现，快照/缓存统一 °C/km/h；`T-UNIT-WEATHER-01` 已实现，`T-INT-WEATHER-01` 按设备实际覆盖保持部分。详见 03 §6.2、05 §6、07 §4/§5。
 - **验证**：主机 CTest **30/30**（新增 `test_core_weather_parse`/`provider`/`service`/`config`，扩展 `test_core_ui_scope`/`test_core_weather_service`/`test_app_sdk`），ASan/UBSan **30/30**、Python 45、门禁 5/5；目标镜像 **1789920 字节 / 0x1b4fe0**（factory 余量 `0x44b020`/72%）、DIRAM **260913/341760（76.34%）**；ESP32-S3 真机（`4e1b578`，未擦除 NVS/data）真实 Open-Meteo 与腾讯成功、缓存跨重启加载、默认位置不请求、`weather` 栈高水位 2628/8192（抓取后）、无 panic/WDT/错误；证据见 07 §4。
-- **未实现/后续/限制**：Today UI、控制面、`core_log`、动作执行、启动器/系统页面、完整并发压力与 2d-b 未实现；自动回退/强制 provider 失败/TLS 负向/断网/时间无效等待/定时刷新/退避/手动刷新合并的设备负向路径未验证；`T-INT-WEATHER-01` 保持 `planned`/部分覆盖，不声称完整天气集成或产品固件完成。
+- **未实现/后续/限制（4c 当时）**：Today UI、控制面、`core_log`、动作执行、启动器/系统页面、完整并发压力与 2d-b 未实现；自动回退/强制 provider 失败/TLS 负向/断网/时间无效等待/定时刷新/退避/手动刷新合并的设备负向路径未验证；`T-INT-WEATHER-01` 保持 `planned`/部分覆盖，不声称完整天气集成或产品固件完成。Today 后续已由独立切片实现，见 §9.8。
+
+## 9.8 实现状态（Today，2026-12-31）
+
+- **实现与注册**：`components/apps/today/` 已实现首期产品 APP：`today_model.c`/`today_settings.c`（纯 C 视图模型/3 字段 schema）、`today_view.c`（LVGL 9.4 布局/增量更新/矢量天气图标）、`today_app.c`（Descriptor/生命周期/timer/配置读取/天气订阅）。`main/app_registry.c` 只登记 `&today_app`；`smoke` 作为历史测试组件保留但不注册；临时 `main/target_selfcheck.c` 已删除。`app_shell` 的 bring-up 在无有效 current 时激活唯一可见 Today，旧 `current=smoke` 按无效 current 清理；启动器/系统页面 UI 尚未实现。
+- **Descriptor/配置**：`today_app` 为 `id="today"`、`version="1.0.0"`、`name_zh/name_en="Today"`、`icon=NULL`、`default_order=10`、`default_enabled=true`、`settings_version=1`、3 字段（`clock_style` enum 4 选项默认 `classic`、`show_seconds` bool 默认 true、`show_lunar` bool 默认 true）、`actions=NULL/0`。schema 静态存储于 `today_settings_items[]`；Today 只通过 `app_config_get_*` 读值和 `on_config(ctx)` 刷新，不写配置/自有存储，不调用网络/控制面/存储写 API。
+- **运行契约**：`activate` 校验 root，读取 Today/核心配置与天气快照，创建 view、1 Hz LVGL timer（失败清理并返回 `NO_MEM`），在 UI 任务订阅天气（失败仅 warning，时间/农历继续），立即刷新；`deactivate` 删除 timer、退订、销毁 view（不删 root）；`on_config` 重读配置并刷新；`timer` 检查 `core_config_get_core_generation()` 并刷新时间/农历/天气模型；天气回调经激活作用域在 UI 任务投递，晚到回调在 `active=false` 时忽略。Today 不创建任务，所有 LVGL 调用在 UI 任务，所有对象为 root 后代（42 个对象）；单位换算（°C/°F、km/h/mph）在 Today 展示层完成，Core 快照/缓存仍为 SI。
+- **私有资源与 Core 依赖**：8 个 Today 私有 Noto Sans SC 8bpp/不压缩/预生成字体（无运行时缩放）与 14 种 44px 矢量天气图标（13 条件含 `UNKNOWN` + 占位），不修改 `core_ui` 共享字体/主题；使用 `core_weather_snapshot_t` 新增的 `has_humidity`/`has_wind_speed` 区分缺失与合法 0。`core_ui` 目标显示修复 CO5300 RGB565 字节序（flush 逐像素 `bswap16`），不引入 Today 专属分支。详见 01 §3.7、03 §2.1/§6.2。
+- **验证与限制**：主机 CTest **31/31**（`test_today_model` 7 函数）、ASan/UBSan **31/31**、Python **46**；目标构建无 warning/error，最终干净固件 sha256 `e73078e4698aa8124e8dcb9f935f0670c89f7b719e06d8baec90f5d96fadc94f`、镜像 `0x196360`、DIRAM `261073/341760`。设备自测确认真实天气、四样式/秒/农历/语言/单位/天气开关/位置清除与恢复默认，日志 `activate ... objects=42`、`shell ready active=today (restored current)`、`SNTP sync ok`，无 panic/WDT/错误；用户确认字体/图标光滑清晰与最终默认页面正常。启动器/系统页面 UI、控制面/管理中心、多 APP 切换、动作线程、`core_log`、完整离线/视觉/性能/长跑未验收；`T-INT-UI-01`/`T-INT-APPSWITCH-01` 等仍非完整通过，T-TODAY 逐项状态见 `docs/design/traceability/today.csv`。
 
 ## 10. 需求追溯
 

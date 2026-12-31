@@ -5,7 +5,7 @@
 
 ## 1. 范围与边界
 
-`core_ui` 的主题/字体/颜色/安全区与 v1 共享控件，供 APP/Shell 组合使用，不负责 APP 业务布局。系统固定主题自 3e 起为 **Nocturne 深色主题**（真黑 AMOLED 底、蓝黑表面、细描边、低饱和冰蓝强调）；不含运行时主题切换、Today 四套样式、Today 专用数字字体/天气图标、图片/图标资源系统、通用数据绑定、动作/控制面或产品 APP。Today 是一份独立的产品设计（`docs/apps/today/`），其四种风格后续按 Today 设计实现，3e 不修改其色板或 SVG。所有控件只能在 UI 任务创建/更新，只能操作传入的 parent 子树，不创建任务/定时器、不修改全局 screen/主题/系统对象。
+`core_ui` 的主题/字体/颜色/安全区与 v1 共享控件，供 APP/Shell 组合使用，不负责 APP 业务布局。系统固定主题自 3e 起为 **Nocturne 深色主题**（真黑 AMOLED 底、蓝黑表面、细描边、低饱和冰蓝强调）；不含运行时主题切换、Today 四套样式、Today 专用数字字体/天气图标、图片/图标资源系统、通用数据绑定、动作/控制面。Today 已按独立设计实现（`docs/apps/today/`，2026-12-31）；其四种风格、8 个私有字体、14 种矢量天气图标由 Today 私有实现，不进入共享 UI Kit，也不修改 `core_ui` 字体/主题。所有控件只能在 UI 任务创建/更新，只能操作传入的 parent 子树，不创建任务/定时器、不修改全局 screen/主题/系统对象。
 
 ## 2. 公共头与 LVGL 边界
 
@@ -101,4 +101,4 @@ void nomi_status_set_text(lv_obj_t *status, const char *text);
 - 目标设备（T-COMP-UI-02）：`smoke` Nocturne gallery 在安全圆内显示 eyebrow `框架自检 · UI KIT`、`诺米`、卡片内 `62%` 圆头进度环/`问候语`/`Nomi online`、冰蓝胶囊 `点我` + `点击: 0`、READY 图标 + `组件就绪`；真黑背景、蓝黑卡片 + 1px 描边、冰蓝强调、无缺字/重叠/溢出/花屏；点击 `点我` 后计数更新并记录 `tap count`；重启恢复 `smoke` 与既有配置；无 panic/WDT/错误。设备验收由用户目视/触摸确认；用户未接受视觉时不得合并。3e 用户反馈为“先目前这样……继续下一轮计划”，即保留当前 Nocturne 视觉并继续后续计划，同时保留已完成的 Today 设计供后续按其设计实现。
 - 3d 实测（ESP32-S3，固件 `4993e51`，历史）：镜像 `0xc1520`（余量 0x53eae0/87%），DIRAM 206405/341760（60.39%）；5 个 4bpp 字体对象约 158KB rodata；`stack_hwm=1300`、`heap_free=7383432`、`psram_free=7205692`（较 3c 少约 96KB，字体/rodata 经 `SPIRAM_RODATA` 映射）、`tap count=1..4`；重启恢复。原始日志仅本机 `/tmp`。
 - 3e 实测（ESP32-S3；初始验证固件 `326545b`，评审修复后最终固件 `075b1ce`）：镜像 **992352 字节 / 0xf2460**（factory 余量 `0x50dba0`/84.23%），DIRAM 206405/341760（60.39%）；5 个 8bpp/kerning 字体对象合计 **357533 字节**（body 39493、caption 31977、h1 173172、label 40759、title 72132）；`ui stats`：`stack_hwm=1300`、`heap_free=7183592`、`psram_free=7005852`（较 3d 少 199840 字节，因 8bpp 字体经 `SPIRAM_RODATA` 映射）、`flushes` 2→6、`tap count=1`（`326545b`）；初始重启恢复 `restored current=smoke`、`greeting already applied`、无 panic/WDT/错误；最终 `075b1ce` 仅修正 gallery card `pad_all` 1px，重新刷写后 `/tmp/nomi-3e-device-3.log`/`-4.log` 确认启动/重启恢复、资源相同，触摸路径未改；未擦除 NVS/data。原始日志仅本机 `/tmp`。
-- 未实现/后续：运行时主题切换与 Today 四风格（按 Today 设计后续实现）、Today 专用 98px/26px 数字字体与天气图标、完整 Today 汉字集、启动器/系统页面 UI、多 APP 切换、按键 indev/手势系统、动画/滚动性能优化、网络/时间/天气、动作/控制面、`core_log`、完整并发压力、2d-b 断电注入。本规范不声称 Today 或 Step 3 全量完成。
+- 未实现/后续：运行时主题切换与共享四风格（Today 已以私有资源实现四风格/98px/26px 等专用字体/天气图标，见 `docs/apps/today/`）、启动器/系统页面 UI、多 APP 切换、按键 indev/手势系统、动画/滚动性能优化、动作/控制面、`core_log`、完整并发压力、2d-b 断电注入。Today 实现/部分真机验证状态见其设计目录与 07 §4；本规范不声称 Today 或 Step 3 全量完成。

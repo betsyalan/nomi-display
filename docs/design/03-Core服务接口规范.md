@@ -5,6 +5,7 @@
 > 修订（2026-12-30）：枚举选项值允许大小写 ASCII；STRING max_length 为 1..1024；补充内部 schema/单值校验辅助函数。
 > 修订（2026-12-30）：补充 `core_storage` 公共 APP 文件 API 的错误/配额/读写删语义、内部运行时配置与后端扩展。
 > 修订（2026-12-31）：实现 core_config 注册/读取/patch/listener、cJSON 编解码与 NVS/受管 `config.json` 持久化主机层；枚举选项值允许 `/`（时区）；补充版本只读/回退、错误优先级与内部 NVS/文件辅助口径。
+> 修订（2026-12-31）：Today 已实现（使用公开 Core/SDK 与天气快照 validity）；记录 `core_ui` CO5300 RGB565 线上字节序修复；`weather_units` 由 Today 展示层转换。
 
 本文中的结构体/函数签名是**接口契约草案**，最终签名在 Phase 0 冻结。任何破坏兼容的修改必须升 API/协议/数据版本并更新测试。
 
@@ -126,6 +127,8 @@ esp_err_t core_ui_scope_post(core_ui_scope_t *scope, core_ui_cb_t cb, void *arg)
 
 **实现状态（3c，2026-12-31）**：已新增 `core_ui_screen_info()`（固定 466×466 圆屏、内容安全矩形 `(43,43,380,380)`，来自 Today UI 设计安全圆半径 190px 的初始固定基线）与内部 `core_ui_root_create/destroy`（仅 UI 任务、全屏 466×466 黑色根容器）。目标端 `ui` 任务（栈 8192、优先级 5、核 1；绑定 UI 任务身份；每帧 `on_frame` + `lv_timer_handler()`；订阅 TWDT 并喂狗；`core_ui_start` 等待初始化结果，15 s 超时）、CO5300 QSPI 显示（CS=12、PCLK=38、D0..D3=4..7、RST=39、SPI2_HOST、40 MHz、列偏移 6、亮度 100；LVGL 9.4.0 RGB565 全屏渲染、PSRAM 全屏帧缓冲 + 12 行内部 DMA 分块、200 ms 单块超时、始终 `lv_display_flush_ready`）、CST9217 I²C 触摸（端口 1、SCL=14、SDA=15、400 kHz、地址 0x5A、RST=40、INT=11；初始 `swap_xy=false, mirror_x=true, mirror_y=true`）与真实 UI 任务已在 ESP32-S3 真机验证（`smoke` 测试 APP；日志/资源/用户确认见 07 §4 与 3c 计划）。公开 `nomi/ui.h` 只前置声明 `lv_obj_t`（LVGL 9 `_lv_obj_t`），LVGL 头只出现在目标源文件，主机测试保持 LVGL-free。`app_ctx_root`/根容器在 App Shell 的创建/销毁/失败清理由主机测试覆盖。**3c 未实现**：`core_ui_font/color` 主题字体/颜色角色、共享 UI Kit、CJK 字体、启动器/系统页面 UI、旋转/局部刷新/PPA 优化、`app_post_ui` 从非 UI 任务到 APP 的直接设备路径（3b 主机覆盖；3c 设备覆盖配置 listener→作用域→`on_config`）、`core_log`、动作/控制面/网络/时间/天气、完整并发压力；仍不声称 Step 3 全量完成。
 
+**实现状态（Today，2026-12-31）**：Today 仅通过 `app_sdk` 与公开 Core 头使用 `core_ui`（`app_ctx_root`/LVGL 自身视图）、`core_time`、`core_config`、`core_weather` 和 `nomi/weather.h` 的 `has_humidity`/`has_wind_speed`（见 §6.1）；不读天气缓存文件、不写配置/自有状态、不直接调用 `core_net`。`core_ui` 目标显示在 Today 真机校准中发现并修复 **CO5300 QSPI RGB565 线上字节序**问题：`ui_display_esp.c` 的 `display_flush_cb` 原先按本机 little-endian 复制像素，导致抗锯齿灰边出现彩色杂点/假性锯齿；现复制到 DMA tile 时逐像素 `__builtin_bswap16` 按大端 wire order 发送（提交 `a293765`），修复后文字/图标边缘光滑（用户确认）。该修复只属于显示适配层，不含 Today 业务分支。Today 的 `weather_units` 展示层换算（°C/°F、km/h/mph）不回写 Core 快照/缓存；Core 仍统一 SI。
+
 ### 2.2 共享 UI Kit（v1 范围）
 
 提供可复用的 C/LVGL 封装，至少覆盖：文本/标签样式、按钮（触摸与按键焦点）、列表/滚动容器、卡片/面板、进度环、图标/状态占位、加载/错误/空状态。控件必须：
@@ -137,7 +140,7 @@ esp_err_t core_ui_scope_post(core_ui_scope_t *scope, core_ui_cb_t cb, void *arg)
 
 具体函数签名在 Phase 0 的 UI PoC 后冻结，并补充到本规格/独立 UI 控件文档；在这之前不得在代码中把未冻结的示意签名当作最终契约。
 
-**实现状态（3e）**：v1 共享控件（label/button/card/list/progress ring/status）已实现并真机验证；3e 更新 Nocturne 12 色、8bpp/kerning 字体、控件视觉与 READY 状态；签名/行为/线程和主题/字体值以 [11-共享UI-Kit规范](11-共享UI-Kit规范.md) 为冻结契约。仍未实现 Today 专用数字字体/天气图标、动画、运行时主题切换/四风格（按 Today 设计后续实现）、启动器/系统页面和产品 APP。
+**实现状态（3e）**：v1 共享控件（label/button/card/list/progress ring/status）已实现并真机验证；3e 更新 Nocturne 12 色、8bpp/kerning 字体、控件视觉与 READY 状态；签名/行为/线程和主题/字体值以 [11-共享UI-Kit规范](11-共享UI-Kit规范.md) 为冻结契约。Today 专用数字字体/天气图标已由 Today 组件私有实现（不进入共享 UI Kit，见 `docs/apps/today/`）；动画、运行时主题切换/四风格（按 Today 设计后续实现）、启动器/系统页面仍未实现。
 
 ## 3. `core_time`
 
@@ -556,12 +559,14 @@ https://wis.qq.com/weather/common?source=pc&weather_type=observe%7Cforecast_24h&
 
 - `/data/weather/cache.json` 由 `weather_cache_encode/decode` 编解码，≤8 KiB；经 `core_storage_weather_cache_load/write` 受管原子路径读写，使用独立 8 KiB verify 缓冲，写入前要求 `/data` 空闲 ≥ 缓存长度 + 64 KiB；不直接访问 FATFS。缓存位置与当前配置经纬度差 ≤1e-6 度才加载（运行时位置变更使用同一容差）；provider 不同但位置匹配可作为最后有效数据；损坏/版本不支持/位置失配丢弃；`available=true` 且 `fresh` 由 `time_valid && now < valid_until` 动态计算（get_snapshot 与订阅回调均按当前时间计算）；缺失可选字段写为省略，不写 NaN/Infinity/null；`humidity_pct=0`/`wind_speed_kmh=0` 的显式值与未知值通过快照/缓存的 `has_humidity`/`has_wind_speed` 区分（0 是合法值）；位置名 UTF-8 安全截断到 63 字节（不产生半个码点）；缓存解码对时间戳上界 253402300799（9999-12-31 UTC）与 JSON 嵌套深度 8 做拒绝。设备验证已确认腾讯缓存跨重启加载；Open-Meteo 缓存写入未单独回读验证。
 - 刷新条件：`weather_enabled=true`、位置已设置、`core_net` 为 `GOT_IP && ip_ready`、系统时间有效；不满足分别报告 `LOCATION_UNSET`/`WAITING_NETWORK`/`WAITING_TIME`（同一错误状态不重复发布相同快照），不发起 HTTP。周期取 `weather_refresh_minutes`（10..180，默认 30）；失败退避 1/5/15 分钟封顶，成功后重置；手动刷新合并进行中的请求；provider/refresh/enabled/仅位置名变化都会递增 generation，使在途旧响应丢弃（仅位置名变化保留刷新计时），缓存写入前再次检查 generation；成功先更新内存和 `valid_until`，再写缓存，缓存失败保留快照并置 `STORAGE`；失败保留最后有效快照及缓存并置相应错误。若配置在缓存编码/写入的锁外窄窗口内变化，旧位置缓存可能被短暂写入，下次启动按位置失配丢弃；不把该窗口描述为完全消除。
-- `core_weather_get_snapshot` 非阻塞复制快照，`request_refresh` 非阻塞；订阅仅 UI 任务，最多 8 个，绑定 scope cleanup/cancel，回调在 UI 任务且不在服务锁内执行，可合并中间快照；scope 销毁自动终止订阅；`unsubscribe` 返回后不再启动新回调。`weather_units` 目前不参与 4c 计算/缓存，快照与缓存统一 °C/km/h。
+- `core_weather_get_snapshot` 非阻塞复制快照，`request_refresh` 非阻塞；订阅仅 UI 任务，最多 8 个，绑定 scope cleanup/cancel，回调在 UI 任务且不在服务锁内执行，可合并中间快照；scope 销毁自动终止订阅；`unsubscribe` 返回后不再启动新回调。`weather_units` 不参与 4c 计算/缓存，Core 快照与缓存统一 °C/km/h；Today 自 2026-12-31 起在展示层按 `weather_units` 转换（不重新请求、不回写快照）。
 - 目标 `weather` 任务的 TWDT 校准：4c 真机 Open-Meteo TLS 证书校验约 8.6 s，超过原 5 s 基线；按 ARC-29 将全局 TWDT 校准为 15 s，并在 HTTP、缓存 load/write 前后与主循环前后喂狗；未禁用 TWDT。当前 `sdkconfig.defaults` 未启用 `CONFIG_ESP_TASK_WDT_PANIC`，TWDT 触发时仍输出任务/回溯日志而非自动 panic；panic/复位行为待后续 Phase 0 校准。
 - 解析健壮性：解析 Open-Meteo/腾讯/BigDataCloud 响应与加载缓存前先做独立 JSON 嵌套深度检查（上限 8，跳过字符串/转义），避免 8 KiB 任务栈上 cJSON 递归过深；`utc_offset_seconds` 缺失/非法时 `observed_at=0`（未知），daily 首项为 null 时对应温度为 NAN；HTTP 的 8000 ms 是 `core_net` 的 socket/读取超时而非整事务墙钟上限，慢速滴流可能超过 15 s TWDT（`core_net` 既有局限，4c 未增加总 deadline；TWDT panic 未启用时表现为日志/任务占用）。
 - 主机验证：CTest 30/30（`test_core_weather_parse`/`provider`/`service`/`config`，以及扩展的 `test_core_ui_scope`/`test_core_weather_service`/`test_app_sdk`），ASan/UBSan 30/30、Python 45、门禁 5/5。设备验证：ESP32-S3 真实 Open-Meteo 与腾讯均成功、缓存重启加载、默认位置未设置不请求、无 panic/WDT/错误；未验证 auto 真实回退、强制 provider 失败、TLS/断网/时间无效等待、定时刷新/退避/手动刷新合并的设备负向路径；`T-INT-WEATHER-01` 保持部分覆盖。Today UI/控制面/`core_log` 不在 4c 范围。
 
 **4c fresh 评审修复（2026-12-31）**：评审结论 0 Critical / 5 Important / 8 Minor；Important 修复为：订阅每次 publish 更新最新待投递快照且队列满后重试、回调 `fresh` 动态计算、scope/退订不再在释放后写调用方存储、`unsubscribe` UI 任务校验与 scope 错误传播、JSON 嵌套深度上限 8。Minor 处理包括位置容差统一、缓存 0 值 has 标志、位置名变化 generation、等待状态去重发布、缺失 offset 与 daily null、时间戳上界、UTF-8 截断回归、文档校准/慢速滴流说明；`core_net` 整事务 deadline 与历史章节旧措辞保留为后续事项。**
+
+**Today 使用与验证（2026-12-31）**：Today 通过 `core_weather_get_snapshot` 读取快照、`app_weather_subscribe` 订阅 UI 任务回调，使用 `has_humidity`/`has_wind_speed` 区分缺失与合法 0；`weather_enabled=false` 隐藏整个天气块，`available=false` 显示占位与 `--`，`available=true` 保留数据并按 `last_error`/`fresh`/时间有效性显示状态（详见 `docs/apps/today/功能设计.md` §3.3）。目标构建后主机 CTest **31/31**（新增 `test_today_model` 7 函数，扩展 `test_core_weather_service` 断言语义）、ASan/UBSan **31/31**、Python **46**；真机最终干净固件 sha256 `e73078e4698aa8124e8dcb9f935f0670c89f7b719e06d8baec90f5d96fadc94f`、镜像 `0x196360`、DIRAM `261073/341760`，自测真实 Open-Meteo 通过订阅显示（`provider=2 cond=4 temp=5 min=3 max=12 hum=82 has_hum=1 wind=18 has_wind=1`），无 panic/WDT/错误。4c 的其他设备负向路径（auto 真实回退/强制 provider 失败/TLS 负向/断网/时间无效等待/刷新退避合并）仍未验证；`T-INT-WEATHER-01` 保持部分覆盖。
 
 ## 7. `core_storage`
 
