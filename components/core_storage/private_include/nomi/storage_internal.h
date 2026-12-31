@@ -14,6 +14,7 @@
 #define CORE_STORAGE_APP_QUOTA_FILES 64u
 #define CORE_STORAGE_DATA_RESERVE_BYTES (64u * 1024u)
 #define CORE_STORAGE_APP_CONFIG_FILE_MAX (16u * 1024u)
+#define CORE_STORAGE_WEATHER_CACHE_MAX (8u * 1024u)
 #define CORE_STORAGE_NVS_NAME_MAX 15u
 #define CORE_STORAGE_NVS_KEY_MAX 15u
 #define CORE_STORAGE_NVS_BLOB_MAX (8u * 1024u)
@@ -81,6 +82,16 @@ esp_err_t core_storage_app_config_write(const char *app_id, const void *data,
                                         size_t len,
                                         core_storage_validate_fn_t validate,
                                         void *validate_ctx);
+
+esp_err_t core_storage_weather_cache_load(core_storage_validate_fn_t validate,
+                                          void *validate_ctx, void *out_buf,
+                                          size_t out_capacity, size_t *out_len,
+                                          core_storage_recovery_source_t *out_source);
+esp_err_t core_storage_weather_cache_write(const void *data, size_t len,
+                                           core_storage_validate_fn_t validate,
+                                           void *validate_ctx);
+
+const core_storage_backend_t *core_storage_active_backend(void);
 
 typedef struct {
     const core_storage_backend_t *backend;

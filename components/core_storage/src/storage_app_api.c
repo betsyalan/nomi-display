@@ -9,6 +9,11 @@
 static core_storage_config_t g_storage;
 static bool g_configured;
 
+const core_storage_backend_t *core_storage_active_backend(void)
+{
+    return g_configured ? g_storage.backend : NULL;
+}
+
 static bool backend_valid(const core_storage_backend_t *backend)
 {
     return backend != NULL && backend->file_size != NULL

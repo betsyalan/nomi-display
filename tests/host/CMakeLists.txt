@@ -59,6 +59,13 @@ nomi_add_host_test(test_core_storage_config_file
   ../../components/core_storage/src/storage_managed_file.c
   ../../components/core_storage/src/storage_path.c
   ../../components/core_storage/src/storage_app_api.c)
+nomi_add_host_test(test_core_storage_weather_cache
+  test_core_storage_weather_cache.c
+  fake_storage_backend.c
+  ../../components/core_storage/src/storage_managed_file.c
+  ../../components/core_storage/src/storage_path.c
+  ../../components/core_storage/src/storage_app_api.c
+  ../../components/core_storage/src/storage_weather_cache.c)
 nomi_add_host_test(test_core_storage_target_dir_stats
   test_core_storage_target_dir_stats.c)
 nomi_add_host_test(test_core_config_json
