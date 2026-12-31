@@ -22,6 +22,13 @@
 #define WEATHER_TASK_CORE 0
 #define WEATHER_LOOP_MS 1000u
 
+static void weather_wdt_reset(void)
+{
+    if (esp_task_wdt_status(NULL) == ESP_OK) {
+        (void)esp_task_wdt_reset();
+    }
+}
+
 static portMUX_TYPE s_weather_lock = portMUX_INITIALIZER_UNLOCKED;
 static bool s_started;
 static TaskHandle_t s_task;
@@ -70,21 +77,32 @@ static esp_err_t weather_cache_load(void *ctx, uint8_t *buf, size_t cap,
 {
     (void)ctx;
     core_storage_recovery_source_t source = CORE_STORAGE_RECOVERY_SOURCE_NONE;
-    return core_storage_weather_cache_load(weather_cache_validate, NULL, buf, cap,
-                                           out_len, &source);
+    weather_wdt_reset();
+    esp_err_t error = core_storage_weather_cache_load(weather_cache_validate,
+                                                      NULL, buf, cap, out_len,
+                                                      &source);
+    weather_wdt_reset();
+    return error;
 }
 
 static esp_err_t weather_cache_write(void *ctx, const uint8_t *data, size_t len)
 {
     (void)ctx;
-    return core_storage_weather_cache_write(data, len, weather_cache_validate,
-                                            NULL);
+    weather_wdt_reset();
+    esp_err_t error = core_storage_weather_cache_write(data, len,
+                                                       weather_cache_validate,
+                                                       NULL);
+    weather_wdt_reset();
+    return error;
 }
 
 static esp_err_t weather_http_get(void *ctx, core_net_http_get_t *io)
 {
     (void)ctx;
-    return core_net_http_get(io);
+    weather_wdt_reset();
+    esp_err_t error = core_net_http_get(io);
+    weather_wdt_reset();
+    return error;
 }
 
 static bool weather_is_ui_task(void *ctx)
@@ -128,9 +146,12 @@ static void weather_task_main(void *arg)
     (void)arg;
     bool wdt = esp_task_wdt_add(NULL) == ESP_OK;
     while (true) {
+        if (wdt) {
+            weather_wdt_reset();
+        }
         (void)core_weather_service_step();
         if (wdt) {
-            esp_task_wdt_reset();
+            weather_wdt_reset();
         }
         vTaskDelay(pdMS_TO_TICKS(WEATHER_LOOP_MS));
     }
