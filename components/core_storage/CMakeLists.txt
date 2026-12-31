@@ -5,6 +5,7 @@ idf_component_register(
         "src/storage_path.c"
         "src/storage_app_api.c"
         "target/nvs_target.c"
+        "target/storage_target.c"
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "private_include"
     REQUIRES core_common
