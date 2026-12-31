@@ -20,7 +20,9 @@
 
 - `nomi/errors.h`：错误码（`core_common`）；
 - `nomi/config.h`：`core_config_setting_t` 等 schema 类型与核心/APP 配置只读接口；
-- `nomi/ui.h`：主题/字体/安全区/UI 投递与作用域；
+- `nomi/ui.h`：纯 C 的角色枚举/屏幕安全区/UI 投递与作用域（保持 LVGL-free）；
+- `nomi/ui_theme.h`（3d）：包含 `lvgl.h`，`core_ui_font`/`core_ui_color` 主题角色查询（目标/APP）；
+- `nomi/ui_widgets.h`（3d）：包含 `lvgl.h`，v1 共享控件（label/button/card/list/progress ring/status，契约见 [11](11-共享UI-Kit规范.md)）；`app_sdk.h` 仍只包含 `nomi/ui.h`；
 - `nomi/weather.h`、`nomi/time.h`、`nomi/storage.h`、`nomi/log.h`：Core 服务公开 API。
 
 APP 自己的私有头只能放在 `components/apps/<id>/` 的私有 include 目录；不得被其他 APP/Core include（见 01 ARC-01/05）。
@@ -279,6 +281,13 @@ const app_descriptor_t today_app = {
 - **`smoke` 测试 APP 与临时自检**：`components/apps/smoke` 的 `smoke_app`（`id="smoke"`，`version="0.1.0"`，settings_version 1，唯一 STRING 设置 `greeting` 默认 `Nomi`、max_length 32）只使用 `app_ctx_root`/公开 SDK/LVGL，在根内绘制 ASCII 测试 UI（`Nomi`/`App Shell | LVGL 9`/greeting/`Tap me`/`Taps: N`/`UI task: OK`），点击递增计数并记录 `nomi.app.smoke: tap count=<n>`；`on_config` 读取并更新 greeting；不创建任务/定时器、不删除根。`main/target_selfcheck.c` 是 3c 临时启动自检（读取 `smoke.greeting`，必要时 patch 为 `Nomi online`，已相等则跳过），不属于 Core/Shell，待控制面落地后移除。2d-a `main/target_selftest.c` 保留但不再编译/运行。
 - **真机验证（2026-12-31，ESP32-S3，NVS/data 未擦除）**：固件提交 `0d122ca`；启动日志显示 8 MB PSRAM、CO5300 显示与 CST9217 触摸就绪、`smoke activate root=... ui_task=1`、`shell ready active=smoke`；配置 `on_config` 经 UI 作用域送达（临时触发 `greeting patched generation=2/3` → `on_config greeting=Nomi online!`/`Nomi online`）；重启后 `restored current=smoke`、`greeting already applied`；用户确认屏幕显示与 `Tap me` 触摸计数变化；日志 `tap count=1..12`，无 panic/WDT/错误；资源 `stack_hwm=1300`/`heap_free=7479760`/`psram_free=7302016`。详见 01 §3.5、07 §4 与 3c 计划。
 - **未实现/后续**：主题/字体/颜色角色、共享 UI Kit、CJK 字体、启动器/系统页面 UI、`app_post_ui` 从非 UI 任务到 APP 的设备路径（3b 主机已覆盖；3c 真机覆盖配置 listener→作用域→`on_config` 的跨任务路径）、天气订阅、`action_work`/动作超时与重试、控制面 `app.*`、管理中心、`core_log`、并发锁/跨任务安全、完整并发压力与产品 APP（Today 等）。3c 不声称 Step 2/3 或产品固件完成；`T-INT-UI-01`、`T-INT-APPSWITCH-01`（完整切换/启动器）等仍为 planned/后续。
+
+## 9.4 实现状态（3d，2026-12-31）
+
+- **主题/字体/颜色与 v1 UI Kit 已实现并真机验证**：新增 `nomi/ui_theme.h`（`core_ui_font`/`core_ui_color`，包含 LVGL）与 `nomi/ui_widgets.h`（`nomi_label_create`/`nomi_button_create`/`nomi_card_create`/`nomi_list_create`/`nomi_progress_ring_create`/`nomi_status_create` 及 setter）；`nomi/ui.h` 只新增纯 C 的 `core_ui_font_role_t`/`core_ui_color_role_t` 枚举并保持 LVGL-free，`app_sdk.h` 仍只包含 `nomi/ui.h`。固定 Classic 主题（8 色/5 字体角色，Noto Sans SC OFL-1.1 子集，字形/授权/生成脚本见 `components/core_ui/fonts/`）；签名/行为/线程/资源见 [11-共享UI-Kit规范](11-共享UI-Kit规范.md)。
+- **`smoke` 测试 APP** 改为中文主题/UI Kit gallery（list/card/progress ring/labels/button/status），保留 `greeting` 配置、`on_config`、点击计数日志与 descriptor；仍不是产品 APP，也没有 Today/launcher/产品 APP。
+- **验证**：主机 CTest 18/18（`test_core_ui_theme` 2 函数）、ASan/UBSan 18/18、Python 44（`test_ui_font_glyphs` 覆盖 OFL/README、源字符串字形子集与 5 字体码点）；目标镜像 0xc1520/余量 87%、DIRAM 60.39%；ESP32-S3 真机（固件 `4993e51`，未擦除 NVS/data）验证中文 `诺米/框架自检/进度/62%/Nomi online/点我/点击/组件就绪` 无缺字、主题色/卡片/进度环/状态、按钮触摸（`tap count=1..4`）、重启 `restored current=smoke`/`greeting already applied`、无 panic/WDT；`stack_hwm=1300`、`heap_free=7383432`、`psram_free=7205692`（字体 rodata 约 96KB 经 SPIRAM_RODATA 映射，3c→3d 预期变化）。用户已确认中文/显示/触摸正常。详见 07 §4 与 3d 计划。
+- **未实现/后续**：运行时主题切换/Today 四风格、Today 专用数字字体/天气图标/完整汉字集、启动器/系统页面 UI、多 APP 切换、按键 indev/手势、动画/滚动性能、网络/时间/天气、动作/控制面、管理中心、`core_log`、完整并发压力、2d-b 断电注入；`T-INT-UI-01`/`T-INT-APPSWITCH-01` 等仍为 planned/后续。3d 不声称 Today 或首期完成。
 
 ## 10. 需求追溯
 

@@ -1,6 +1,6 @@
 # 主题/字体/颜色与共享 UI Kit（v1）（3d） Implementation Plan
 
-> 评审/执行状态：已获用户确认（2026-12-31），按 `executing-plans` 本地内联执行；结果见提交历史与最终验证报告。
+> 评审/执行状态：已获用户确认（2026-12-31），已按 `executing-plans` 本地内联完成 Task 1–4 实现、字体生成、构建与设备真机验证（2026-12-31）；fresh whole-branch 评审/合并/远端状态见最终报告与账本。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；计划确认后才执行。
 
 **Goal:** 完成 Step 3 剩余的主题/字体/颜色/安全区与共享 UI Kit 基础：固定 Classic AMOLED 主题、`core_ui_font`/`core_ui_color` 角色、OFL 中文字体子集、v1 共享控件（label/button/card/list/progress ring/status placeholder），把 `smoke` 测试 APP 更新为中文主题/组件 gallery，并在 ESP32-S3 设备上验证字体/颜色/控件显示与触摸。
@@ -234,6 +234,16 @@
 - [ ] **Step 2: Full verification** — 主机 CTest 18/18、ASan/UBSan 18/18、Python 44、`run_all.py --base <base> --head HEAD` 5/5、目标构建 + size、`git diff --check`（排除 cjson）、`check_links.py`/`check_traceability.py`/字形测试；若设备验收后改代码须重建重刷复验。
 - [ ] **Step 3: Fresh whole-branch review** — 只读评审范围从 main 基线到 HEAD，核对 Review Focus 全部条目（LVGL 头边界、字形/授权/覆盖、主题/控件行为/线程/所有权、设备证据与文档如实性、构建/资源）；Critical/Important TDD 修复并回归（必要时重刷）；Minor 记录。
 - [ ] **Step 4: Merge/push/CI** — `git merge --ff-only` 到 `main`，在 main 复跑全量验证；推送 `origin/main`；轮询 GitHub API 记录 `design-guards`（期望 success）与 `host-tests`（已知 2c Linux 构建失败按用户指示不调查，记录 run 链接）；更新账本与最终报告。
+
+## Execution Results（2026-12-31）
+
+- **提交**：`2cd7cee`（Task 1 主题角色枚举/纯 C 表/`test_core_ui_theme`）、`70faf67`（Task 2 Noto Sans SC 字体子集/OFL/字形测试/生成脚本）、`cd56732`（Task 3 `nomi/ui_theme.h`/`nomi/ui_widgets.h` 与目标实现）、`4993e51`（Task 4 `smoke` 中文主题/UI Kit gallery）；文档同步与评审修复提交见分支后续提交。
+- **主机/工具验证**：CTest **18/18**（新增 `test_core_ui_theme` 2 函数：8 色 RGB/5 字号/无效角色）；ASan/UBSan **18/18**；Python **44**（新增 `test_ui_font_glyphs`：OFL/README、源字符串字形子集、5 个生成字体码点覆盖）；`check_links.py`/`check_traceability.py` 通过；`git diff --check -- . ':(exclude)components/cjson'` 干净。
+- **字体/授权**：Noto Sans SC（OFL-1.1，Google Fonts 可变字体，下载 SHA-256 `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`，17,772,300 字节）仅在本机 `/tmp` 使用、不提交；`scripts/tools/generate_ui_fonts.py` 用 fontTools 实例化 400/600 后经 `npx lv_font_conv@1.5.3` 生成 5 个 4bpp/no-compress 字体（caption 14 111K、body 16 134K、label_bold 16 139K、title 20 200K、h1 32 436K 源文件；编译对象约 158KB rodata；每个 223 字形）；`components/core_ui/fonts/{OFL.txt,README.md,ui_glyphs.txt,5 字体 .c}` 已提交。
+- **目标构建**：`nomi_display.bin` **0xc1520** 字节，factory 0x600000，余量 **0x53eae0（87%）**；DIRAM **206405/341760（60.39%）**；无 warning/error；`CONFIG_LV_USE_ARC=y`/`CONFIG_LV_USE_FLEX=y`/Montserrat 20 已生成确认；`nomi/ui.h` 保持 LVGL-free，`nomi/ui_theme.h`/`ui_widgets.h` 仅目标/APP 使用。
+- **设备验证**（`/dev/cu.usbmodem101`，**未擦除 NVS/data**；最终固件 `4993e51`）：`idf.py -B build/target -p /dev/cu.usbmodem101 flash` 写入 bootloader/partition/app 并 `Hash of data verified`。启动 `/tmp/nomi-3d-device-1.log`：App version `4993e51`、8 MB PSRAM、`CO5300/CST9217 ready`、`smoke activate root=... ui_task=1`、`shell ready active=smoke (restored current)`、`greeting already applied`、`tap count=1..4`、无 panic/WDT/错误；用户确认中文 `诺米/框架自检/进度/62%/Nomi online/点我/点击: 0/组件就绪` 无缺字/重叠/溢出，黑底主题/卡片/进度环/状态/按钮触摸正常；重启 `/tmp/nomi-3d-device-2.log`：`restored current=smoke`、`greeting already applied`、无错误。资源：`stack_hwm=1300`（字节口径）、`heap_free=7383432`、`psram_free=7205692`（较 3c 少约 96KB，因字体/rodata 经 `SPIRAM_RODATA` 映射到 PSRAM，属预期）、`flushes=1`（静态）/触摸后 22。原始串口日志仅本机 `/tmp`，不提交。
+- **执行裁决/边界**：`nomi/ui.h` 仅加纯 C 角色枚举并保持 LVGL-free，LVGL 类型函数放入 `nomi/ui_theme.h`，控件放入 `nomi/ui_widgets.h`（更新 03/02/11）；固定 Classic 主题，不做四风格运行时切换；字体采用 Google Fonts Noto Sans SC OFL，子集化、不提交源 TTF；`nomi_button_create` 的 `cb/user_ctx` 上下文随按钮 `LV_EVENT_DELETE` 释放，v1 只验证触摸（焦点标志保留但无硬件按键 indev）；状态占位无动画/定时器；`smoke` 仅替换 UI 渲染，descriptor/config/logs 不变；未删除/复制旧实现。
+- **未完成/后续**：Today/四风格/专用 98/26px 数字字体/天气图标/完整汉字、启动器/系统页面 UI、多 APP 切换、按键 indev/手势、动画/滚动性能、网络/时间/天气、动作/控制面、管理中心、`core_log`、完整并发压力、旋转/局部刷新/PPA、2d-b 断电注入。新增 `T-UNIT-UI-02`/`T-COMP-UI-02` 已覆盖本切片；`T-INT-UI-01`、`T-INT-APPSWITCH-01`、`T-INT-UI-THREAD-01`、`T-COMP-SCOPE-01` 仍 planned（部分覆盖）。3d 不声称 Step 3/Today/首期全量完成。
 
 ---
 

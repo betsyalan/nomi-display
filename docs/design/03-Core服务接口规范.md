@@ -115,10 +115,12 @@ esp_err_t core_ui_scope_post(core_ui_scope_t *scope, core_ui_cb_t cb, void *arg)
 
 - **API-08** UI 任务由 `core_ui` 创建并拥有；所有 LVGL 调用（除 `core_ui_scope_post`/查询类）必须在 UI 任务。`core_ui_scope_post` 必须非阻塞、可跨任务调用；队列满返回 `ESP_ERR_NOMI_QUEUE_FULL`；scope 已销毁返回 `ESP_ERR_NOMI_NOT_READY`。队列深度基线 32，单条投递不复制 `arg` 指向的数据。
 - **API-09** `core_ui_scope_destroy` 必须在 UI 任务调用，且必须在 APP `deactivate` 返回之后执行；销毁时丢弃该 scope 中尚未执行的回调并阻止后续投递。销毁后队列中遗留的 `arg` 指向的 APP 资源不由 Core 释放。
-- **API-10** 主题/字体/颜色/安全区由 `core_ui` 提供，APP 可以读取并组合；APP 不得修改全局主题/系统对象。修改字体/主题的来源为本地配置/系统页面（后续）；首期允许固定主题，但 API 形态保留。
+- **API-10** 主题/字体/颜色/安全区由 `core_ui` 提供，APP 可以读取并组合；APP 不得修改全局主题/系统对象。修改字体/主题的来源为本地配置/系统页面（后续）；首期允许固定主题，但 API 形态保留。（3d：`core_ui_font`/`core_ui_color` 及 v1 共享控件位于 `nomi/ui_theme.h`/`nomi/ui_widgets.h`（含 LVGL 类型，目标/APP 使用）；`nomi/ui.h` 只保留纯 C 角色枚举/屏幕信息/作用域并保持 LVGL-free；主题/字体值、控件签名与行为见 [11-共享UI-Kit规范](11-共享UI-Kit规范.md)。）
 - **API-11** UI 任务栈、LVGL 周期、刷新策略、对象预算为 Phase 0 测量项；任何驱动/控件不得在非 UI 任务创建 LVGL 对象或调用 LVGL API。
 
 **实现状态（3b，2026-12-31）**：`components/core_ui` 已实现 `core_ui_is_ui_task`、`core_ui_scope_create/destroy/post` 与内部 `core_ui_scope_process`。队列深度 32，非阻塞 FIFO；公开 `core_ui_scope_t *` 为单调不复用不透明句柄 token，内部队列数据单独分配/按 token 查表，使旧句柄在分配器复用后仍返回 `NOT_READY`（防 ABA）；满队列 `ESP_ERR_NOMI_QUEUE_FULL`，scope 已销毁/未就绪 `ESP_ERR_NOMI_NOT_READY`，无效参数 `ESP_ERR_NOMI_VALIDATION`；销毁丢弃待处理回调且不执行；内部端口提供锁与 UI 任务身份（主机 pthread、目标 FreeRTOS spinlock/task handle），`core_ui_port_bind_ui_task()` 已由 3c 真实 UI 任务调用（见下）。3b 时未实现的 `core_ui_screen_info`、LVGL/显示/触摸驱动、真实 UI 任务、`app_ctx_root` 已由 3c 完成；主题/字体/颜色、共享控件、`core_log`、天气订阅等仍待后续。
+
+**实现状态（3d，2026-12-31）**：固定 Classic 主题、`core_ui_font`/`core_ui_color`（8 颜色/5 字体角色，RGB/字号见 11）、5 个 Noto Sans SC（OFL-1.1）字体子集（4bpp/no-compress，ASCII+基础 UI 字形，源 TTF 不提交/运行期不下载）与 v1 共享控件（`nomi_label_create`/`nomi_button_create`/`nomi_card_create`/`nomi_list_create`/`nomi_progress_ring_create`/`nomi_status_create` 及其 setter）已实现；`nomi/ui.h` 保持 LVGL-free，`nomi/ui_theme.h`/`nomi/ui_widgets.h` 才包含 LVGL；设备 `smoke` 中文主题/控件 gallery 已验证显示/触摸/无缺字（`T-COMP-UI-02`）。**3d 未实现**：运行时主题切换/Today 四风格、Today 专用 98/26px 数字字体/天气图标/完整汉字集、启动器/系统页面 UI、动画/滚动性能优化、按键 indev、网络/时间/天气、动作/控制面、`core_log`、完整并发压力/2d-b；本切片仍不声称 Step 3/Today 全量完成。
 
 **实现状态（3c，2026-12-31）**：已新增 `core_ui_screen_info()`（固定 466×466 圆屏、内容安全矩形 `(43,43,380,380)`，来自 Today UI 设计安全圆半径 190px 的初始固定基线）与内部 `core_ui_root_create/destroy`（仅 UI 任务、全屏 466×466 黑色根容器）。目标端 `ui` 任务（栈 8192、优先级 5、核 1；绑定 UI 任务身份；每帧 `on_frame` + `lv_timer_handler()`；订阅 TWDT 并喂狗；`core_ui_start` 等待初始化结果，15 s 超时）、CO5300 QSPI 显示（CS=12、PCLK=38、D0..D3=4..7、RST=39、SPI2_HOST、40 MHz、列偏移 6、亮度 100；LVGL 9.4.0 RGB565 全屏渲染、PSRAM 全屏帧缓冲 + 12 行内部 DMA 分块、200 ms 单块超时、始终 `lv_display_flush_ready`）、CST9217 I²C 触摸（端口 1、SCL=14、SDA=15、400 kHz、地址 0x5A、RST=40、INT=11；初始 `swap_xy=false, mirror_x=true, mirror_y=true`）与真实 UI 任务已在 ESP32-S3 真机验证（`smoke` 测试 APP；日志/资源/用户确认见 07 §4 与 3c 计划）。公开 `nomi/ui.h` 只前置声明 `lv_obj_t`（LVGL 9 `_lv_obj_t`），LVGL 头只出现在目标源文件，主机测试保持 LVGL-free。`app_ctx_root`/根容器在 App Shell 的创建/销毁/失败清理由主机测试覆盖。**3c 未实现**：`core_ui_font/color` 主题字体/颜色角色、共享 UI Kit、CJK 字体、启动器/系统页面 UI、旋转/局部刷新/PPA 优化、`app_post_ui` 从非 UI 任务到 APP 的直接设备路径（3b 主机覆盖；3c 设备覆盖配置 listener→作用域→`on_config`）、`core_log`、动作/控制面/网络/时间/天气、完整并发压力；仍不声称 Step 3 全量完成。
 
@@ -133,7 +135,7 @@ esp_err_t core_ui_scope_post(core_ui_scope_t *scope, core_ui_cb_t cb, void *arg)
 
 具体函数签名在 Phase 0 的 UI PoC 后冻结，并补充到本规格/独立 UI 控件文档；在这之前不得在代码中把未冻结的示意签名当作最终契约。
 
-**实现状态（3c）**：共享 UI Kit 尚未实现；3c `smoke` 测试 APP 直接使用 LVGL + `core_ui_screen_info()`，`core_ui_font/color` 与控件签名仍待 UI PoC/后续计划冻结。
+**实现状态（3d）**：v1 共享控件（label/button/card/list/progress ring/status）已实现并真机验证；签名/行为/线程和主题/字体值以 [11-共享UI-Kit规范](11-共享UI-Kit规范.md) 为冻结契约。仍未实现 Today 专用数字字体/天气图标、动画、运行时主题切换/四风格、启动器/系统页面和产品 APP。
 
 ## 3. `core_time`
 
