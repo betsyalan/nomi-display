@@ -521,10 +521,42 @@ esp_err_t core_weather_unsubscribe(core_weather_sub_t *sub);        /* UI 任务
 ```
 
 - **API-26** `get_snapshot` 复制快照；无数据时返回 `ESP_OK` 且 `available=false`，用 `last_error` 表达原因（位置未设/等网络/等时间等）；不得返回管理中心数据，不得静默把错误显示为成功。`fresh` 在系统时间无效时不得标记为真（视为过期/未知）。
-- **API-27** 订阅回调由 `scope` 投递到 UI 任务；同一订阅的回调不得并发；允许合并/丢弃中间快照，保证至少最终状态（或最新状态）可达；回调指针只在回调期间有效；`unsubscribe` 返回后不得再启动该订阅的新回调（已开始的一次可完成）；scope 销毁自动取消订阅。`core_weather_sub_t` 的存储由调用方提供，注册/退订都在 UI 任务调用。
+- **API-27** 订阅回调由 `scope` 投递到 UI 任务；同一订阅的回调不得并发；允许合并/丢弃中间快照，保证至少最终状态（或最新状态）可达；回调指针只在回调期间有效；`unsubscribe` 返回后不得再启动该订阅的新回调（已开始的一次可完成）；scope 销毁自动取消订阅。`core_weather_sub_t` 的存储由调用方提供，注册/退订都在 UI 任务调用。4c 实现中公开结构体含 `void *node`/`uint32_t token` 两个私有字段，仅由 `core_weather` 维护；调用方必须零初始化并保持同一对象地址，不得读取或改写字段；`unsubscribe`/scope 清理后句柄字段清零，重复退订返回 `ESP_OK`。最多 8 个活动订阅；重复句柄返回 `ESP_ERR_NOMI_CONFLICT`，节点满返回 `ESP_ERR_NOMI_QUEUE_FULL`，非 UI 任务返回 `ESP_ERR_NOMI_NOT_READY`。
 - **API-28** 刷新策略：配置 `weather_enabled` 为 false 时不请求；`weather_provider=auto` 时按腾讯→失败回退 Open-Meteo；强制 provider 时只使用该源，失败显示错误而不静默换源（可显示 provider 状态）。刷新周期取 `weather_refresh_minutes`；失败采用有界退避（基线 1/5/15 分钟封顶，Phase 0 校准）；手动刷新合并进行中的请求；只有位置已设置、Wi-Fi/IP 可用且系统时间有效（TLS 校验需要）时才发起请求。失败保留最后有效缓存（`available=true`，按 `valid_until` 显示 stale，并置 `last_error`）；成功写入缓存（05）。
-- **API-29** 提供方适配器必须是 `core_weather` 私有实现；对上层只暴露归一化模型。适配器契约：输入经纬度/位置配置/超时/响应缓冲；输出归一化数据或明确错误；不直接调用 LVGL/APP 回调；不访问管理中心；请求 URL/请求头/字段解析/图标/天气码映射和证书依赖在天气实现规格（Phase 0 PoC）中冻结并验证，当前不把未核验的接口字段写入本规格。
+- **API-29** 提供方适配器必须是 `core_weather` 私有实现；对上层只暴露归一化模型。适配器契约：输入经纬度/位置配置/超时/响应缓冲；输出归一化数据或明确错误；不直接调用 LVGL/APP 回调；不访问管理中心；请求 URL/请求头/字段解析/天气码映射和证书依赖在天气实现规格（Phase 0 PoC）中冻结并验证。4c 已将核验后的 Open-Meteo、BigDataCloud、腾讯 `wis.qq.com` 端点/字段/头/超时/证书依赖冻结在 §6.2；测试夹具保存在 `tests/host/weather_fixtures.h`（合成/脱敏）。后续接口变更必须同步更新本规格、夹具与合同测试。
 - **API-30** 天气配置变化（位置/单位/提供方/刷新周期/开关）由 `core_config` listener 通知；位置变化后不得把旧位置缓存标记为新位置可用，应清空有效位置标记并等待新刷新；单位转换属于展示层/Core 约定，缓存统一存 SI/摄氏度。
+
+### 6.2 实现状态（4c，2026-12-31）
+
+`components/core_weather` 已实现 `nomi/weather.h`（公共模型与四个 API）、私有 `weather_parse.c`/`weather_cache.c`/`weather_provider.c`/`weather_service.c`/`weather_config.c` 与目标 `target/weather_task_esp.c`。组件依赖为 `REQUIRES core_common core_ui`，`PRIV_REQUIRES cjson core_net core_config core_storage core_time esp_timer`；`cjson` 仅用于私有解析/缓存编解码，不进入公开头；`app_sdk.h` 已转出 `nomi/weather.h` 并提供 `app_weather_subscribe/unsubscribe`，仍不转出 `nomi/net.h`。`weather` 任务为 8192 字节栈/优先级 3/核 0，订阅 TWDT 并在 HTTP 与缓存读写前后、主循环前后喂狗；目标在 `core_net_target_start()` 之后、`core_ui_start()` 之前启动天气服务。
+
+**提供方与请求冻结（4c）**：
+
+```text
+Open-Meteo:
+https://api.open-meteo.com/v1/forecast?latitude=<lat:%.4f>&longitude=<lon:%.4f>
+  &current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m
+  &daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto
+BigDataCloud 反查:
+https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=<lat:%.4f>&longitude=<lon:%.4f>&localityLanguage=zh
+腾讯:
+https://wis.qq.com/weather/common?source=pc&weather_type=observe%7Cforecast_24h&province=<percent-encoded>&city=<percent-encoded>
+```
+
+- 请求仅设置 `Accept: application/json`，`timeout_ms=8000`，响应缓冲上限 8192 字节；经 `core_net_http_get` 使用 HTTPS 证书包校验、禁重定向；不发送 API Key、`Referer`、`User-Agent` 或其他自定义头；日志不打印响应正文、URL 查询串或精确位置。
+- Open-Meteo 映射：`current.temperature_2m`（必填，°C）、`current.weather_code`（必填 WMO 整数，映射 `condition` 并存 `provider_condition_code`）、`current.relative_humidity_2m`（可选 0..100 整数）、`current.wind_speed_10m`（可选 0..500 km/h）、`current.wind_direction_10m`（可选 0..359 整数）、`daily.temperature_2m_max/min` 数组首项（可选，缺失为 NAN）；`current.time` 结合根 `utc_offset_seconds` 转为 UTC `observed_at`。
+- BigDataCloud 反查只保留在内存：`principalSubdivision` 作为 province，`city` 为空回退 `locality`，province 为空回退 city；两者均空则失败。`weather_location_name` 仅用于显示，不参与腾讯请求。
+- 腾讯映射：根 `status` 必须为 200；`data.observe.degree` 为必填温度；`humidity` 可选 0..100；`wind_power` 风级字符串映射 km/h、`wind_direction_name` 映射角度；`data.observe.weather` 与 `data.forecast_24h["0"].day_weather` 中文天气描述映射 `condition`；`day_weather_code` 优先、回退 `observe.weather_code` 存 `provider_condition_code`；`min_degree`/`max_degree` 为当天最低/最高；`observe.update_time` 按 UTC+8 解析为 `observed_at`。
+- 公开 `core_weather_provider_t` 仍只有 `NONE`/`TENCENT`/`OPEN_METEO`；内部 `weather_provider_setting_t` 另有 `AUTO`/`TENCENT`/`OPEN_METEO` 用于配置。`auto` 先完成 BigDataCloud 反查再请求腾讯，任一步失败才回退 Open-Meteo；强制 provider 不跨源；两端均失败返回最后的 Open-Meteo 错误。快照/缓存 `provider` 记录实际成功来源。
+- HTTP 错误映射：非 200/连接不可用/其他提供方错误（含响应容量不足）映射 `PROVIDER`，超时映射 `TIMEOUT`，响应空/超限/畸形/字段校验失败映射 `PARSE`，不支持设置映射 `UNSUPPORTED`，缓存写入失败映射 `STORAGE`。
+
+**缓存、刷新与订阅（4c）**：
+
+- `/data/weather/cache.json` 由 `weather_cache_encode/decode` 编解码，≤8 KiB；经 `core_storage_weather_cache_load/write` 受管原子路径读写，使用独立 8 KiB verify 缓冲，写入前要求 `/data` 空闲 ≥ 缓存长度 + 64 KiB；不直接访问 FATFS。缓存位置与当前配置经纬度差 ≤1e-6 度才加载；provider 不同但位置匹配可作为最后有效数据；损坏/版本不支持/位置失配丢弃；`available=true` 且 `fresh` 由 `time_valid && now < valid_until` 动态计算；缺失可选字段写为省略，不写 NaN/Infinity/null；位置名 UTF-8 安全截断到 63 字节。设备验证已确认真实缓存跨重启加载。
+- 刷新条件：`weather_enabled=true`、位置已设置、`core_net` 为 `GOT_IP && ip_ready`、系统时间有效；不满足分别报告 `LOCATION_UNSET`/`WAITING_NETWORK`/`WAITING_TIME`，不发起 HTTP。周期取 `weather_refresh_minutes`（10..180，默认 30）；失败退避 1/5/15 分钟封顶，成功后重置；手动刷新合并进行中的请求；配置变化递增 generation，旧响应被丢弃且不写缓存；成功先更新内存和 `valid_until`，再写缓存，缓存失败保留快照并置 `STORAGE`；失败保留最后有效快照及缓存并置相应错误。
+- `core_weather_get_snapshot` 非阻塞复制快照，`request_refresh` 非阻塞；订阅仅 UI 任务，最多 8 个，绑定 scope cleanup/cancel，回调在 UI 任务且不在服务锁内执行，可合并中间快照；scope 销毁自动终止订阅；`unsubscribe` 返回后不再启动新回调。`weather_units` 目前不参与 4c 计算/缓存，快照与缓存统一 °C/km/h。
+- 目标 `weather` 任务的 TWDT 校准：4c 真机 Open-Meteo TLS 证书校验约 8.6 s，超过原 5 s 基线；按 ARC-29 将全局 TWDT 校准为 15 s，并在 HTTP、缓存 load/write 前后与主循环前后喂狗；未禁用 TWDT。当前 `sdkconfig.defaults` 未启用 `CONFIG_ESP_TASK_WDT_PANIC`，TWDT 触发时仍输出任务/回溯日志而非自动 panic；panic/复位行为待后续 Phase 0 校准。
+- 主机验证：CTest 30/30（`test_core_weather_parse`/`provider`/`service`/`config`，以及扩展的 `test_core_ui_scope`/`test_core_weather_service`/`test_app_sdk`），ASan/UBSan 30/30、Python 45、门禁 5/5。设备验证：ESP32-S3 真实 Open-Meteo 与腾讯均成功、缓存重启加载、默认位置未设置不请求、无 panic/WDT/错误；未验证 auto 真实回退、强制 provider 失败、TLS/断网/时间无效等待、定时刷新/退避/手动刷新合并的设备负向路径；`T-INT-WEATHER-01` 保持部分覆盖。Today UI/控制面/`core_log` 不在 4c 范围。
 
 ## 7. `core_storage`
 

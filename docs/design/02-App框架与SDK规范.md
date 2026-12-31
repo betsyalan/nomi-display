@@ -24,7 +24,7 @@
 - `nomi/ui_theme.h`（3d 引入，3e 更新）：包含 `lvgl.h`，`core_ui_font`/`core_ui_color` Nocturne 12 色/5 字体角色查询（目标/APP）；
 - `nomi/ui_widgets.h`（3d 引入，3e 更新视觉并追加 READY）：包含 `lvgl.h`，v1 共享控件（label/button/card/list/progress ring/status，契约见 [11](11-共享UI-Kit规范.md)）；`app_sdk.h` 仍不包含 LVGL 头（4a 另转出 LVGL-free 的 `nomi/time.h`）；
 - `nomi/time.h`（4a）：`core_time_local_t`/`core_lunar_t`/`core_time_status_t`、`core_time_get_local/get_status/get_lunar/request_sync`；已由 `app_sdk.h` 转出，保持 LVGL-free；**4b 不转出 `nomi/net.h`**（API-19：网络仅供 Core/`core_weather` 使用，APP 不得直接调用）。
-- `nomi/weather.h`、`nomi/storage.h`、`nomi/log.h`：Core 服务公开 API（`nomi/weather.h` 待 `core_weather` 计划）。
+- `nomi/weather.h`（4c）：`core_weather_cond_t`/`provider_t`/`error_t`、`core_weather_snapshot_t`、`core_weather_sub_t`/`core_weather_cb_t`、`core_weather_get_snapshot/request_refresh/subscribe/unsubscribe`；已由 `app_sdk.h` 转出，保持 LVGL-free；`core_weather_sub_t` 由 APP 提供存储并保持地址不变（字段为 Core 私有，见 03 §6.2）。`nomi/storage.h` 已由 `app_sdk.h` 转出；`nomi/log.h` 仍待 `core_log` 计划。
 
 APP 自己的私有头只能放在 `components/apps/<id>/` 的私有 include 目录；不得被其他 APP/Core include（见 01 ARC-01/05）。
 
@@ -108,7 +108,7 @@ esp_err_t app_config_get_enum(const app_ctx_t *ctx, const char *key,
 typedef void (*app_ui_fn_t)(void *arg);
 esp_err_t app_post_ui(app_ctx_t *ctx, app_ui_fn_t fn, void *arg);
 
-/* 天气订阅（见 03 §6；回调在 UI 任务执行） */
+/* 天气订阅（4c 已实现；见 03 §6；回调在 UI 任务执行） */
 esp_err_t app_weather_subscribe(app_ctx_t *ctx, core_weather_cb_t cb,
                                 void *user_ctx, core_weather_sub_t *sub);
 esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
@@ -266,9 +266,9 @@ const app_descriptor_t today_app = {
 ## 9.1 实现状态（3a，2026-12-31）
 
 - **3a 交付的主机层（3a 当时未接入目标启动/无设备验证；3c 已接入目标并完成设备验证，见 §9.3）**：`components/app_sdk` 的 `app_sdk.h`/`app_sdk.c`（Descriptor/动作类型、`app_ctx_app_id`、`app_config_get_*`、`app_storage_read/write/delete`）；`main/app_shell` 的 Descriptor 校验/有效 Registry、生命周期状态机与切换/失败清理/回退、当前 APP 恢复、启用/排序与可见顺序、`nomi.apps-state` v1 持久化（通过 `core_config` 内部 API），以及 `core_config` 成功 patch 到活动 APP `on_config` 的同步派发。
-- **实现细则**：3a 时 `app_sdk.h` 仅转出公开 Core 头（errors/config/storage）；3b 已增加 `nomi/ui.h` 与 `app_post_ui`（见 §9.2）；3c 已增加 `app_ctx_root`（见 §9.3），4a 已增加 `nomi/time.h` 转出（见 §9.5），4b 不转出 `nomi/net.h`（API-19），`app_weather_*` 仍待 `core_weather` 后续计划。Descriptor 校验复用 03 API-20 的 `core_config_validate_settings(..., APP_SETTINGS_MAX, true)`；无效项与重复 id 的后续项被排除；尚未接入 `core_log`，排除/损坏回退目前无日志记录。
+- **实现细则**：3a 时 `app_sdk.h` 仅转出公开 Core 头（errors/config/storage）；3b 已增加 `nomi/ui.h` 与 `app_post_ui`（见 §9.2）；3c 已增加 `app_ctx_root`（见 §9.3），4a 已增加 `nomi/time.h` 转出（见 §9.5），4b 不转出 `nomi/net.h`（API-19），4c 已增加 `nomi/weather.h` 与 `app_weather_*`（见 §9.7）。Descriptor 校验复用 03 API-20 的 `core_config_validate_settings(..., APP_SETTINGS_MAX, true)`；无效项与重复 id 的后续项被排除；尚未接入 `core_log`，排除/损坏回退目前无日志记录。
 - **3a 语义口径**：`current` 仅在成功激活且值发生变化时写入 `nomi.apps-state`（启动恢复同一 current 不重复写 NVS，generation 不递增）；激活失败仍调用 `deactivate` 清理、状态置 FAILED/FOREGROUND_LAUNCHER 并清除 current；切换失败不自动恢复上一 APP；打开启动器/系统页面停用当前但保留 current 记录；禁用当前 APP 先停用再持久化禁用并清除 current，重新启用不自动切回；排序改变不影响当前活动 APP。保存失败保持旧内存状态（禁用当前时的回滚会尽力重新激活旧 APP）；`set_order` 忽略未知 id，非法 id/重复 id 返回 `VALIDATION`；有效顺序未变化时不写 NVS；加载时未知 id 的内存状态在启动时清理，下次保存丢弃。`app_shell_configure` 在 APP 活动时会先调用 `deactivate` 再重置；`app_shell_start` 对已由 core_config 注册且 schema 版本相同的 APP 可重试复用，且每次 start 仅保留一个 Shell listener（`core_config_remove_listener` 内部 API）。**图表差异**：图 1 的简化状态机只画 FAILED→INACTIVE，3a 实际保留 FAILED 状态并允许 FAILED→ACTIVATING 重新尝试，后续图表同步时更新。
-- **未实现/后续计划**：主题/字体/颜色/共享 UI 控件、天气订阅、`action_work`/动作超时与重试、控制面 `app.*` 方法、管理中心、`main/app_registry.c` 的**产品** APP 登记、任何产品 APP、并发锁/跨任务安全、`core_log` 日志。`show_system_page` 当前与启动器共用 launcher 前景语义，真实启动器/系统页面 UI 由后续 UI 计划承载。3b 的作用域/UI 投递见 §9.2；3c 的目标 App Shell 接线/根容器/`smoke` 验证见 §9.3。
+- **未实现/后续计划**：主题/字体/颜色/共享 UI 控件、`action_work`/动作超时与重试、控制面 `app.*` 方法、管理中心、`main/app_registry.c` 的**产品** APP 登记、任何产品 APP、并发锁/跨任务安全、`core_log` 日志（主题/UI/天气订阅后分别由 3d–3e/4c 补齐，天气订阅见 §9.7）。`show_system_page` 当前与启动器共用 launcher 前景语义，真实启动器/系统页面 UI 由后续 UI 计划承载。3b 的作用域/UI 投递见 §9.2；3c 的目标 App Shell 接线/根容器/`smoke` 验证见 §9.3。
 
 ## 9.2 实现状态（3b，2026-12-31）
 
@@ -281,7 +281,7 @@ const app_descriptor_t today_app = {
 - **根容器生命周期**：`core_ui_root_create()` 在 UI 任务创建全屏 466×466 黑色 Shell 根容器；App Shell 在 scope 创建后、APP `activate` 前创建 root 并放入 `app_ctx_t`；`app_ctx_root(ctx)` 返回该 root（无效 ctx/root 返回 NULL）；`deactivate` 返回后先销毁 scope 再删除 root；激活失败/持久化失败/root 创建失败/启动器/系统页面/configure 重置均清理；root 创建失败返回 `ESP_ERR_NO_MEM`、状态 FAILED、回启动器并清 current。主机测试：`test_app_sdk` 增加 `test_ctx_root`，`test_app_shell_lifecycle` 增加 `test_activation_root_lifecycle`/`test_root_create_failure` 并扩展现有失败/作用域用例，`test_app_shell_state` 增加重启后 root 断言。
 - **`smoke` 测试 APP 与临时自检**：`components/apps/smoke` 的 `smoke_app`（`id="smoke"`，`version="0.1.0"`，settings_version 1，唯一 STRING 设置 `greeting` 默认 `Nomi`、max_length 32）只使用 `app_ctx_root`/公开 SDK/LVGL，在根内绘制 ASCII 测试 UI（`Nomi`/`App Shell | LVGL 9`/greeting/`Tap me`/`Taps: N`/`UI task: OK`），点击递增计数并记录 `nomi.app.smoke: tap count=<n>`；`on_config` 读取并更新 greeting；不创建任务/定时器、不删除根。`main/target_selfcheck.c` 是 3c 临时启动自检（读取 `smoke.greeting`，必要时 patch 为 `Nomi online`，已相等则跳过），不属于 Core/Shell，待控制面落地后移除。2d-a `main/target_selftest.c` 保留但不再编译/运行。
 - **真机验证（2026-12-31，ESP32-S3，NVS/data 未擦除）**：固件提交 `0d122ca`；启动日志显示 8 MB PSRAM、CO5300 显示与 CST9217 触摸就绪、`smoke activate root=... ui_task=1`、`shell ready active=smoke`；配置 `on_config` 经 UI 作用域送达（临时触发 `greeting patched generation=2/3` → `on_config greeting=Nomi online!`/`Nomi online`）；重启后 `restored current=smoke`、`greeting already applied`；用户确认屏幕显示与 `Tap me` 触摸计数变化；日志 `tap count=1..12`，无 panic/WDT/错误；资源 `stack_hwm=1300`/`heap_free=7479760`/`psram_free=7302016`。详见 01 §3.5、07 §4 与 3c 计划。
-- **未实现/后续**：主题/字体/颜色角色、共享 UI Kit、CJK 字体、启动器/系统页面 UI、`app_post_ui` 从非 UI 任务到 APP 的设备路径（3b 主机已覆盖；3c 真机覆盖配置 listener→作用域→`on_config` 的跨任务路径）、天气订阅、`action_work`/动作超时与重试、控制面 `app.*`、管理中心、`core_log`、并发锁/跨任务安全、完整并发压力与产品 APP（Today 等）。3c 不声称 Step 2/3 或产品固件完成；`T-INT-UI-01`、`T-INT-APPSWITCH-01`（完整切换/启动器）等仍为 planned/后续。
+- **未实现/后续**：主题/字体/颜色角色、共享 UI Kit、CJK 字体、启动器/系统页面 UI、`app_post_ui` 从非 UI 任务到 APP 的设备路径（3b 主机已覆盖；3c 真机覆盖配置 listener→作用域→`on_config` 的跨任务路径）、`action_work`/动作超时与重试、控制面 `app.*`、管理中心、`core_log`、并发锁/跨任务安全、完整并发压力与产品 APP（Today 等）；天气订阅已由 4c 实现（见 §9.7）。3c 不声称 Step 2/3 或产品固件完成；`T-INT-UI-01`、`T-INT-APPSWITCH-01`（完整切换/启动器）等仍为 planned/后续。
 
 ## 9.4 实现状态（3e，2026-12-31）
 
@@ -303,7 +303,14 @@ const app_descriptor_t today_app = {
 - **`core_net` 已实现**：`components/core_net` 提供公开 `nomi/net.h`（`core_net_wifi_state_t`/`core_net_status_t`/`core_net_http_get_t`、`core_net_get_status`/`core_net_http_get`）、`net_validate.c` 输入校验、`net_service.c` WiFi 状态机/退避/凭据内部 API/状态锁/网络事件回调、`net_http.c` 受控 GET 服务层，以及目标 `target/net_wifi_esp.c`（ESP-IDF WiFi STA、`WIFI_STORAGE_FLASH`、esp_timer 重试）和 `target/net_http_esp.c`（`esp_http_client` + `esp_crt_bundle` 证书校验、禁重定向、超时/大小上限）。`main` 在 `core_time_target_start()` 后、`core_ui_start()` 前启动 `core_net`，并以回调把网络就绪转给 `core_time_target_set_network_ready(bool)`；`core_net` 不直接依赖 `core_time`。
 - **SDK 边界（API-19）**：`app_sdk.h` **不转出 `nomi/net.h`**，APP/SDK 无法直接访问网络客户端；Today 后续只能通过 `core_weather` 等 Core 服务取数。`core_net` 不在 `app_sdk` 的 REQUIRES 中。
 - **验证**：主机 CTest **25/25**（新增 `test_core_net_validate`/`service`/`http`）、ASan/UBSan 25/25、Python 45、门禁 5/5；目标镜像 1769840 字节、DIRAM 242833/341760（71.05%）。目标无凭据启动 `0dddad0` 验证 `configured=0`/SNTP 延迟/不崩溃；本地测试 WiFi 下临时未提交自测验证 GOT_IP→SNTP 成功→HTTPS 200（临时 `https://www.example.com/` 端点，非产品路由）、清除凭据后 `UNCONFIGURED`/保留 RTC 有效时间且 `synced=false`、重写凭据重连并在 60 s 限流后重新同步；干净固件 `73d29ac` 启动/重启 `configured=1` 自动重连并 `SNTP sync ok`、`smoke` 正常、无 panic/WDT/错误；设备未擦除 NVS/data，凭据不提交/不打印。详见 03 §4、07 §4 与 4b 计划。
-- **未实现/后续/限制**：`core_weather`、控制面、Today UI、启动器/系统页面、`core_log`、完整并发压力与 2d-b 未实现；错误密码、TLS 证书校验失败/时间无效拒绝、超时竞态、AP 不可达/断网自动重连与再同步的设备验证未覆盖；`T-INT-NET-01`/`T-INT-TIME-01` 按真实证据保持部分覆盖。本切片不声称天气/控制面/产品固件完成。
+- **未实现/后续/限制**：控制面、Today UI、启动器/系统页面、`core_log`、完整并发压力与 2d-b 未实现；错误密码、TLS 证书校验失败/时间无效拒绝、超时竞态、AP 不可达/断网自动重连与再同步的设备验证未覆盖；`T-INT-NET-01`/`T-INT-TIME-01` 按真实证据保持部分覆盖。`core_weather` 已由 4c 实现（见 §9.7）。本切片不声称天气/控制面/产品固件完成。
+
+## 9.7 实现状态（4c，2026-12-31）
+
+- **SDK 转出与 wrapper**：`app_sdk.h` 已转出 `nomi/weather.h`（保持 LVGL-free），新增 `app_weather_subscribe(app_ctx_t *ctx, core_weather_cb_t cb, void *user_ctx, core_weather_sub_t *sub)` 与 `app_weather_unsubscribe(core_weather_sub_t *sub)`；无效 ctx/回调/句柄返回 `ESP_ERR_NOMI_VALIDATION`，经真实 `core_weather` service/scope 验证订阅回调在 UI 作用域投递与退订；`app_ctx_t` 私有 scope 结构不变；`nomi/net.h` 仍不转出，APP 不能直接发网络请求。
+- **Core 实现**：`components/core_weather` 提供 `nomi/weather.h`、缓存/提供方/状态机/配置/订阅与 `target/weather_task_esp.c`；`main` 在 `core_net_target_start()` 后、`core_ui_start()` 前启动天气，`weather` 任务 8192/3/0 并订阅 TWDT（全局 TWDT 15 s 校准，见 01 ARC-29）。`weather_units` 展示层转换未实现，快照/缓存统一 °C/km/h；`T-UNIT-WEATHER-01` 已实现，`T-INT-WEATHER-01` 按设备实际覆盖保持部分。详见 03 §6.2、05 §6、07 §4/§5。
+- **验证**：主机 CTest **30/30**（新增 `test_core_weather_parse`/`provider`/`service`/`config`，扩展 `test_core_ui_scope`/`test_core_weather_service`/`test_app_sdk`），ASan/UBSan **30/30**、Python 45、门禁 5/5；目标镜像 **1789088 字节 / 0x1b4ca0**（factory 余量 `0x44b360`/72%）、DIRAM **260897/341760（76.34%）**；ESP32-S3 真机（`bc99b11`，未擦除 NVS/data）真实 Open-Meteo 与腾讯成功、缓存跨重启加载、默认位置不请求、`weather` 栈高水位 2772/8192（抓取后）、无 panic/WDT/错误；证据见 07 §4。
+- **未实现/后续/限制**：Today UI、控制面、`core_log`、动作执行、启动器/系统页面、完整并发压力与 2d-b 未实现；自动回退/强制 provider 失败/TLS 负向/断网/时间无效等待/定时刷新/退避/手动刷新合并的设备负向路径未验证；`T-INT-WEATHER-01` 保持 `planned`/部分覆盖，不声称完整天气集成或产品固件完成。
 
 ## 10. 需求追溯
 

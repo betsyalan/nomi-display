@@ -1,6 +1,6 @@
 # core_weather：设备直连天气、缓存、刷新与订阅（4c） Implementation Plan
 
-> 评审/执行状态：**已获用户确认（2026-12-31，含 BigDataCloud 反查省市与天气启动前移）**；按 `executing-plans` 在独立 worktree 本地内联执行并逐步 TDD；完成后同步规范、追溯、目标构建、设备验证与评审。
+> 评审/执行状态：**已获用户确认（2026-12-31，含 BigDataCloud 反查省市与天气启动前移）**；按 `executing-plans` 在独立 worktree 本地内联执行并逐步 TDD；**实现、目标构建与真机验证已完成（2026-12-31；代码提交至 `bc99b11`）**；Task 7 文档同步进行中，Task 8 的 fresh whole-branch review、合并、推送与 CI 待执行。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 实现 [03-Core服务接口规范](../../design/03-Core服务接口规范.md) §6 的 `core_weather`：读取 `core_config` 天气设置、加载 `/data/weather/cache.json`、按位置/网络/时间条件刷新腾讯天气或 Open-Meteo、失败有界退避并保留最后有效快照、提供 `core_weather_get_snapshot/request_refresh/subscribe/unsubscribe` 与 `app_weather_subscribe/unsubscribe`，并为后续 Today 提供设备直连天气数据。不实现 Today UI、控制面或管理中心。
@@ -118,7 +118,7 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
 - Produces: `CORE_STORAGE_WEATHER_CACHE_MAX (8u * 1024u)`; `core_storage_weather_cache_load(core_storage_validate_fn_t validate, void *validate_ctx, void *out_buf, size_t out_capacity, size_t *out_len, core_storage_recovery_source_t *out_source)`; `core_storage_weather_cache_write(const void *data, size_t len, core_storage_validate_fn_t validate, void *validate_ctx)`。两者路径固定 `/data/weather/cache.json`，使用 `core_storage_managed_load/write`。
 - Consumes: 既有 `g_storage` 后端/work_buf 与 `core_storage_managed_load/write`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
   ```c
   uint8_t buf[CORE_STORAGE_WEATHER_CACHE_MAX];
   size_t len = sizeof buf;
@@ -140,14 +140,14 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
   TEST_ASSERT(strcmp(fake.last_ensured_path, "/data/weather") == 0);
   ```
   另断言：剩余空间 `< len + 64 KiB`→`STORAGE_FULL` 且主文件不变；`fake_storage_corrupt_next_write`/截断失败不覆盖；`.tmp`/`.bak` 恢复源与损坏主文件改名 `.corrupt`（复用受管文件行为）；verify 缓冲不占用 `core_storage.work_buf`。
-- [ ] **Step 2: 运行 RED**
+- [x] **Step 2: 运行 RED**
   Run: `cmake -S tests/host -B build/host && cmake --build build/host`
   Expected: 新测试目标因缺 `storage_weather_cache.c`/符号失败（记录缺源或未定义符号）。
-- [ ] **Step 3: 实现 helper**
+- [x] **Step 3: 实现 helper**
   按 `storage_app_api.c` 的 `app_config_load/write` 模式实现：`!g_configured`→NOT_READY；参数校验；`len > 8 KiB`→QUOTA；`free_space < len + 64 KiB`→STORAGE_FULL；`ensure_dir("/data/weather")`；`core_storage_managed_load/write`；write 使用 helper 内专用 8 KiB verify 缓冲；path 固定常量，不接受 app_id。
-- [ ] **Step 4: 运行 GREEN 并回归**
+- [x] **Step 4: 运行 GREEN 并回归**
   Run: `cmake --build build/host && ctest --test-dir build/host --output-on-failure`；Expected: CTest **26/26**。
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
   `git add components/core_storage tests/host && git commit -m "feat: add weather cache storage helper"`
 
 ### Task 2: 公共天气模型、解析/归一化与缓存 codec
@@ -182,7 +182,7 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
   - `weather_provider_fetch` 的 `location_name`（Task 3）：`settings->location_name` 非空用配置值；为空且腾讯成功时用反查 city；否则空串；缓存 location.name 使用同一值。
   - `core_weather_cache_t` 字段与 05 §6 一一对应（`provider`、`location` lat/lon/name、`fetched_at`、`observed_at`、`valid_until`、`condition`、`provider_condition_code`、温度/高低温/湿度/风速/风向、`has_*` 可选标记）。
 
-- [ ] **Step 1: 写失败测试**（`tests/host/weather_fixtures.h` 用合成/脱敏 JSON）
+- [x] **Step 1: 写失败测试**（`tests/host/weather_fixtures.h` 用合成/脱敏 JSON）
   ```c
   weather_observation_t obs = {0};
   TEST_ASSERT(weather_parse_open_meteo((const uint8_t *)WEATHER_OPEN_METEO_OK,
@@ -208,14 +208,14 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
   - 描述映射至少覆盖：晴→CLEAR、多云/少云/晴间多云→PARTLY_CLOUDY、阴→OVERCAST、阵雨→SHOWER、小雨/中雨/大雨/暴雨→RAIN、雨夹雪/冻雨→SLEET、小雪/中雪/大雪→SNOW、雾/浓雾→FOG、霾/扬沙→HAZE、雷阵雨/冰雹→THUNDERSTORM、大风→WINDY、未知→UNKNOWN；WMO 0/1/2/3/45/48/51-57/61-67/71-77/80-86/95-99 映射断言。
   - `weather_parse_geocode`：`principalSubdivision`+`city`、`city` 缺失回退 `locality`、province 缺失回退 `city`、两者缺失失败。
   - 缓存 codec 往返：provider/condition/位置/所有可选字段；未知可选字段省略；`provider_condition_code` -1；拒绝 NaN/Inf/空 JSON/错误 format/高版本/缺必需字段/非法 condition/超 8 KiB；`weather_cache_validate` 对合法数据 OK、非法数据非 OK；location.name 超过 63 字节拒绝；64 字节 UTF-8 位置名安全截断到 63 字节（测试用多字节边界）。
-- [ ] **Step 2: 运行 RED**
+- [x] **Step 2: 运行 RED**
   Run: `cmake -S tests/host -B build/host && cmake --build build/host`
   Expected: 缺 `test_core_weather_parse`/源文件或符号。
-- [ ] **Step 3: 实现模型/解析/缓存**
+- [x] **Step 3: 实现模型/解析/缓存**
   cJSON 只出现在 `weather_parse.c`/`weather_cache.c` 私有实现；使用 `cJSON_ParseWithLengthOpts` + 严格类型/有限数/字段范围；编码使用 cJSON 输出后检查长度 ≤8192；未知可选字段不输出。`weather_parse.c` 不依赖 FreeRTOS/LVGL/网络。
-- [ ] **Step 4: 运行 GREEN**
+- [x] **Step 4: 运行 GREEN**
   Expected: CTest **27/27**；目标（后续 Task 6 再加 target 源）暂不构建。
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
   `git commit -m "feat: add weather model parsing and cache codec"`
 
 ### Task 3: 提供方适配器（Open-Meteo、腾讯/BigDataCloud、auto 回退）
@@ -228,15 +228,17 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
 - Modify: `components/core_weather/CMakeLists.txt`（加入源文件）
 
 **Interfaces:**
-- `typedef esp_err_t (*core_weather_http_get_fn_t)(void *ctx, core_net_http_get_t *io);`
+- `typedef esp_err_t (*weather_http_get_fn_t)(void *ctx, core_net_http_get_t *io);`（定义于 `weather_internal.h`，供 provider/service 共用）
 - `typedef struct { core_weather_provider_t provider; weather_observation_t observation; char location_name[64]; } weather_provider_result_t;`
-- `esp_err_t weather_provider_fetch(core_weather_provider_t requested, const core_weather_settings_t *settings, core_weather_http_get_fn_t http_get, void *http_ctx, uint8_t *response_buf, size_t response_cap, weather_provider_result_t *out);`
+- `esp_err_t weather_provider_fetch(weather_provider_setting_t requested, const core_weather_settings_t *settings, weather_http_get_fn_t http_get, void *http_ctx, uint8_t *response_buf, size_t response_cap, weather_provider_result_t *out);`
 - 内部 URL builder（`weather_provider_build_open_meteo_url`、`weather_provider_build_geocode_url`、`weather_provider_build_tencent_url`）与 percent-encode helper；provider 结果填充 `provider`/`location_name` 由调用方/配置决定（腾讯空 location_name 回退反查 city）。
 
-- [ ] **Step 1: 写失败测试**
+> **实现裁决（4c）**：公共 `core_weather_provider_t` 按 03 §6 只有 `NONE`/`TENCENT`/`OPEN_METEO`，没有 `auto`；内部 `core_weather_settings_t.provider` 使用 `weather_provider_setting_t`（`WEATHER_PROVIDER_AUTO`/`TENCENT`/`OPEN_METEO`），快照/缓存继续使用公共枚举。`weather_provider_fetch` 接收内部 setting 枚举，结果 `provider` 为实际成功来源。
+
+- [x] **Step 1: 写失败测试**
   ```c
   /* fake http 记录 io->url/accept/timeout_ms 并按顺序返回 fixture */
-  TEST_ASSERT(weather_provider_fetch(CORE_WEATHER_PROVIDER_OPEN_METEO,
+  TEST_ASSERT(weather_provider_fetch(WEATHER_PROVIDER_OPEN_METEO,
               &settings, fake_http, &fake, response, sizeof response,
               &result) == ESP_OK);
   TEST_ASSERT(result.provider == CORE_WEATHER_PROVIDER_OPEN_METEO);
@@ -244,21 +246,21 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
   TEST_ASSERT(fake.last_timeout_ms == 8000);
   TEST_ASSERT(strcmp(fake.last_accept, "application/json") == 0);
 
-  TEST_ASSERT(weather_provider_fetch(CORE_WEATHER_PROVIDER_AUTO,
+  TEST_ASSERT(weather_provider_fetch(WEATHER_PROVIDER_AUTO,
               &settings, fake_http, &fake, response, sizeof response,
               &result) == ESP_OK);
   TEST_ASSERT(fake.http_calls == 2); /* BigDataCloud + Tencent */
   TEST_ASSERT(strstr(fake.urls[1], "province=%E6%B5%8B%E8%AF%95%E7%9C%81") != NULL);
   TEST_ASSERT(strstr(fake.urls[1], "weather_type=observe%7Cforecast_24h") != NULL);
   ```
-  另断言：Open-Meteo URL 精确字段/顺序；经纬度负值/4 位小数；腾讯 URL percent-encoding（中文、空格）、URL 超过 512→错误；非 200、`ESP_ERR_NOMI_TIMEOUT`、响应超 cap、畸形 JSON 映射错误；auto 下腾讯 geocode/腾讯请求失败→继续 Open-Meteo 并返回 Open-Meteo 结果；强制 `TENCENT` 不调用 Open-Meteo；强制 `OPEN_METEO` 不调用腾讯；两者失败返回最后 Open-Meteo 错误；非法 provider→`ESP_ERR_NOMI_UNSUPPORTED`；无自定义请求头（只设置 Accept）。
-- [ ] **Step 2: RED**
+  另断言：Open-Meteo URL 精确字段/顺序；经纬度负值/4 位小数；腾讯 URL percent-encoding（中文、空格）、URL 超过 512→错误；非 200、`ESP_ERR_NOMI_TIMEOUT`、响应超 cap、畸形 JSON 映射错误；auto 下腾讯 geocode/腾讯请求失败→继续 Open-Meteo 并返回 Open-Meteo 结果；强制 `WEATHER_PROVIDER_TENCENT` 不调用 Open-Meteo；强制 `WEATHER_PROVIDER_OPEN_METEO` 不调用腾讯；两者失败返回最后 Open-Meteo 错误；非法 provider→`ESP_ERR_NOMI_UNSUPPORTED`；无自定义请求头（只设置 Accept）。
+- [x] **Step 2: RED**
   Expected: 缺 `weather_provider` 目标/符号。
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
   固定 URL/编码/缓冲区/超时；HTTP 调用前清零 result；geocode 结果只保留内存；不打印响应；auto 只在腾讯失败（含 geocode）时回退；provider 结果不带 `available/fresh/fetching`。
-- [ ] **Step 4: GREEN**
+- [x] **Step 4: GREEN**
   Expected: CTest **28/28**。
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
   `git commit -m "feat: add weather provider adapters"`
 
 ### Task 4: 天气服务状态机、刷新/退避、缓存、快照
@@ -280,7 +282,7 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
   `core_weather_service_init(const core_weather_port_t *port)`、`core_weather_service_shutdown()`、`core_weather_service_start()`、`esp_err_t core_weather_service_step()`、`core_weather_service_apply_settings(const core_weather_settings_t *settings)`、`core_weather_service_get_settings(core_weather_settings_t *out)`（内部测试/诊断）；公共 API 委托给服务。
 - 公共 `core_weather_get_snapshot/request_refresh` 在本任务实现；`subscribe/unsubscribe` 在 Task 5 实现但服务结构预留节点列表/投递钩子。
 
-- [ ] **Step 1: 写失败测试**（`fake_weather_port_t` 可设 settings/cache/http/network/time/epoch/now_ms，并提供 `fake_weather_scope_process`/`fake_weather_scope_destroy`/`fake_weather_scope_cancel` 模拟 scope 队列与清理）
+- [x] **Step 1: 写失败测试**（`fake_weather_port_t` 可设 settings/cache/http/network/time/epoch/now_ms，并提供 `fake_weather_scope_process`/`fake_weather_scope_destroy`/`fake_weather_scope_cancel` 模拟 scope 队列与清理）
   ```c
   TEST_ASSERT(core_weather_service_init(NULL) == ESP_ERR_NOMI_VALIDATION);
   TEST_ASSERT(core_weather_get_snapshot(&snap) == ESP_ERR_NOMI_NOT_READY);
@@ -302,12 +304,12 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
   - 成功：`fetched_at`、`observed_at`、`valid_until=fetched_at+refresh_minutes*60`、缓存写入；失败（provider timeout/parse/non-200）保留最后数据且 `last_error` 正确、不写缓存；退避序列 1/5/15/15 分钟封顶，成功重置。
   - 手动刷新：到期前触发一次；抓取中再调用不产生第二个请求；条件不满足不请求。
   - 配置变化：位置变化清空旧数据并立即安排；provider/refresh 变化安排刷新；抓取中 apply_settings 后旧响应被丢弃、不写缓存，随后按新设置重试；`request_refresh` 不持锁调用 HTTP。
-- [ ] **Step 2: RED**
-- [ ] **Step 3: 实现状态机/端口**
+- [x] **Step 2: RED**
+- [x] **Step 3: 实现状态机/端口**
   锁只保护内存；HTTP/缓存/scope 在锁外；用 generation 丢弃旧结果；`get_snapshot` 按当前时间计算 fresh；`fetching` 正确；参数/未初始化错误码。
-- [ ] **Step 4: GREEN**
+- [x] **Step 4: GREEN**
   Expected: CTest **29/29**。
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
   `git commit -m "feat: add weather service state machine"`
 
 ### Task 5: 配置绑定、订阅/scope 生命周期与 app_sdk 天气 wrapper
@@ -334,7 +336,7 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
 - `app_sdk.h` 包含 `nomi/weather.h`；`app_weather_subscribe(ctx, cb, user_ctx, sub)` 委托 `core_weather_subscribe(ctx->scope, ...)`（ctx/scope 空→VALIDATION）；`app_weather_unsubscribe(sub)` 委托。
 - `core_weather` CMake `REQUIRES core_common core_config core_net core_time core_storage core_ui`；`PRIV_REQUIRES cjson`；`target_include_directories PRIVATE` 加入 core_config/core_storage/core_ui 的 `private_include`（不进入公共 include）；`app_sdk` CMake 加 `core_weather`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
   ```c
   /* core_ui_scope */
   TEST_ASSERT(core_ui_scope_add_cleanup(scope, cleanup, &arg) == ESP_OK);
@@ -353,12 +355,12 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
   - `test_core_weather_config`：实际 `core_config` + fake NVS/服务 fake，bind 后 get_settings 与默认/已保存值一致；patch `weather_enabled/provider/latitude/longitude/location_name/refresh_minutes` 后 settings 更新；位置变化清空可用数据并安排刷新；app_id 非空 listener 不触发；unbind 后不再应用。
   - `test_app_sdk`：无效 ctx/weather subscription 返回 VALIDATION；有效 ctx 的 `app_weather_subscribe` 经真实 service 成功、scope 处理回调、unsubscribe。
   - 断言 `core_weather_get_snapshot`/`request_refresh` 不持锁调用 HTTP；订阅回调不在 service 锁内；unsubscribe 返回后队列中无该订阅回调；scope cleanup 仅调用一次。
-- [ ] **Step 2: RED**
-- [ ] **Step 3: 实现 scope cleanup/cancel、配置绑定、订阅、app_sdk wrapper**
+- [x] **Step 2: RED**
+- [x] **Step 3: 实现 scope cleanup/cancel、配置绑定、订阅、app_sdk wrapper**
   遵守锁顺序；订阅节点不得在 unsubscribe 返回后仍引用调用方 storage；scope cleanup 在 destroy 后释放服务节点；`core_ui_scope_cancel` 移除匹配队列项；清理/取消顺序通过 ASan 测试。
-- [ ] **Step 4: GREEN**
+- [x] **Step 4: GREEN**
   Expected: CTest **30/30**；`test_core_ui_scope`/`test_app_sdk` 扩展用例通过。
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
   `git commit -m "feat: wire weather config subscriptions and sdk"`
 
 ### Task 6: 目标天气任务、`app_main` 接线与真机验证
@@ -375,10 +377,10 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
 - 目标端口：`now_ms=esp_timer_get_time()/1000`；`time_valid`/`now_epoch` 从 `core_time_get_status` + `time(NULL)`（仅 time_valid 时取 epoch）；`network_ready` 从 `core_net_get_status` GOT_IP+ip_ready；HTTP=`core_net_http_get`；缓存=`core_storage_weather_cache_load/write`；scope=`core_ui_scope_*`（含内部 cleanup/cancel）；锁用独立 critical section/portMUX；缓存/响应缓冲 8192 字节在堆/静态，不在 8 KiB 任务栈。
 - `main/app_main.c` 在 `core_net_target_start` 之后、`core_ui_start` 之前调用 `core_weather_target_start()`；`main/CMakeLists.txt` 加 `core_weather` 与私有 include。
 
-- [ ] **Step 1: 实现目标任务/接线**
-- [ ] **Step 2: 主机回归与目标构建**
+- [x] **Step 1: 实现目标任务/接线**
+- [x] **Step 2: 主机回归与目标构建**
   Run: `cmake -S tests/host -B build/host && cmake --build build/host && ctest --test-dir build/host --output-on-failure`（30/30）；目标 `idf.py -B build/target build` 无 warning/error；记录镜像/DIRAM/堆/PSRAM/stack/flushes。
-- [ ] **Step 3: 真机验证（不擦除 NVS/data；本地测试 WiFi 凭据不打印/不提交）**
+- [x] **Step 3: 真机验证（不擦除 NVS/data；本地测试 WiFi 凭据不打印/不提交）**
   使用临时未提交自测（只使用公开测试坐标 `31.2304,121.4737`）：
   1. 启动/重启：`core_weather` 启动/无 panic/WDT；`weather` 任务栈高水位；`smoke`/App Shell 正常。
   2. 条件等待：无网络/无时间状态不请求；有本地 WiFi + SNTP 后触发。
@@ -387,7 +389,7 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
   5. 缓存/重启：确认 `/data/weather/cache.json` 写入（记录长度/来源即可），重启后缓存加载/available/fresh；缓存内容不提交。
   6. 若验证失败（TLS/证书/第三方接口变化/无 WiFi），记录具体日志并如实标未验，不修改计划成功结论；不得擦除 NVS/data。
   7. 完成后删除临时自测入口并刷回干净固件（记录新固件哈希）、复验启动/重启；凭据/临时位置/响应正文不入库。
-- [ ] **Step 4: 记录目标/设备证据与资源；提交**
+- [x] **Step 4: 记录目标/设备证据与资源；提交**
   `git commit -m "feat: start weather target task"`（如代码在 Task 5/6 合并按实际）。
 
 ### Task 7: 规范/文档/追溯同步
@@ -403,9 +405,9 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
 - Modify: `README.md`、`AGENTS.md`、`docs/CONTEXT_HANDOFF.md`
 - Modify: 本计划 Execution Results/Review 状态；如需更正 4a/4b 指向天气/启动顺序的旧句，记录变更
 
-- [ ] **Step 1: 更新文档/追溯**
+- [x] **Step 1: 更新文档/追溯**
   必须写清：提供方端点/字段/fixture 冻结、BigDataCloud 依赖、无密钥/无自定义头、缓存 8 KiB/位置容差、天气任务 8192/3/0、app_main 启动顺序调整、`T-UNIT-WEATHER-01` implemented、`T-INT-WEATHER-01` 按真机覆盖 partial/implemented、未验证项（Today/控制面/失败注入/时间无效/断网等）、测试计数 30/30、目标镜像/DIRAM/设备日志/资源。
-- [ ] **Step 2: 门禁与提交**
+- [x] **Step 2: 门禁与提交**
   `python3 scripts/checks/check_links.py --repo-root .`、`check_traceability.py`、`python3 scripts/checks/run_all.py --base a4e6ffd --head HEAD`；`git commit -m "docs: record core weather implementation and verification"`。
 
 ### Task 8: 全量验证、fresh 评审、合并与 CI
@@ -418,6 +420,20 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
   审查范围 `a4e6ffd..HEAD`，重点：provider 回退/字段/fixture、缓存/位置匹配、刷新状态机/退避/generation、订阅/scope 生命周期/UAF/锁顺序、目标任务/TWDT/启动顺序/边界、文档是否夸大真机/失败覆盖。Critical/Important 修复并回归；review 结论写入计划。
 - [ ] **Step 3: 合并/推送/CI/收尾**
   `git merge --ff-only` 到 `main`；`main` 复跑主机/ASan/Python/门禁/目标构建；推送；轮询 `design-guards`（成功）与 `host-tests`（已知 `Build host tests` 失败按用户指示不调查）；更新账本、`todo_write` 与最终报告。
+
+---
+
+## Execution Results（2026-12-31）
+
+- **提交**：Task 1–6 代码提交为 `1a65e6d`（缓存 helper）、`9ee8f01`（模型/解析/缓存 codec）、`2b9d0f5`（提供方）、`d481d0c`（服务状态机）、`5643888`（配置/订阅/SDK）、`9c36e1b`（目标天气任务）；真机 TWDT 校准 `c9fdccc`；天气栈/内存统计日志 `bc99b11`。基线 `7d9734c`，工作分支 `core-weather`。
+- **主机与门禁**：CTest **30/30**（新增 `test_core_weather_parse` 6 个、`test_core_weather_provider` 4 个、`test_core_weather_service` 10 个、`test_core_weather_config` 2 个；`test_core_ui_scope` 9 个、`test_app_sdk` 7 个）；ASan/UBSan **30/30**（`ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1`）；Python **45**；`check_links.py`/`check_traceability.py` 通过；`run_all.py --base a4e6ffd --head HEAD` 在 Task 7 提交后复跑并在 Task 8 最终复跑；`git diff --check`（排除 vendored cJSON）无输出。
+- **目标构建**：`idf.py -B build/target build` 成功且无 warning/error；最终干净代码镜像 **1,789,088 字节 / 0x1b4ca0**，factory 余量 **0x44b360 / 约 72%**，DIRAM **260,897/341,760（76.34%）**；`sdkconfig.defaults` 设置 `CONFIG_ESP_TASK_WDT_TIMEOUT_S=15`，未启用 `CONFIG_ESP_TASK_WDT_PANIC`。
+- **真机（ESP32-S3，`/dev/cu.usbmodem1101`，未擦除 NVS/data）**：临时未提交自测（第二个版本不含 WiFi 凭据；只使用公开测试坐标 `31.2304,121.4737`）验证真实 Open-Meteo（`available=1 fresh=1 provider=2 temp=6.9 min=3.7 max=12.2 hum=82 wind=17.9 dir=334 err=0`）与腾讯（BigDataCloud+`wis.qq.com`，`available=1 fresh=1 provider=1 temp=7.0 min=6.0 max=12.0 hum=74 wind=16.0 dir=180 err=0`）；缓存重启 `cache_reboot_verified=1`（provider=1 腾讯），临时测试配置随后恢复默认（`after_reset available=0`）；最终干净固件 `bc99b11` 启动/重启 `nomi.weather: started`、默认配置 generation=10 不请求、`SNTP sync ok`、无 panic/WDT/错误。自测源文件与 `main` 接线已删除，NVS/data 保留。
+- **TWDT 裁决与证据**：首次 5 s TWDT 在 Open-Meteo HTTPS/证书包校验约 8.6 s 时触发 `weather` 任务日志（当时仅日志/回溯，未 panic）；按 ARC-29 Phase 0 校准全局超时为 **15 s**，保持订阅并在 HTTP、缓存 load/write 前后和主循环前后喂狗；修复后全量复验无 WDT/panic/错误。此校准同时影响 UI/未来任务，已在 01 ARC-29/ARC-30 与 07 §4 记录。
+- **资源**：`weather` 任务栈高水位真实抓取后剩余 **2772 字节/8192**（默认不抓取 6952）；`ui` 1196–1236；默认 `heap_free≈6300724`、`psram_free≈6241472`，抓取期间 `heap_free≈6295436`、`psram_free≈6241056`；`flushes=1`。日志保存在本机 `/tmp`（`/tmp/nomi-4c-bc99-boot1.log`/`-boot2.log`、`/tmp/nomi-4c-wselftest-bootA/B/C.log`、`/tmp/nomi-4c-stats-boot.log`），不提交仓库。
+- **实现裁决/偏差**：内部 `weather_provider_setting_t`（AUTO/TENCENT/OPEN_METEO）与公共 `core_weather_provider_t`（NONE/TENCENT/OPEN_METEO）分离；增加 `weather stats stack_hwm/heap_free/psram_free` 周期日志；缓存读取/写入使用独立 8 KiB verify 缓冲；`weather_units` 未实现；panic 行为未改。上述已在 03 §6.2/01/05/07 同步。
+- **未验证/限制**：auto 的真实腾讯失败回退、强制 provider 失败、TLS 证书/时间无效拒绝、错误密码、断网/AP 不可达、手动刷新合并、定时刷新/1-5-15 分钟退避与 stale/error 展示、长跑/写入中物理断电、Today UI、控制面、`core_log`、启动器/系统页面与动作线程均未覆盖；`T-INT-WEATHER-01` 保持 `planned`/部分，不能作为 Phase 1 完成证据。
+- **Review**：fresh whole-branch review（范围 `a4e6ffd..HEAD`）待 Task 8 执行；本计划不预写 review 结论。
 
 ---
 
