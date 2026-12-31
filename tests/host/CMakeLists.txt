@@ -173,3 +173,9 @@ nomi_add_host_test(test_core_time_calc
 nomi_add_host_test(test_core_time_lunar
   test_core_time_lunar.c
   ../../components/core_time/src/time_lunar.c)
+nomi_add_host_test(test_core_time_service
+  test_core_time_service.c
+  fake_time_port.c
+  ../../components/core_time/src/time_calc.c
+  ../../components/core_time/src/time_lunar.c
+  ../../components/core_time/src/time_service.c)
