@@ -20,6 +20,25 @@ typedef struct {
     bool round;
 } core_ui_screen_info_t;
 
+typedef enum {
+    CORE_UI_FONT_BODY = 0,
+    CORE_UI_FONT_TITLE,
+    CORE_UI_FONT_H1,
+    CORE_UI_FONT_CAPTION,
+    CORE_UI_FONT_LABEL_BOLD,
+} core_ui_font_role_t;
+
+typedef enum {
+    CORE_UI_COLOR_BG = 0,
+    CORE_UI_COLOR_TEXT,
+    CORE_UI_COLOR_TEXT_MUTED,
+    CORE_UI_COLOR_ACCENT,
+    CORE_UI_COLOR_SURFACE,
+    CORE_UI_COLOR_DANGER,
+    CORE_UI_COLOR_SUCCESS,
+    CORE_UI_COLOR_WARNING,
+} core_ui_color_role_t;
+
 bool core_ui_is_ui_task(void);
 const core_ui_screen_info_t *core_ui_screen_info(void);
 core_ui_scope_t *core_ui_scope_create(void);

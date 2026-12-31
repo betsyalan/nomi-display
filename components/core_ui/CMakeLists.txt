@@ -1,5 +1,6 @@
 idf_component_register(
-    SRCS "src/ui_scope.c" "src/ui_screen.c" "target/ui_port_esp.c"
+    SRCS "src/ui_scope.c" "src/ui_screen.c" "src/ui_theme_table.c"
+         "target/ui_port_esp.c"
          "target/ui_display_esp.c" "target/ui_touch_esp.c" "target/ui_task_esp.c"
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "private_include"

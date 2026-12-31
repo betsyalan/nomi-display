@@ -162,3 +162,6 @@ nomi_add_host_test(test_core_ui_scope
   ../../components/core_ui/src/ui_scope.c
   ../../components/core_ui/src/ui_screen.c)
 target_link_libraries(test_core_ui_scope PRIVATE Threads::Threads)
+nomi_add_host_test(test_core_ui_theme
+  test_core_ui_theme.c
+  ../../components/core_ui/src/ui_theme_table.c)
