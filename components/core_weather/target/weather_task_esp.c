@@ -2,7 +2,9 @@
 #include <stdint.h>
 #include <time.h>
 
+#include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -21,6 +23,8 @@
 #define WEATHER_TASK_PRIORITY 3
 #define WEATHER_TASK_CORE 0
 #define WEATHER_LOOP_MS 1000u
+#define WEATHER_STATS_FIRST_DELAY_MS 5000
+#define WEATHER_STATS_PERIOD_MS 30000
 
 static void weather_wdt_reset(void)
 {
@@ -141,10 +145,34 @@ static esp_err_t weather_scope_cancel(void *ctx, core_ui_scope_t *scope,
     return core_ui_scope_cancel(scope, cb, arg);
 }
 
+static void log_weather_stats(TickType_t start_tick, TickType_t *last_log)
+{
+    TickType_t now = xTaskGetTickCount();
+    if (now - start_tick < pdMS_TO_TICKS(WEATHER_STATS_FIRST_DELAY_MS)) {
+        return;
+    }
+    if (now - *last_log < pdMS_TO_TICKS(WEATHER_STATS_PERIOD_MS)) {
+        return;
+    }
+    ESP_LOGI(WEATHER_TAG,
+             "weather stats stack_hwm=%u heap_free=%u psram_free=%u",
+             (unsigned)uxTaskGetStackHighWaterMark(NULL),
+             (unsigned)esp_get_free_heap_size(),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    *last_log = now;
+}
+
 static void weather_task_main(void *arg)
 {
     (void)arg;
     bool wdt = esp_task_wdt_add(NULL) == ESP_OK;
+    if (!wdt) {
+        ESP_LOGW(WEATHER_TAG, "task watchdog subscription failed");
+    }
+    TickType_t start_tick = xTaskGetTickCount();
+    TickType_t last_log = start_tick
+                          - pdMS_TO_TICKS(WEATHER_STATS_PERIOD_MS
+                                          - WEATHER_STATS_FIRST_DELAY_MS);
     while (true) {
         if (wdt) {
             weather_wdt_reset();
@@ -154,6 +182,7 @@ static void weather_task_main(void *arg)
             weather_wdt_reset();
         }
         vTaskDelay(pdMS_TO_TICKS(WEATHER_LOOP_MS));
+        log_weather_stats(start_tick, &last_log);
     }
 }
 
