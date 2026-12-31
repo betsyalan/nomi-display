@@ -19,10 +19,13 @@
 static portMUX_TYPE s_state_lock = portMUX_INITIALIZER_UNLOCKED;
 static portMUX_TYPE s_handle_lock = portMUX_INITIALIZER_UNLOCKED;
 static esp_timer_handle_t s_timeout_timer;
+static esp_timer_handle_t s_sync_retry_timer;
 static bool s_waiting;
 static bool s_started;
 static bool s_sntp_initialized;
 static bool s_network_ready;
+static uint32_t s_request_seq;
+static uint32_t s_active_seq;
 
 static uint64_t target_now_ms(void *ctx)
 {
@@ -47,8 +50,9 @@ static void sntp_timeout_cb(void *arg)
     (void)arg;
     bool waiting = false;
     portENTER_CRITICAL(&s_handle_lock);
-    if (s_waiting) {
+    if (s_waiting && s_active_seq != 0) {
         s_waiting = false;
+        s_active_seq = 0;
         waiting = true;
     }
     portEXIT_CRITICAL(&s_handle_lock);
@@ -60,15 +64,36 @@ static void sntp_timeout_cb(void *arg)
 
 static void sntp_sync_cb(struct timeval *tv)
 {
+    bool apply = false;
     portENTER_CRITICAL(&s_handle_lock);
     s_waiting = false;
+    s_active_seq = 0;
+    apply = s_network_ready;
     portEXIT_CRITICAL(&s_handle_lock);
     if (s_timeout_timer != NULL) {
         (void)esp_timer_stop(s_timeout_timer);
     }
+    if (s_sync_retry_timer != NULL) {
+        (void)esp_timer_stop(s_sync_retry_timer);
+    }
+    if (!apply) {
+        return;
+    }
     int64_t epoch = tv != NULL ? (int64_t)tv->tv_sec : (int64_t)time(NULL);
     ESP_LOGI(TIME_TAG, "SNTP sync ok epoch=%lld", (long long)epoch);
     core_time_service_on_sync_result(true, epoch, ESP_OK);
+}
+
+static void sntp_retry_cb(void *arg)
+{
+    (void)arg;
+    if (!s_network_ready) {
+        return;
+    }
+    esp_err_t error = core_time_request_sync();
+    if (error == ESP_ERR_NOMI_BUSY && s_sync_retry_timer != NULL) {
+        (void)esp_timer_start_once(s_sync_retry_timer, 5ULL * 1000ULL * 1000ULL);
+    }
 }
 
 static esp_err_t target_request_sync(void *ctx)
@@ -87,6 +112,12 @@ static esp_err_t target_request_sync(void *ctx)
         return ESP_ERR_NOMI_BUSY;
     }
     s_waiting = true;
+    s_request_seq += 1u;
+    if (s_request_seq == 0) {
+        s_request_seq = 1u;
+    }
+    s_active_seq = s_request_seq;
+    uint32_t seq = s_active_seq;
     portEXIT_CRITICAL(&s_handle_lock);
 
     (void)esp_sntp_restart();
@@ -94,7 +125,10 @@ static esp_err_t target_request_sync(void *ctx)
     esp_err_t error = esp_timer_start_once(s_timeout_timer, SNTP_TIMEOUT_US);
     if (error != ESP_OK) {
         portENTER_CRITICAL(&s_handle_lock);
-        s_waiting = false;
+        if (s_active_seq == seq) {
+            s_waiting = false;
+            s_active_seq = 0;
+        }
         portEXIT_CRITICAL(&s_handle_lock);
     }
     return error;
@@ -137,6 +171,20 @@ esp_err_t core_time_target_start(void)
         s_timeout_timer = NULL;
         return error;
     }
+    const esp_timer_create_args_t retry_args = {
+        .callback = sntp_retry_cb,
+        .arg = NULL,
+        .dispatch_method = ESP_TIMER_TASK,
+        .name = "nomi_time_retry",
+    };
+    error = esp_timer_create(&retry_args, &s_sync_retry_timer);
+    if (error != ESP_OK) {
+        (void)esp_timer_delete(s_timeout_timer);
+        s_timeout_timer = NULL;
+        core_time_config_unbind();
+        core_time_service_shutdown();
+        return error;
+    }
 
     char timezone[32] = {0};
     size_t length = sizeof timezone;
@@ -162,7 +210,16 @@ void core_time_target_set_network_ready(bool ready)
     if (!ready) {
         portENTER_CRITICAL(&s_handle_lock);
         s_network_ready = false;
+        s_waiting = false;
+        s_active_seq = 0;
         portEXIT_CRITICAL(&s_handle_lock);
+        if (s_timeout_timer != NULL) {
+            (void)esp_timer_stop(s_timeout_timer);
+        }
+        if (s_sync_retry_timer != NULL) {
+            (void)esp_timer_stop(s_sync_retry_timer);
+        }
+        core_time_service_on_sync_result(false, 0, ESP_ERR_NOMI_UNAVAILABLE);
         return;
     }
     bool initialize = false;
@@ -181,6 +238,10 @@ void core_time_target_set_network_ready(bool ready)
         esp_sntp_init();
     }
     esp_err_t error = core_time_request_sync();
+    if (error == ESP_ERR_NOMI_BUSY && s_sync_retry_timer != NULL) {
+        (void)esp_timer_stop(s_sync_retry_timer);
+        (void)esp_timer_start_once(s_sync_retry_timer, 5ULL * 1000ULL * 1000ULL);
+    }
     if (error != ESP_OK && error != ESP_ERR_NOMI_BUSY) {
         ESP_LOGW(TIME_TAG, "network-ready sync request: %s",
                  esp_err_to_name(error));
