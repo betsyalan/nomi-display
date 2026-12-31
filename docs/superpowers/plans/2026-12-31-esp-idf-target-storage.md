@@ -1,6 +1,6 @@
 # ESP-IDF 6.0.2 目标启动与 NVS/FATFS 后端（2d-a） Implementation Plan
 
-> 评审/执行状态：已获用户确认（2026-12-31），已按 `executing-plans` 本地内联完成 Task 1–6 实现、目标构建与真实 ESP32-S3 设备验证（2026-12-31）；whole-branch 评审结论与合并状态见最终报告/账本。
+> 评审/执行状态：已获用户确认（2026-12-31），已按 `executing-plans` 本地内联完成 Task 1–6 实现、目标构建与真实 ESP32-S3 设备验证（2026-12-31）；fresh whole-branch 评审结论 **With fixes — 0 Critical / 2 Important**，两项 Important 均已修复并在真机复验（提交 `96c03b3`，日志 `/tmp/nomi-device-4.log`、`/tmp/nomi-device-5.log`）；合并/推送与远端 CI 状态见最终报告与账本。
 > 用户于 2026-12-31 指示：跳过 `host-tests` 的 Linux CI 复现，直接在 ESP-IDF/真实设备环境验证；需要连接设备时先告知。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；计划确认后才执行。
 
@@ -374,9 +374,25 @@ git commit -m "docs: record ESP-IDF target storage verification"
 - **环境**：复用既有 ESP-IDF v6.0.2 激活脚本 `~/.espressif/tools/activate_idf_v6.0.2.sh`（venv 在 `~/.espressif/tools/python/v6.0.2/venv`），未重装环境；目标构建目录 `build/target`，主机测试 `build/host`。计划中 `export.sh` 的缺省 venv 路径不存在，已在计划中更正。
 - **Task 5 设备**：用户确认整片擦除并刷写后，使用 `/dev/cu.usbmodem101`（ESP32-S3 QFN56 rev v0.2、8 MB PSRAM、16 MB Flash、USB-Serial/JTAG）执行 `erase-flash`、`flash`、`monitor`。首次运行使用默认 3584 字节 main 任务栈时，在 `test_app_config_persistence` 的 FATFS `stat` 处触发任务看门狗（核心配置测试此前已 PASS）；判断为栈不足（`core_config_configure`/解码路径的两个 `core_config_doc_t` 栈局部量约 1.8 KiB/个，叠加 FATFS 栈帧），在 `sdkconfig.defaults` 增加 `CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384`（提交 `3f6f545`），重新构建、重新擦除并刷写后两阶段均通过。未测栈高水位。
 - **Task 5 最终设备结果**：阶段 0 `directories`、`core-config-persistence`、`app-config-persistence`、`public-file-storage`、`managed-recovery`、`future-version-read-only` 全部 PASS，打印 `RESULT: PASS` 与 `REBOOTING`；自动重启后阶段 1 `reboot-persistence: PASS`、`RESULT: PASS`。不擦除再次监视启动，阶段 1 仍 PASS，且无 FATFS 格式化/挂载失败日志；首次启动日志确认空 `data` 分区先报 `No filesystem detected` 再格式化、挂载并建立三个目录。串口原始日志保存在本机临时目录（`/tmp/nomi-device-2.log`、`/tmp/nomi-device-3.log`，不提交仓库）。
-- **构建/资源**：`idf.py -B build/target build` 成功；`nomi_display.bin` 0x40890 字节（factory 0x600000，0x5bf770 / 96% 余量）；分区与 05 §2.1 一致。
-- **主机/门禁回归**：主机 CTest 10/10；ASan/UBSan（`ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1`）10/10；Python 43 项通过；`scripts/checks/run_all.py` 在提交后以 `origin/main` 为 base 验证（见最终验证报告/账本）；`git diff --check`（排除 vendored cJSON）无输出。
+- **构建/资源**：`idf.py -B build/target build` 成功；最终 `nomi_display.bin` 0x41110 字节（factory 0x600000，0x5beef0 / 96% 余量；评审修复前临时为 0x40890）；分区与 05 §2.1 一致。
+- **主机/门禁回归**：主机 CTest 11/11（新增 `test_core_storage_target_dir_stats` 3 个回归用例）；ASan/UBSan（`ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1`）11/11；Python 43 项通过；`scripts/checks/run_all.py` 5/5 通过（base `eaad78e`）；`git diff --check`（排除 vendored cJSON）无输出。
 - **未完成/不在 2d-a 范围**：写入中物理断电注入与完整目标故障注入（2d-b，需用户另行确认计划与电源夹具）；超限高版本文件写入前识别；FreeRTOS 并发锁；非空白挂载失败/IO 注入；配额/满/只读错误路径；`nomi.apps-state`、App SDK/App Shell/UI/网络/控制面与产品 APP。2c 远端 `host-tests` GitHub Actions 构建失败按用户明示跳过，保持未处理；本地主机测试通过。
+
+---
+
+### Whole-Branch Review（2026-12-31）
+
+- 评审范围 `eaad78e..a93e047`，fresh 只读评审员；评审复查基线：主机 CTest 10/10、ASan/UBSan 10/10、Python 43、`run_all` 5/5、目标增量与干净构建成功；真机日志确认两阶段与不擦除二次启动。
+- 结论：**With fixes — 0 Critical / 2 Important**（另记录 5 类 Minor/精确性项；无运行时 Critical 缺陷）。
+- **Important 1（已修复，提交 `96c03b3`）**：`main/target_selftest.c` 的 APP 配置测试缺少计划要求的断言（注册后不建文件、全部 5 字段读回、空 patch 不改文件）。已补齐；空 patch 检查同时比较文件大小、mtime 与内容（等待 >2 秒以覆盖 FAT 2 秒时间戳分辨率）。修复后在提交 `96c03b3` 固件上按用户确认重新整片擦除并刷写，阶段 0/1 全部 PASS（`/tmp/nomi-device-4.log`）；不擦除二次启动阶段 1 PASS 且无重新格式化（`/tmp/nomi-device-5.log`）。
+- **Important 2（已修复，提交 `96c03b3`）**：`components/core_storage/target/storage_target.c` 的 `dir_stats_recursive` 未区分 `readdir` 的目录结束与 I/O 错误（ESP-IDF `vfs_fat_readdir` 出错返回 NULL 并设置 errno），可能返回 OK 与部分统计。已改为每次调用前清零 errno，返回 NULL 且 errno 非 0 时按 errno 映射。先在独立最小测试中观察旧实现返回 `ESP_OK`（部分统计 4 字节/1 文件）而应返回 `STORAGE_IO`（RED），修复后 `EIO`→`STORAGE_IO`、`ENOSPC`→`STORAGE_FULL`、目录结束→`ESP_OK`（GREEN）；并固化为 `tests/host/test_core_storage_target_dir_stats.c`（3 个用例，CTest 11/11）。
+- **Rulings / Minors（均不阻塞 2d-a，不重开任务）**：
+  - `data_path_valid` 接受 `/data/../x`：当前调用方（`core_storage` 路径校验）已拒绝 `..`，判为防御纵深 Minor，延后到后续硬化。
+  - `s_data_mounted` 在三个目录创建之前置位：目录创建失败时 `app_main` 的 `ESP_ERROR_CHECK` 中止/复位，不存在同次启动重试路径；判为 Minor，随启动降级/恢复计划处理。
+  - Task 3 说明中的“fsync 返回 `ENOSYS`/`EINVAL` 时记录一次”未实现；当前静默忽略并与 03/05 文档一致，判为可接受 Minor，后续需要观测再补日志。
+  - 文档精确性：已修正 `nvs_init` 先关闭待提交句柄、`dir_stats`/`ensure_dir` 错误措辞、05 中“不格式化/不擦除”的 wear-levelling 元数据例外、07/追溯表把公共测试文件误写为重启保留的表述。
+  - 阶段标记异常时未打印 `RESULT: FAIL`、阶段 0 失败后需擦除才能重跑：保留现状并记录（测试固件仅用于 2d-a；擦除需用户确认）。
+- 评审建议（后续）：多任务/并发写入前序列化或移除单一全局待提交 NVS 句柄；2d-b 增加非空白/损坏 FAT+WL 头、已有 `.bak` 轮换、配额/满、写入中物理断电注入。
 
 ---
 
