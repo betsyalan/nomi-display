@@ -11,6 +11,8 @@
 static const char *TAG = "nomi.target";
 static uint8_t storage_work_buf[CORE_STORAGE_APP_FILE_MAX];
 
+void nomi_target_selftest_run(void);
+
 static bool test_app_registered(const char *app_id, void *ctx)
 {
     (void)ctx;
@@ -40,12 +42,5 @@ void app_main(void)
     uint32_t generation = 0;
     ESP_ERROR_CHECK(core_config_get_core_generation(&generation));
     ESP_LOGI(TAG, "NOMI target config generation=%" PRIu32, generation);
-    core_config_value_t value = {
-        .id = "language",
-        .type = CORE_CFG_TYPE_ENUM,
-        .s = "en-US",
-    };
-    core_config_patch_result_t result = {0};
-    ESP_ERROR_CHECK(core_config_core_patch(1, false, 0, &value, 1, &result));
-    ESP_LOGI(TAG, "NOMI target config patch generation=%" PRIu32, result.generation);
+    nomi_target_selftest_run();
 }

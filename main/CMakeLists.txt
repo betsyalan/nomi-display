@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "app_main.c"
+    SRCS "app_main.c" "target_selftest.c"
     INCLUDE_DIRS ""
     PRIV_REQUIRES core_storage core_config core_common nvs_flash fatfs cjson)
 
