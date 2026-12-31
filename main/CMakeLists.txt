@@ -1,9 +1,9 @@
 idf_component_register(
-    SRCS "app_main.c" "app_registry.c" "target_selfcheck.c"
+    SRCS "app_main.c" "app_registry.c"
          "app_shell/src/app_shell.c" "app_shell/src/app_registry.c"
     INCLUDE_DIRS ""
     PRIV_REQUIRES core_storage core_config core_time core_net core_weather core_ui core_common app_sdk
-                  nvs_flash fatfs cjson smoke)
+                  nvs_flash fatfs cjson today)
 
 target_include_directories(${COMPONENT_LIB} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"

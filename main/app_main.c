@@ -23,8 +23,6 @@ static const char *TAG = "nomi.target";
 static uint8_t storage_work_buf[CORE_STORAGE_APP_FILE_MAX];
 static esp_err_t s_shell_error;
 
-void nomi_target_selfcheck_config_patch(void);
-
 static void target_network_ready(bool ready, void *ctx)
 {
     (void)ctx;
@@ -141,6 +139,5 @@ void app_main(void)
         esp_restart();
         return;
     }
-    nomi_target_selfcheck_config_patch();
     ESP_LOGI(TAG, "NOMI target ready");
 }

@@ -7,7 +7,7 @@ static const core_cfg_option_t s_clock_style_options[] = {
     {.value = "mint", .label_zh = "薄荷", .label_en = "Mint"},
 };
 
-static const core_config_setting_t s_settings[] = {
+const core_config_setting_t today_settings_items[] = {
     {
         .id = "clock_style",
         .type = CORE_CFG_TYPE_ENUM,
@@ -43,10 +43,15 @@ static const core_config_setting_t s_settings[] = {
     },
 };
 
+_Static_assert(sizeof today_settings_items
+                       / sizeof today_settings_items[0]
+                   == TODAY_SETTINGS_COUNT,
+               "Today settings count must match the descriptor");
+
 const core_config_setting_t *today_settings_schema(size_t *count)
 {
     if (count != NULL) {
-        *count = sizeof s_settings / sizeof s_settings[0];
+        *count = sizeof today_settings_items / sizeof today_settings_items[0];
     }
-    return s_settings;
+    return today_settings_items;
 }

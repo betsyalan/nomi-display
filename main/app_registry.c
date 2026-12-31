@@ -3,9 +3,9 @@
 #include <string.h>
 
 #include "app_registry.h"
-#include "smoke_app.h"
+#include "today_app.h"
 
-const app_descriptor_t *const g_app_registry[] = {&smoke_app, NULL};
+const app_descriptor_t *const g_app_registry[] = {&today_app, NULL};
 const size_t g_app_registry_count =
     sizeof(g_app_registry) / sizeof(g_app_registry[0]) - 1;
 
