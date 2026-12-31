@@ -108,3 +108,21 @@ nomi_add_host_test(test_app_shell_registry
   test_app_shell_registry.c
   ../../main/app_shell/src/app_registry.c
   ../../components/core_config/src/config_schema.c)
+nomi_add_host_test(test_app_shell_lifecycle
+  test_app_shell_lifecycle.c
+  fake_nvs_backend.c
+  fake_storage_backend.c
+  ../../main/app_shell/src/app_shell.c
+  ../../main/app_shell/src/app_registry.c
+  ../../components/app_sdk/src/app_sdk.c
+  ../../components/core_config/src/config_schema.c
+  ../../components/core_config/src/config_value.c
+  ../../components/core_config/src/config_core_schema.c
+  ../../components/core_config/src/config_engine.c
+  ../../components/core_config/src/config_json.c
+  ../../components/core_config/src/config_apps_state.c
+  ../../components/cjson/cJSON.c
+  ../../components/core_storage/src/storage_nvs.c
+  ../../components/core_storage/src/storage_managed_file.c
+  ../../components/core_storage/src/storage_path.c
+  ../../components/core_storage/src/storage_app_api.c)
