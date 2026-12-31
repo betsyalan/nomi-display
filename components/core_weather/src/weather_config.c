@@ -36,6 +36,7 @@ static esp_err_t load_settings(core_weather_settings_t *settings)
     settings->enabled = true;
     settings->provider = WEATHER_PROVIDER_AUTO;
     settings->refresh_minutes = CORE_WEATHER_REFRESH_DEFAULT_MINUTES;
+    settings->location_mode = WEATHER_LOCATION_AUTO_IP;
 
     bool enabled = true;
     esp_err_t error = core_config_get_core_bool("weather_enabled", &enabled);
@@ -58,6 +59,17 @@ static esp_err_t load_settings(core_weather_settings_t *settings)
         } else if (strcmp(provider, "open_meteo") == 0) {
             settings->provider = WEATHER_PROVIDER_OPEN_METEO;
         }
+    }
+
+    char location_mode[16] = {0};
+    size_t location_mode_len = sizeof location_mode;
+    error = core_config_get_core_enum("weather_location_mode", location_mode,
+                                      &location_mode_len);
+    if (error == ESP_ERR_NOMI_NOT_READY) {
+        return error;
+    }
+    if (error == ESP_OK && strcmp(location_mode, "manual") == 0) {
+        settings->location_mode = WEATHER_LOCATION_MANUAL;
     }
 
     double latitude = 0;

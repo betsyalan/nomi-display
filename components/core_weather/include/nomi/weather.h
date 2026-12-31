@@ -39,6 +39,7 @@ typedef enum {
     CORE_WEATHER_ERROR_STORAGE,
     CORE_WEATHER_ERROR_TIMEOUT,
     CORE_WEATHER_ERROR_UNSUPPORTED,
+    CORE_WEATHER_ERROR_LOCATION_FAILED,
 } core_weather_error_t;
 
 typedef struct {

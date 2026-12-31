@@ -111,6 +111,7 @@ nomi_add_host_test(test_app_sdk
   ../../components/core_weather/src/weather_parse.c
   ../../components/core_weather/src/weather_cache.c
   ../../components/core_weather/src/weather_provider.c
+  ../../components/core_weather/src/weather_location.c
   ../../components/core_weather/src/weather_service.c)
 target_link_libraries(test_app_sdk PRIVATE Threads::Threads)
 nomi_add_host_test(test_core_config_apps_state
@@ -272,6 +273,7 @@ nomi_add_host_test(test_core_weather_config
   ../../components/core_weather/src/weather_parse.c
   ../../components/core_weather/src/weather_cache.c
   ../../components/core_weather/src/weather_provider.c
+  ../../components/core_weather/src/weather_location.c
   ../../components/core_weather/src/weather_service.c
   ../../components/core_weather/src/weather_config.c)
 nomi_add_host_test(test_today_model

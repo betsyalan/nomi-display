@@ -42,6 +42,11 @@ typedef struct {
     int64_t observed_at;
 } weather_observation_t;
 
+typedef enum {
+    WEATHER_LOCATION_AUTO_IP = 0,
+    WEATHER_LOCATION_MANUAL,
+} weather_location_mode_t;
+
 typedef struct {
     bool enabled;
     weather_provider_setting_t provider;
@@ -50,6 +55,7 @@ typedef struct {
     double longitude;
     char location_name[CORE_WEATHER_NAME_MAX];
     int32_t refresh_minutes;
+    weather_location_mode_t location_mode;
 } core_weather_settings_t;
 
 typedef void (*weather_scope_cleanup_fn_t)(void *arg);

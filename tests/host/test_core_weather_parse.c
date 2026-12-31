@@ -490,6 +490,74 @@ static int test_weather_location_parse_and_fetch(void)
     return 0;
 }
 
+static int test_cache_auto_location_flag(void)
+{
+    core_weather_cache_t cache = {0};
+    TEST_ASSERT(weather_cache_decode((const uint8_t *)WEATHER_CACHE_AUTO_OK,
+                                     strlen(WEATHER_CACHE_AUTO_OK), &cache)
+                == ESP_OK);
+    TEST_ASSERT(cache.auto_location);
+    TEST_ASSERT(cache.latitude == 31.2304 && cache.longitude == 121.4737);
+    TEST_ASSERT(strcmp(cache.location_name, "上海") == 0);
+    uint8_t out[CORE_WEATHER_CACHE_MAX];
+    size_t len = 0;
+    TEST_ASSERT(weather_cache_encode(&cache, out, sizeof out, &len) == ESP_OK);
+    TEST_ASSERT(strstr((const char *)out, "\"auto_location\":true") != NULL);
+    core_weather_cache_t decoded = {0};
+    TEST_ASSERT(weather_cache_decode(out, len, &decoded) == ESP_OK);
+    TEST_ASSERT(decoded.auto_location);
+
+    cache = (core_weather_cache_t){0};
+    TEST_ASSERT(weather_cache_decode((const uint8_t *)WEATHER_CACHE_OK,
+                                     strlen(WEATHER_CACHE_OK), &cache)
+                == ESP_OK);
+    TEST_ASSERT(!cache.auto_location);
+    TEST_ASSERT(weather_cache_encode(&cache, out, sizeof out, &len) == ESP_OK);
+    TEST_ASSERT(strstr((const char *)out, "auto_location") == NULL);
+
+    const char *explicit_false =
+        "{\"format\":\"nomi.weather-cache\",\"format_version\":1,"
+        "\"auto_location\":false,\"provider\":\"open_meteo\","
+        "\"location\":{\"latitude\":31.2304,\"longitude\":121.4737},"
+        "\"fetched_at\":1767225600,\"valid_until\":1767227400,"
+        "\"condition\":\"clear\",\"provider_condition_code\":0,"
+        "\"temperature_c\":18.0}";
+    cache = (core_weather_cache_t){0};
+    TEST_ASSERT(weather_cache_decode((const uint8_t *)explicit_false,
+                                     strlen(explicit_false), &cache) == ESP_OK);
+    TEST_ASSERT(!cache.auto_location);
+    TEST_ASSERT(weather_cache_encode(&cache, out, sizeof out, &len) == ESP_OK);
+    TEST_ASSERT(strstr((const char *)out, "auto_location") == NULL);
+
+    const char *wrong_types[] = {
+        "{\"format\":\"nomi.weather-cache\",\"format_version\":1,"
+        "\"auto_location\":\"true\",\"provider\":\"open_meteo\","
+        "\"location\":{\"latitude\":31.2304,\"longitude\":121.4737},"
+        "\"fetched_at\":1767225600,\"valid_until\":1767227400,"
+        "\"condition\":\"clear\",\"provider_condition_code\":0,"
+        "\"temperature_c\":18.0}",
+        "{\"format\":\"nomi.weather-cache\",\"format_version\":1,"
+        "\"auto_location\":1,\"provider\":\"open_meteo\","
+        "\"location\":{\"latitude\":31.2304,\"longitude\":121.4737},"
+        "\"fetched_at\":1767225600,\"valid_until\":1767227400,"
+        "\"condition\":\"clear\",\"provider_condition_code\":0,"
+        "\"temperature_c\":18.0}",
+        "{\"format\":\"nomi.weather-cache\",\"format_version\":1,"
+        "\"auto_location\":null,\"provider\":\"open_meteo\","
+        "\"location\":{\"latitude\":31.2304,\"longitude\":121.4737},"
+        "\"fetched_at\":1767225600,\"valid_until\":1767227400,"
+        "\"condition\":\"clear\",\"provider_condition_code\":0,"
+        "\"temperature_c\":18.0}",
+    };
+    for (size_t i = 0; i < sizeof wrong_types / sizeof wrong_types[0]; ++i) {
+        cache = (core_weather_cache_t){0};
+        TEST_ASSERT(weather_cache_decode((const uint8_t *)wrong_types[i],
+                                         strlen(wrong_types[i]), &cache)
+                    == ESP_ERR_NOMI_VALIDATION);
+    }
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -506,6 +574,7 @@ int main(void)
         {"test_cache_codec", test_cache_codec},
         {"test_weather_location_parse_and_fetch",
          test_weather_location_parse_and_fetch},
+        {"test_cache_auto_location_flag", test_cache_auto_location_flag},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

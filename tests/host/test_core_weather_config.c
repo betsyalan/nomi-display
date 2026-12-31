@@ -130,6 +130,60 @@ static int test_location_name_utf8_truncation(void)
     return 0;
 }
 
+static int test_location_mode_default_patch_and_legacy(void)
+{
+    TEST_ASSERT(configure_core() == 0);
+    TEST_ASSERT(configure_weather() == 0);
+    TEST_ASSERT(core_weather_config_bind() == ESP_OK);
+    core_weather_settings_t settings = {0};
+    core_weather_service_get_settings(&settings);
+    TEST_ASSERT(settings.location_mode == WEATHER_LOCATION_AUTO_IP);
+    TEST_ASSERT(!settings.has_location);
+    TEST_ASSERT(settings.location_name[0] == '\0');
+
+    core_config_value_t values[] = {
+        {.id = "weather_location_mode", .type = CORE_CFG_TYPE_ENUM, .s = "manual"},
+        {.id = "weather_latitude", .type = CORE_CFG_TYPE_NUMBER, .n = 31.2304},
+        {.id = "weather_longitude", .type = CORE_CFG_TYPE_NUMBER, .n = 121.4737},
+        {.id = "weather_location_name", .type = CORE_CFG_TYPE_STRING, .s = "上海"},
+    };
+    TEST_ASSERT(patch_values(values, 4) == 0);
+    core_weather_service_get_settings(&settings);
+    TEST_ASSERT(settings.location_mode == WEATHER_LOCATION_MANUAL);
+    TEST_ASSERT(settings.has_location && settings.latitude == 31.2304
+                && settings.longitude == 121.4737);
+    TEST_ASSERT(strcmp(settings.location_name, "上海") == 0);
+
+    core_config_value_t auto_ip = {.id = "weather_location_mode",
+                                   .type = CORE_CFG_TYPE_ENUM, .s = "auto_ip"};
+    TEST_ASSERT(patch_values(&auto_ip, 1) == 0);
+    core_weather_service_get_settings(&settings);
+    TEST_ASSERT(settings.location_mode == WEATHER_LOCATION_AUTO_IP);
+    TEST_ASSERT(settings.has_location && settings.latitude == 31.2304
+                && settings.longitude == 121.4737);
+    core_weather_config_unbind();
+
+    fake_nvs_init(&nvs);
+    fake_storage_init(&storage);
+    const char *legacy =
+        "{\"format\":\"nomi.core-config\",\"format_version\":1,\"schema_version\":1,"
+        "\"generation\":3,\"values\":{\"weather_latitude\":31.2304,"
+        "\"weather_longitude\":121.4737,\"weather_location_name\":\"上海\"}}";
+    TEST_ASSERT(fake_nvs_seed(&nvs, "nomi_cfg", "core", legacy, strlen(legacy)));
+    core_config_config_t config = {.nvs = &nvs.backend};
+    TEST_ASSERT(core_config_configure(&config) == ESP_OK);
+    TEST_ASSERT(configure_weather() == 0);
+    TEST_ASSERT(core_weather_config_bind() == ESP_OK);
+    settings = (core_weather_settings_t){0};
+    core_weather_service_get_settings(&settings);
+    TEST_ASSERT(settings.location_mode == WEATHER_LOCATION_AUTO_IP);
+    TEST_ASSERT(settings.has_location && settings.latitude == 31.2304
+                && settings.longitude == 121.4737);
+    TEST_ASSERT(strcmp(settings.location_name, "上海") == 0);
+    core_weather_config_unbind();
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -141,6 +195,8 @@ int main(void)
          test_bind_defaults_patch_and_location_clear},
         {"test_location_name_utf8_truncation",
          test_location_name_utf8_truncation},
+        {"test_location_mode_default_patch_and_legacy",
+         test_location_mode_default_patch_and_legacy},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

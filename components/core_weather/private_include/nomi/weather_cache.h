@@ -12,6 +12,7 @@ typedef struct {
     double latitude;
     double longitude;
     char location_name[CORE_WEATHER_NAME_MAX];
+    bool auto_location;
     int64_t fetched_at;
     int64_t observed_at;
     int64_t valid_until;

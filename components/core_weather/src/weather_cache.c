@@ -161,6 +161,14 @@ esp_err_t weather_cache_decode(const uint8_t *json, size_t len,
         return ESP_ERR_NOMI_VALIDATION;
     }
     (void)snprintf(out->location_name, sizeof out->location_name, "%s", name);
+    const cJSON *auto_item = member(root, "auto_location");
+    if (auto_item != NULL) {
+        if (!cJSON_IsBool(auto_item)) {
+            cJSON_Delete(root);
+            return ESP_ERR_NOMI_VALIDATION;
+        }
+        out->auto_location = cJSON_IsTrue(auto_item);
+    }
     if (!integer_value(root, "fetched_at", 0, WEATHER_CACHE_TIMESTAMP_MAX,
                        &out->fetched_at)
         || !integer_value(root, "valid_until", 0, WEATHER_CACHE_TIMESTAMP_MAX,
@@ -263,6 +271,9 @@ esp_err_t weather_cache_encode(const core_weather_cache_t *cache, uint8_t *out,
     bool ok = cJSON_AddStringToObject(root, "format", "nomi.weather-cache") != NULL
               && cJSON_AddNumberToObject(root, "format_version", 1) != NULL
               && cJSON_AddStringToObject(root, "provider", provider) != NULL;
+    if (ok && cache->auto_location) {
+        ok = cJSON_AddBoolToObject(root, "auto_location", true) != NULL;
+    }
     cJSON *location = ok ? cJSON_AddObjectToObject(root, "location") : NULL;
     if (location == NULL) {
         ok = false;

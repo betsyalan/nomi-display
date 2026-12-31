@@ -8,6 +8,7 @@
 #include "fake_weather_port.h"
 #include "nomi/weather_cache.h"
 #include "nomi/weather_internal.h"
+#include "nomi/weather_location.h"
 #include "test_support.h"
 #include "weather_fixtures.h"
 
@@ -37,9 +38,33 @@ static core_weather_settings_t make_settings(void)
     settings.latitude = 31.2304;
     settings.longitude = 121.4737;
     settings.refresh_minutes = 30;
+    settings.location_mode = WEATHER_LOCATION_AUTO_IP;
     (void)snprintf(settings.location_name, sizeof settings.location_name, "%s",
                    "测试市");
     return settings;
+}
+
+static core_weather_settings_t make_auto_settings(void)
+{
+    core_weather_settings_t settings = make_settings();
+    settings.has_location = false;
+    settings.latitude = 0.0;
+    settings.longitude = 0.0;
+    settings.location_name[0] = '\0';
+    settings.location_mode = WEATHER_LOCATION_AUTO_IP;
+    return settings;
+}
+
+static int set_fake_cache(const char *text)
+{
+    size_t len = strlen(text);
+    if (len > sizeof fake.cache_buf) {
+        return 1;
+    }
+    memcpy(fake.cache_buf, text, len);
+    fake.cache_len = len;
+    fake.cache_present = true;
+    return 0;
 }
 
 static int setup(const core_weather_settings_t *settings, bool time_valid,
@@ -92,6 +117,7 @@ static int test_conditions_and_waiting_errors(void)
 
     fake.time_valid = true;
     settings.has_location = false;
+    settings.location_mode = WEATHER_LOCATION_MANUAL;
     core_weather_service_apply_settings(&settings);
     TEST_ASSERT(core_weather_service_step() == ESP_OK);
     TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
@@ -639,6 +665,631 @@ static int test_scope_cleanup_does_not_write_freed_sub(void)
     return 0;
 }
 
+static int test_auto_location_then_weather(void)
+{
+    core_weather_service_shutdown();
+    core_weather_settings_t settings = make_auto_settings();
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.now_epoch = TEST_EPOCH;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_IP_GEOLOCATION_ZH, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 1, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    core_weather_snapshot_t snapshot = {0};
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 1);
+    TEST_ASSERT(strcmp(fake.urls[0], CORE_WEATHER_GEOIP_URL) == 0);
+    TEST_ASSERT(strcmp(fake.last_accept, "application/json") == 0);
+    TEST_ASSERT(fake.last_timeout_ms == 8000);
+    TEST_ASSERT(!snapshot.available && !snapshot.fetching);
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_NONE);
+    TEST_ASSERT(!fake.cache_written);
+
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh);
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_NONE);
+    TEST_ASSERT(snapshot.provider == CORE_WEATHER_PROVIDER_OPEN_METEO);
+    TEST_ASSERT(snapshot.temperature_c == 7.2f);
+    TEST_ASSERT(snapshot.has_humidity && snapshot.humidity_pct == 83);
+    TEST_ASSERT(snapshot.has_wind_speed && snapshot.wind_speed_kmh == 17.8f);
+    TEST_ASSERT(strcmp(snapshot.location_name, "深圳") == 0);
+    TEST_ASSERT(fake.http_calls == 2);
+    TEST_ASSERT(strstr(fake.urls[1], "api.open-meteo.com") != NULL);
+    TEST_ASSERT(strstr(fake.urls[1], "latitude=22.5455") != NULL
+                && strstr(fake.urls[1], "longitude=114.0683") != NULL);
+    TEST_ASSERT(fake.cache_written && fake.cache_write_calls == 1);
+    core_weather_cache_t decoded = {0};
+    TEST_ASSERT(weather_cache_decode(fake.cache_buf, fake.cache_len, &decoded)
+                == ESP_OK);
+    TEST_ASSERT(decoded.auto_location);
+    TEST_ASSERT(decoded.latitude == 22.5455444
+                && decoded.longitude == 114.0682947);
+    TEST_ASSERT(strcmp(decoded.location_name, "深圳") == 0);
+
+    fake.now_ms += 29u * 60u * 1000u;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 2);
+    fake.now_ms += 60u * 1000u;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 3);
+    TEST_ASSERT(strstr(fake.urls[2], "api.open-meteo.com") != NULL);
+    TEST_ASSERT(strcmp(fake.urls[1], fake.urls[2]) == 0);
+
+    (void)snprintf(settings.location_name, sizeof settings.location_name, "%s",
+                   "配置名");
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(strcmp(snapshot.location_name, "深圳") == 0);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 3);
+    return 0;
+}
+
+static int test_auto_location_waits_for_network_and_time(void)
+{
+    core_weather_service_shutdown();
+    core_weather_settings_t settings = make_auto_settings();
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.now_epoch = TEST_EPOCH;
+    fake.network_ready = false;
+    fake_weather_port_set_http(&fake, 0, WEATHER_IP_GEOLOCATION_ZH, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 1, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 2, WEATHER_IP_GEOLOCATION_ZH, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 3, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    core_weather_snapshot_t snapshot = {0};
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(!snapshot.available
+                && snapshot.last_error == CORE_WEATHER_ERROR_WAITING_NETWORK);
+    TEST_ASSERT(fake.http_calls == 0);
+
+    fake.network_ready = true;
+    fake.time_valid = false;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_WAITING_TIME);
+    TEST_ASSERT(fake.http_calls == 0);
+
+    fake.time_valid = true;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 1);
+    TEST_ASSERT(strcmp(fake.urls[0], CORE_WEATHER_GEOIP_URL) == 0);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_NONE
+                && !snapshot.available);
+
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh);
+    TEST_ASSERT(fake.http_calls == 2);
+
+    fake.network_ready = false;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_WAITING_NETWORK);
+    TEST_ASSERT(snapshot.available);
+    TEST_ASSERT(fake.http_calls == 2);
+    fake.network_ready = true;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 3);
+    TEST_ASSERT(strcmp(fake.urls[2], CORE_WEATHER_GEOIP_URL) == 0);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available
+                && snapshot.last_error == CORE_WEATHER_ERROR_NONE);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 4);
+    TEST_ASSERT(strstr(fake.urls[3], "api.open-meteo.com") != NULL);
+
+    core_weather_service_shutdown();
+    fake_weather_port_init(&fake);
+    TEST_ASSERT(set_fake_cache(WEATHER_CACHE_AUTO_OK) == 0);
+    fake.time_valid = true;
+    fake.now_epoch = 1767226000;
+    fake.now_ms = 0;
+    fake.network_ready = false;
+    fake_weather_port_set_http(&fake, 0, WEATHER_IP_GEOLOCATION_SHANGHAI, 200,
+                               ESP_OK);
+    fake_weather_port_set_http(&fake, 1, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && snapshot.temperature_c == 18.0f
+                && strcmp(snapshot.location_name, "上海") == 0);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available
+                && snapshot.last_error == CORE_WEATHER_ERROR_WAITING_NETWORK);
+    TEST_ASSERT(fake.http_calls == 0);
+    fake.network_ready = true;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 1);
+    TEST_ASSERT(strcmp(fake.urls[0], CORE_WEATHER_GEOIP_URL) == 0);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && snapshot.temperature_c == 18.0f
+                && snapshot.last_error == CORE_WEATHER_ERROR_NONE);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 2);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && snapshot.temperature_c == 7.2f
+                && strcmp(snapshot.location_name, "上海") == 0);
+    return 0;
+}
+
+static int test_manual_location_overrides_auto(void)
+{
+    core_weather_service_shutdown();
+    core_weather_settings_t settings = make_settings();
+    TEST_ASSERT(settings.location_mode == WEATHER_LOCATION_AUTO_IP);
+    TEST_ASSERT(settings.has_location);
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.now_epoch = TEST_EPOCH;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 1);
+    TEST_ASSERT(strstr(fake.urls[0], "api.open-meteo.com") != NULL);
+    TEST_ASSERT(strstr(fake.urls[0], "latitude=31.2304") != NULL
+                && strstr(fake.urls[0], "longitude=121.4737") != NULL);
+    TEST_ASSERT(strstr(fake.urls[0], "ipwho.is") == NULL);
+    core_weather_snapshot_t snapshot = {0};
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh);
+    TEST_ASSERT(strcmp(snapshot.location_name, "测试市") == 0);
+    core_weather_cache_t decoded = {0};
+    TEST_ASSERT(weather_cache_decode(fake.cache_buf, fake.cache_len, &decoded)
+                == ESP_OK);
+    TEST_ASSERT(!decoded.auto_location);
+    TEST_ASSERT(decoded.latitude == 31.2304 && decoded.longitude == 121.4737);
+    TEST_ASSERT(strcmp(decoded.location_name, "测试市") == 0);
+    return 0;
+}
+
+static int test_manual_mode_requires_location(void)
+{
+    core_weather_service_shutdown();
+    core_weather_settings_t settings = make_auto_settings();
+    settings.location_mode = WEATHER_LOCATION_MANUAL;
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.now_epoch = TEST_EPOCH;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_IP_GEOLOCATION_ZH, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 1, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    TEST_ASSERT(set_fake_cache(WEATHER_CACHE_AUTO_OK) == 0);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    core_weather_snapshot_t snapshot = {0};
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(!snapshot.available);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(!snapshot.available);
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_LOCATION_UNSET);
+    TEST_ASSERT(fake.http_calls == 0 && !fake.cache_written);
+
+    settings.location_mode = WEATHER_LOCATION_AUTO_IP;
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(!snapshot.available
+                && snapshot.last_error == CORE_WEATHER_ERROR_NONE);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 1);
+    TEST_ASSERT(strcmp(fake.urls[0], CORE_WEATHER_GEOIP_URL) == 0);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 2);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && strcmp(snapshot.location_name, "深圳") == 0);
+    return 0;
+}
+
+static int test_auto_location_failure_backoff(void)
+{
+    core_weather_service_shutdown();
+    core_weather_settings_t settings = make_auto_settings();
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.now_epoch = TEST_EPOCH;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, NULL, 0, ESP_ERR_NOMI_TIMEOUT);
+    fake_weather_port_set_http(&fake, 1, NULL, 0, ESP_ERR_NOMI_TIMEOUT);
+    fake_weather_port_set_http(&fake, 2, NULL, 0, ESP_ERR_NOMI_TIMEOUT);
+    fake_weather_port_set_http(&fake, 3, WEATHER_IP_GEOLOCATION_ZH, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 4, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    core_weather_snapshot_t snapshot = {0};
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(!snapshot.available && !snapshot.fetching);
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_LOCATION_FAILED);
+    TEST_ASSERT(fake.http_calls == 1);
+    TEST_ASSERT(!fake.cache_written);
+    TEST_ASSERT(strcmp(fake.urls[0], CORE_WEATHER_GEOIP_URL) == 0);
+
+    fake.now_ms += 59999;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 1);
+    fake.now_ms += 1;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 2);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_LOCATION_FAILED);
+
+    fake.now_ms += 5u * 60u * 1000u - 1u;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 2);
+    fake.now_ms += 1;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 3);
+
+    fake.now_ms += 15u * 60u * 1000u - 1u;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 3);
+    fake.now_ms += 1;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 4);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_NONE);
+    TEST_ASSERT(!snapshot.available && !snapshot.fetching);
+    TEST_ASSERT(!fake.cache_written);
+
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 5);
+    TEST_ASSERT(strcmp(fake.urls[3], CORE_WEATHER_GEOIP_URL) == 0);
+    TEST_ASSERT(strstr(fake.urls[4], "api.open-meteo.com") != NULL);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && strcmp(snapshot.location_name, "深圳") == 0);
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_NONE);
+    return 0;
+}
+
+static int test_auto_location_failure_keeps_cached_location(void)
+{
+    core_weather_service_shutdown();
+    core_weather_settings_t settings = make_auto_settings();
+    fake_weather_port_init(&fake);
+    TEST_ASSERT(set_fake_cache(WEATHER_CACHE_AUTO_OK) == 0);
+    fake.time_valid = true;
+    fake.now_ms = 0;
+    fake.now_epoch = 1767227400;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, NULL, 0, ESP_ERR_NOMI_TIMEOUT);
+    fake_weather_port_set_http(&fake, 1, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    core_weather_snapshot_t snapshot = {0};
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && !snapshot.fresh);
+    TEST_ASSERT(snapshot.temperature_c == 18.0f);
+    TEST_ASSERT(strcmp(snapshot.location_name, "上海") == 0);
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_NONE);
+
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 2);
+    TEST_ASSERT(strcmp(fake.urls[0], CORE_WEATHER_GEOIP_URL) == 0);
+    TEST_ASSERT(strstr(fake.urls[1], "api.open-meteo.com") != NULL);
+    TEST_ASSERT(strstr(fake.urls[1], "latitude=31.2304") != NULL
+                && strstr(fake.urls[1], "longitude=121.4737") != NULL);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh);
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_NONE);
+    TEST_ASSERT(snapshot.provider == CORE_WEATHER_PROVIDER_OPEN_METEO);
+    TEST_ASSERT(snapshot.temperature_c == 7.2f);
+    TEST_ASSERT(strcmp(snapshot.location_name, "上海") == 0);
+    core_weather_cache_t decoded = {0};
+    TEST_ASSERT(weather_cache_decode(fake.cache_buf, fake.cache_len, &decoded)
+                == ESP_OK);
+    TEST_ASSERT(decoded.auto_location);
+    TEST_ASSERT(decoded.latitude == 31.2304 && decoded.longitude == 121.4737);
+    TEST_ASSERT(strcmp(decoded.location_name, "上海") == 0);
+    TEST_ASSERT(decoded.temperature_c == 7.2f);
+
+    core_weather_service_shutdown();
+    fake_weather_port_init(&fake);
+    TEST_ASSERT(set_fake_cache(WEATHER_CACHE_AUTO_OK) == 0);
+    fake.time_valid = true;
+    fake.now_ms = 0;
+    fake.now_epoch = 1767226000;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, NULL, 0, ESP_ERR_NOMI_UNAVAILABLE);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && snapshot.temperature_c == 18.0f);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 1);
+    TEST_ASSERT(strcmp(fake.urls[0], CORE_WEATHER_GEOIP_URL) == 0);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && snapshot.temperature_c == 18.0f
+                && snapshot.last_error == CORE_WEATHER_ERROR_NONE);
+    TEST_ASSERT(fake.cache_write_calls == 0);
+    return 0;
+}
+
+static int test_auto_location_cache_revalidates_and_changes(void)
+{
+    core_weather_service_shutdown();
+    core_weather_settings_t settings = make_auto_settings();
+    fake_weather_port_init(&fake);
+    TEST_ASSERT(set_fake_cache(WEATHER_CACHE_AUTO_OK) == 0);
+    fake.time_valid = true;
+    fake.now_epoch = 1767226000;
+    fake.now_ms = 0;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_IP_GEOLOCATION_SHANGHAI, 200,
+                               ESP_OK);
+    fake_weather_port_set_http(&fake, 1, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    core_weather_snapshot_t snapshot = {0};
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && snapshot.temperature_c == 18.0f
+                && strcmp(snapshot.location_name, "上海") == 0);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 1);
+    TEST_ASSERT(strcmp(fake.urls[0], CORE_WEATHER_GEOIP_URL) == 0);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && snapshot.temperature_c == 18.0f
+                && snapshot.last_error == CORE_WEATHER_ERROR_NONE
+                && strcmp(snapshot.location_name, "上海") == 0);
+    TEST_ASSERT(fake.cache_write_calls == 0);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 1);
+    fake.now_epoch = 1767227400;
+    fake.now_ms = 1400u * 1000u;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 2);
+    TEST_ASSERT(strstr(fake.urls[1], "api.open-meteo.com") != NULL);
+    TEST_ASSERT(strstr(fake.urls[1], "latitude=31.2304") != NULL
+                && strstr(fake.urls[1], "longitude=121.4737") != NULL);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && snapshot.temperature_c == 7.2f
+                && strcmp(snapshot.location_name, "上海") == 0);
+    core_weather_cache_t decoded = {0};
+    TEST_ASSERT(weather_cache_decode(fake.cache_buf, fake.cache_len, &decoded)
+                == ESP_OK);
+    TEST_ASSERT(decoded.auto_location && decoded.latitude == 31.2304
+                && decoded.longitude == 121.4737
+                && strcmp(decoded.location_name, "上海") == 0);
+
+    core_weather_service_shutdown();
+    fake_weather_port_init(&fake);
+    TEST_ASSERT(set_fake_cache(WEATHER_CACHE_AUTO_OK) == 0);
+    fake.time_valid = true;
+    fake.now_epoch = 1767226000;
+    fake.now_ms = 0;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_IP_GEOLOCATION_ZH, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 1, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.temperature_c == 18.0f
+                && strcmp(snapshot.location_name, "上海") == 0);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 1);
+    TEST_ASSERT(strcmp(fake.urls[0], CORE_WEATHER_GEOIP_URL) == 0);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(!snapshot.available && !snapshot.fetching);
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_NONE);
+    TEST_ASSERT(snapshot.location_name[0] == '\0');
+    TEST_ASSERT(fake.cache_write_calls == 0);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 2);
+    TEST_ASSERT(strstr(fake.urls[1], "api.open-meteo.com") != NULL);
+    TEST_ASSERT(strstr(fake.urls[1], "latitude=22.5455") != NULL
+                && strstr(fake.urls[1], "longitude=114.0683") != NULL);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && snapshot.temperature_c == 7.2f
+                && strcmp(snapshot.location_name, "深圳") == 0);
+    memset(&decoded, 0, sizeof decoded);
+    TEST_ASSERT(weather_cache_decode(fake.cache_buf, fake.cache_len, &decoded)
+                == ESP_OK);
+    TEST_ASSERT(decoded.auto_location);
+    TEST_ASSERT(decoded.latitude == 22.5455444
+                && decoded.longitude == 114.0682947);
+    TEST_ASSERT(strcmp(decoded.location_name, "深圳") == 0);
+
+    core_weather_service_shutdown();
+    fake_weather_port_init(&fake);
+    TEST_ASSERT(set_fake_cache(WEATHER_CACHE_OK) == 0);
+    fake.time_valid = true;
+    fake.now_epoch = 1767226000;
+    fake.now_ms = 0;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_IP_GEOLOCATION_ZH, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 1, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(!snapshot.available);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(strcmp(fake.urls[0], CORE_WEATHER_GEOIP_URL) == 0);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && strcmp(snapshot.location_name, "深圳") == 0);
+    memset(&decoded, 0, sizeof decoded);
+    TEST_ASSERT(weather_cache_decode(fake.cache_buf, fake.cache_len, &decoded)
+                == ESP_OK);
+    TEST_ASSERT(decoded.auto_location);
+
+    core_weather_service_shutdown();
+    settings = make_settings();
+    fake_weather_port_init(&fake);
+    TEST_ASSERT(set_fake_cache(WEATHER_CACHE_AUTO_OK) == 0);
+    fake.time_valid = true;
+    fake.now_epoch = 1767226000;
+    fake.now_ms = 0;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(!snapshot.available);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 1);
+    TEST_ASSERT(strstr(fake.urls[0], "api.open-meteo.com") != NULL);
+    TEST_ASSERT(strstr(fake.urls[0], "latitude=31.2304") != NULL
+                && strstr(fake.urls[0], "longitude=121.4737") != NULL);
+    memset(&decoded, 0, sizeof decoded);
+    TEST_ASSERT(weather_cache_decode(fake.cache_buf, fake.cache_len, &decoded)
+                == ESP_OK);
+    TEST_ASSERT(!decoded.auto_location);
+    return 0;
+}
+
+static int test_manual_auto_transitions_clear_state(void)
+{
+    core_weather_service_shutdown();
+    core_weather_settings_t settings = make_auto_settings();
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.now_epoch = TEST_EPOCH;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_IP_GEOLOCATION_ZH, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 1, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 2, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 3, WEATHER_IP_GEOLOCATION_ZH, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 4, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    core_weather_snapshot_t snapshot = {0};
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && strcmp(snapshot.location_name, "深圳") == 0);
+    TEST_ASSERT(fake.http_calls == 2);
+
+    core_weather_settings_t manual = make_settings();
+    core_weather_service_apply_settings(&manual);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(!snapshot.available && !snapshot.fetching);
+    TEST_ASSERT(snapshot.location_name[0] == '\0');
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_NONE);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 3);
+    TEST_ASSERT(strstr(fake.urls[2], "api.open-meteo.com") != NULL);
+    TEST_ASSERT(strstr(fake.urls[2], "latitude=31.2304") != NULL
+                && strstr(fake.urls[2], "longitude=121.4737") != NULL);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && strcmp(snapshot.location_name, "测试市") == 0);
+    core_weather_cache_t decoded = {0};
+    TEST_ASSERT(weather_cache_decode(fake.cache_buf, fake.cache_len, &decoded)
+                == ESP_OK);
+    TEST_ASSERT(!decoded.auto_location);
+    TEST_ASSERT(decoded.latitude == 31.2304 && decoded.longitude == 121.4737);
+    TEST_ASSERT(strcmp(decoded.location_name, "测试市") == 0);
+
+    manual.location_name[0] = '\0';
+    core_weather_service_apply_settings(&manual);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.location_name[0] == '\0');
+
+    manual.has_location = false;
+    manual.latitude = 0.0;
+    manual.longitude = 0.0;
+    manual.location_mode = WEATHER_LOCATION_AUTO_IP;
+    core_weather_service_apply_settings(&manual);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(!snapshot.available && !snapshot.fetching);
+    TEST_ASSERT(snapshot.location_name[0] == '\0');
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_NONE);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 4);
+    TEST_ASSERT(strcmp(fake.urls[3], CORE_WEATHER_GEOIP_URL) == 0);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 5);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && strcmp(snapshot.location_name, "深圳") == 0);
+    memset(&decoded, 0, sizeof decoded);
+    TEST_ASSERT(weather_cache_decode(fake.cache_buf, fake.cache_len, &decoded)
+                == ESP_OK);
+    TEST_ASSERT(decoded.auto_location);
+    TEST_ASSERT(decoded.latitude == 22.5455444
+                && decoded.longitude == 114.0682947);
+    TEST_ASSERT(strcmp(decoded.location_name, "深圳") == 0);
+    return 0;
+}
+
+static int test_auto_location_config_change_discards_result(void)
+{
+    core_weather_service_shutdown();
+    core_weather_settings_t settings = make_auto_settings();
+    g_new_settings = settings;
+    g_new_settings.refresh_minutes = 60;
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.now_epoch = TEST_EPOCH;
+    fake.now_ms = 0;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_IP_GEOLOCATION_ZH, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 1, WEATHER_IP_GEOLOCATION_ZH, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 2, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    fake.http_hook = apply_settings_hook;
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 1);
+    TEST_ASSERT(strcmp(fake.urls[0], CORE_WEATHER_GEOIP_URL) == 0);
+    core_weather_snapshot_t snapshot = {0};
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(!snapshot.available && !snapshot.fetching);
+    TEST_ASSERT(snapshot.last_error == CORE_WEATHER_ERROR_NONE);
+    TEST_ASSERT(!fake.cache_written && fake.cache_write_calls == 0);
+
+    fake.http_hook = NULL;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 2);
+    TEST_ASSERT(strcmp(fake.urls[1], CORE_WEATHER_GEOIP_URL) == 0);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.http_calls == 3);
+    TEST_ASSERT(strstr(fake.urls[2], "api.open-meteo.com") != NULL);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh
+                && strcmp(snapshot.location_name, "深圳") == 0);
+    TEST_ASSERT(snapshot.valid_until == TEST_EPOCH + 3600);
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -673,6 +1324,21 @@ int main(void)
          test_unsubscribe_requires_ui_and_propagates_errors},
         {"test_scope_cleanup_does_not_write_freed_sub",
          test_scope_cleanup_does_not_write_freed_sub},
+        {"test_auto_location_then_weather", test_auto_location_then_weather},
+        {"test_auto_location_waits_for_network_and_time",
+         test_auto_location_waits_for_network_and_time},
+        {"test_manual_location_overrides_auto", test_manual_location_overrides_auto},
+        {"test_manual_mode_requires_location", test_manual_mode_requires_location},
+        {"test_auto_location_failure_backoff",
+         test_auto_location_failure_backoff},
+        {"test_auto_location_failure_keeps_cached_location",
+         test_auto_location_failure_keeps_cached_location},
+        {"test_auto_location_cache_revalidates_and_changes",
+         test_auto_location_cache_revalidates_and_changes},
+        {"test_manual_auto_transitions_clear_state",
+         test_manual_auto_transitions_clear_state},
+        {"test_auto_location_config_change_discards_result",
+         test_auto_location_config_change_discards_result},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

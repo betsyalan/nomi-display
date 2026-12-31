@@ -207,7 +207,7 @@ bool auto_location;
 6. 缓存：`core_weather_cache_t.auto_location` 为 true 时编码根字段 `"auto_location":true`，false 时省略；解码缺失/旧缓存为 false，若字段存在但非 bool 则拒绝；启动时手动流程仅加载 `auto_location=false` 且坐标匹配的缓存，自动流程无手动坐标时仅加载 `auto_location=true` 的缓存。自动定位成功后写入天气缓存时保存实际自动坐标/名称和 `auto_location=true`；旧缓存不得超过 8 KiB。
 7. 现有 `core_weather_settings_t` 手工测试夹具：明确期望 `LOCATION_UNSET` 的测试（如无位置即返回未配置）设置 `location_mode=MANUAL`；有手动坐标的既有测试保持坐标覆盖语义。内部默认 `location_mode` 与配置默认一致为 `AUTO_IP`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
   在 `test_core_weather_service.c` 增加并注册：
   - `test_auto_location_then_weather`：auto_ip/无手动坐标、网络时间就绪；HTTP 索引 0 为 `WEATHER_IP_GEOLOCATION_ZH`、1 为 `WEATHER_OPEN_METEO_OK`；两次 `step()` 后快照可用、位置名为 `深圳`、解码缓存坐标与 `auto_location=true`，`fake.urls[0]==CORE_WEATHER_GEOIP_URL`、`fake.http_calls==2`。
   - `test_auto_location_waits_for_network_and_time`：网络未就绪/时间无效均不发 HTTP，分别为 `WAITING_NETWORK`/`WAITING_TIME`；恢复后发定位请求。
@@ -219,18 +219,18 @@ bool auto_location;
   - `test_auto_location_config_change_discards_result`：在定位 HTTP 回调中修改配置 generation，结果被丢弃且不产生新位置快照。
   在 `test_core_weather_parse.c` 增加 `auto_location` true/false/旧缓存缺失/错误类型断言；在 `test_core_weather_config.c` 增加 default auto_ip、patch manual、手动坐标优先等读取断言。
 
-- [ ] **Step 2: RED**
+- [x] **Step 2: RED**
   Run: `cmake --build build/host && ctest --test-dir build/host --output-on-failure`
   Expected: 新断言/结构字段失败。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
   扩展内部枚举/配置读取/缓存编解码；在 `weather_service.c` 增加自动位置状态、有效位置辅助、定位请求与退避、effective settings 传给 provider、缓存加载/写回规则；不新增任务、不改变现有天气 provider URL。
 
-- [ ] **Step 4: GREEN**
+- [x] **Step 4: GREEN**
   Run: `cmake --build build/host && ctest --test-dir build/host --output-on-failure`
   Expected: CTest **31/31**；ASan/UBSan **31/31**。重点运行 `test_core_weather_service`、`test_core_weather_config`、`test_core_weather_parse`。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   `git commit -m "feat: auto-locate weather by public IP with manual override"`
 
 ### Task 4: `LOCATION_FAILED` 与 Today 状态/字形

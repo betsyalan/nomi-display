@@ -7,6 +7,7 @@
 
 #include "nomi/weather_cache.h"
 #include "nomi/weather_internal.h"
+#include "nomi/weather_location.h"
 #include "nomi/weather_provider.h"
 
 static core_weather_port_t s_port;
@@ -19,6 +20,13 @@ static uint8_t s_backoff_step;
 static bool s_manual_refresh;
 static bool s_next_attempt_valid;
 static uint64_t s_next_attempt_ms;
+static bool s_auto_location_valid;
+static double s_auto_latitude;
+static double s_auto_longitude;
+static char s_auto_name[CORE_WEATHER_NAME_MAX];
+static bool s_auto_checked;
+static bool s_auto_retry_valid;
+static uint64_t s_auto_retry_ms;
 static uint8_t s_response_buf[CORE_WEATHER_RESPONSE_MAX];
 
 typedef struct {
@@ -228,8 +236,17 @@ static uint32_t next_backoff_ms(void)
     return delays[index];
 }
 
+static bool auto_location_active(const core_weather_settings_t *settings)
+{
+    return settings->location_mode == WEATHER_LOCATION_AUTO_IP
+           && !settings->has_location;
+}
+
 static bool location_changed(const core_weather_settings_t *settings)
 {
+    if (s_settings.location_mode != settings->location_mode) {
+        return true;
+    }
     if (s_settings.has_location != settings->has_location) {
         return true;
     }
@@ -279,10 +296,12 @@ static void apply_snapshot_from_observation(const weather_provider_result_t *res
 }
 
 static void cache_from_snapshot(const core_weather_settings_t *settings,
+                                bool auto_location,
                                 core_weather_cache_t *cache)
 {
     memset(cache, 0, sizeof *cache);
     cache->provider = s_snapshot.provider;
+    cache->auto_location = auto_location;
     cache->latitude = settings->latitude;
     cache->longitude = settings->longitude;
     copy_name(cache->location_name, sizeof cache->location_name,
@@ -322,12 +341,20 @@ esp_err_t core_weather_service_init(const core_weather_port_t *port)
     s_settings.enabled = false;
     s_settings.provider = WEATHER_PROVIDER_AUTO;
     s_settings.refresh_minutes = CORE_WEATHER_REFRESH_DEFAULT_MINUTES;
+    s_settings.location_mode = WEATHER_LOCATION_AUTO_IP;
     snapshot_defaults(false);
     s_generation = 0;
     s_backoff_step = 0;
     s_manual_refresh = false;
     s_next_attempt_valid = false;
     s_next_attempt_ms = 0;
+    s_auto_location_valid = false;
+    s_auto_latitude = 0.0;
+    s_auto_longitude = 0.0;
+    memset(s_auto_name, 0, sizeof s_auto_name);
+    s_auto_checked = false;
+    s_auto_retry_valid = false;
+    s_auto_retry_ms = 0;
     s_started = false;
     memset(s_nodes, 0, sizeof s_nodes);
     s_next_sub_token = 0;
@@ -351,6 +378,13 @@ void core_weather_service_shutdown(void)
     s_manual_refresh = false;
     s_next_attempt_valid = false;
     s_next_attempt_ms = 0;
+    s_auto_location_valid = false;
+    s_auto_latitude = 0.0;
+    s_auto_longitude = 0.0;
+    memset(s_auto_name, 0, sizeof s_auto_name);
+    s_auto_checked = false;
+    s_auto_retry_valid = false;
+    s_auto_retry_ms = 0;
     s_started = false;
     memset(s_nodes, 0, sizeof s_nodes);
     s_next_sub_token = 0;
@@ -366,18 +400,28 @@ void core_weather_service_apply_settings(const core_weather_settings_t *settings
     bool provider_changed = s_settings.provider != settings->provider;
     bool refresh_changed = s_settings.refresh_minutes != settings->refresh_minutes;
     bool enabled_changed = s_settings.enabled != settings->enabled;
-    bool name_changed = strcmp(s_settings.location_name, settings->location_name) != 0;
+    bool manual_override = settings->has_location;
+    bool name_changed = manual_override
+                        && strcmp(s_settings.location_name,
+                                  settings->location_name) != 0;
     if (moved) {
         snapshot_defaults(true);
+        s_auto_location_valid = false;
+        s_auto_latitude = 0.0;
+        s_auto_longitude = 0.0;
+        memset(s_auto_name, 0, sizeof s_auto_name);
+        s_auto_checked = false;
+        s_auto_retry_valid = false;
+        s_auto_retry_ms = 0;
         s_generation += 1;
         s_next_attempt_valid = false;
         s_manual_refresh = false;
         s_backoff_step = 0;
-        s_snapshot.last_error = settings->enabled
-                                    ? (settings->has_location
-                                           ? CORE_WEATHER_ERROR_NONE
-                                           : CORE_WEATHER_ERROR_LOCATION_UNSET)
-                                    : CORE_WEATHER_ERROR_NONE;
+        s_snapshot.last_error = CORE_WEATHER_ERROR_NONE;
+        if (settings->enabled && !settings->has_location
+            && settings->location_mode == WEATHER_LOCATION_MANUAL) {
+            s_snapshot.last_error = CORE_WEATHER_ERROR_LOCATION_UNSET;
+        }
     }
     s_settings = *settings;
     copy_name(s_settings.location_name, sizeof s_settings.location_name,
@@ -391,7 +435,9 @@ void core_weather_service_apply_settings(const core_weather_settings_t *settings
         s_manual_refresh = false;
         s_snapshot.last_error = CORE_WEATHER_ERROR_NONE;
         s_next_attempt_valid = false;
-    } else if (!settings->has_location) {
+        s_auto_retry_valid = false;
+    } else if (!settings->has_location
+               && settings->location_mode == WEATHER_LOCATION_MANUAL) {
         s_snapshot.last_error = CORE_WEATHER_ERROR_LOCATION_UNSET;
     }
     if (provider_changed || refresh_changed || enabled_changed) {
@@ -434,8 +480,15 @@ esp_err_t core_weather_service_start(void)
     uint64_t now_ms = s_port.now_ms(s_port.ctx);
     s_port.lock(s_port.ctx);
     s_started = true;
-    if (cache_valid
-        && coordinates_match(&s_settings, cache.latitude, cache.longitude)) {
+    bool auto_mode = auto_location_active(&s_settings);
+    bool cache_kind_ok = cache_valid
+                         && (auto_mode ? cache.auto_location
+                                       : !cache.auto_location);
+    bool cache_location_ok = cache_valid
+                             && (auto_mode
+                                 || coordinates_match(&s_settings, cache.latitude,
+                                                      cache.longitude));
+    if (cache_valid && cache_kind_ok && cache_location_ok) {
         s_snapshot.available = true;
         s_snapshot.fresh = false;
         s_snapshot.fetching = false;
@@ -456,7 +509,17 @@ esp_err_t core_weather_service_start(void)
                                             : 0xFFFF;
         s_snapshot.has_humidity = cache.has_humidity;
         s_snapshot.has_wind_speed = cache.has_wind_speed;
-        if (s_settings.location_name[0] != '\0') {
+        if (auto_mode) {
+            s_auto_location_valid = true;
+            s_auto_latitude = cache.latitude;
+            s_auto_longitude = cache.longitude;
+            copy_name(s_auto_name, sizeof s_auto_name, cache.location_name);
+            s_auto_checked = false;
+            s_auto_retry_valid = false;
+            s_auto_retry_ms = 0;
+            copy_name(s_snapshot.location_name, sizeof s_snapshot.location_name,
+                      cache.location_name);
+        } else if (s_settings.location_name[0] != '\0') {
             copy_name(s_snapshot.location_name, sizeof s_snapshot.location_name,
                       s_settings.location_name);
         } else {
@@ -497,15 +560,15 @@ esp_err_t core_weather_service_step(void)
         s_port.unlock(s_port.ctx);
         return ESP_OK;
     }
-    bool due = s_manual_refresh || !s_next_attempt_valid
-               || now_ms >= s_next_attempt_ms;
     if (!s_settings.enabled) {
         bool changed = s_manual_refresh
                        || s_snapshot.last_error != CORE_WEATHER_ERROR_NONE
-                       || s_snapshot.fetching || s_next_attempt_valid;
+                       || s_snapshot.fetching || s_next_attempt_valid
+                       || s_auto_retry_valid;
         s_manual_refresh = false;
         s_snapshot.fetching = false;
         s_next_attempt_valid = false;
+        s_auto_retry_valid = false;
         s_snapshot.last_error = CORE_WEATHER_ERROR_NONE;
         s_port.unlock(s_port.ctx);
         if (changed) {
@@ -513,7 +576,120 @@ esp_err_t core_weather_service_step(void)
         }
         return ESP_OK;
     }
-    if (!s_settings.has_location) {
+    bool auto_mode = auto_location_active(&s_settings);
+    if (auto_mode) {
+        if (!network_ready) {
+            s_auto_checked = false;
+            s_auto_retry_valid = false;
+            s_auto_retry_ms = 0;
+            bool changed = s_manual_refresh
+                           || s_snapshot.last_error
+                                  != CORE_WEATHER_ERROR_WAITING_NETWORK
+                           || s_snapshot.fetching || s_next_attempt_valid;
+            s_manual_refresh = false;
+            s_next_attempt_valid = false;
+            s_snapshot.last_error = CORE_WEATHER_ERROR_WAITING_NETWORK;
+            s_port.unlock(s_port.ctx);
+            if (changed) {
+                weather_publish();
+            }
+            return ESP_OK;
+        }
+        if (!time_valid) {
+            bool changed = s_manual_refresh
+                           || s_snapshot.last_error
+                                  != CORE_WEATHER_ERROR_WAITING_TIME
+                           || s_snapshot.fetching || s_next_attempt_valid;
+            s_manual_refresh = false;
+            s_next_attempt_valid = false;
+            s_snapshot.last_error = CORE_WEATHER_ERROR_WAITING_TIME;
+            s_port.unlock(s_port.ctx);
+            if (changed) {
+                weather_publish();
+            }
+            return ESP_OK;
+        }
+        if (!s_auto_checked || !s_auto_location_valid) {
+            if (s_auto_retry_valid && now_ms < s_auto_retry_ms) {
+                s_port.unlock(s_port.ctx);
+                return ESP_OK;
+            }
+            s_auto_retry_valid = false;
+            uint32_t generation = s_generation;
+            s_snapshot.fetching = true;
+            s_snapshot.last_error = CORE_WEATHER_ERROR_NONE;
+            s_port.unlock(s_port.ctx);
+            weather_location_t location;
+            memset(&location, 0, sizeof location);
+            esp_err_t error = weather_location_fetch(
+                s_port.http_get, s_port.ctx, s_response_buf,
+                sizeof s_response_buf, &location);
+            uint64_t after_ms = s_port.now_ms(s_port.ctx);
+            s_port.lock(s_port.ctx);
+            if (!s_initialized || generation != s_generation) {
+                if (s_initialized) {
+                    s_snapshot.fetching = false;
+                    s_next_attempt_valid = false;
+                    s_manual_refresh = false;
+                }
+                s_port.unlock(s_port.ctx);
+                weather_publish();
+                return ESP_OK;
+            }
+            s_snapshot.fetching = false;
+            if (error == ESP_OK) {
+                bool same = s_auto_location_valid
+                            && fabs(s_auto_latitude - location.latitude) <= 1e-6
+                            && fabs(s_auto_longitude - location.longitude)
+                                   <= 1e-6;
+                s_auto_location_valid = true;
+                s_auto_latitude = location.latitude;
+                s_auto_longitude = location.longitude;
+                copy_name(s_auto_name, sizeof s_auto_name, location.location_name);
+                s_auto_checked = true;
+                s_auto_retry_valid = false;
+                s_backoff_step = 0;
+                if (!same) {
+                    snapshot_defaults(false);
+                    s_next_attempt_valid = false;
+                    s_manual_refresh = false;
+                } else {
+                    copy_name(s_snapshot.location_name,
+                              sizeof s_snapshot.location_name,
+                              location.location_name);
+                    s_snapshot.last_error = CORE_WEATHER_ERROR_NONE;
+                }
+                s_port.unlock(s_port.ctx);
+                weather_publish();
+                return ESP_OK;
+            }
+            if (s_auto_location_valid) {
+                s_auto_checked = true;
+                s_auto_retry_valid = false;
+                /* Keep the old auto location and snapshot; continue to the
+                 * weather refresh flow below. */
+            } else {
+                s_snapshot.last_error = CORE_WEATHER_ERROR_LOCATION_FAILED;
+                s_manual_refresh = false;
+                s_auto_retry_ms = after_ms + next_backoff_ms();
+                s_auto_retry_valid = true;
+                s_port.unlock(s_port.ctx);
+                weather_publish();
+                return ESP_OK;
+            }
+        }
+    }
+
+    core_weather_settings_t settings = s_settings;
+    bool auto_source = auto_location_active(&s_settings);
+    if (auto_source) {
+        settings.has_location = true;
+        settings.latitude = s_auto_latitude;
+        settings.longitude = s_auto_longitude;
+        copy_name(settings.location_name, sizeof settings.location_name,
+                  s_auto_name);
+    }
+    if (!settings.has_location) {
         bool changed = s_manual_refresh
                        || s_snapshot.last_error
                               != CORE_WEATHER_ERROR_LOCATION_UNSET
@@ -528,6 +704,8 @@ esp_err_t core_weather_service_step(void)
         }
         return ESP_OK;
     }
+    bool due = s_manual_refresh || !s_next_attempt_valid
+               || now_ms >= s_next_attempt_ms;
     if (!due) {
         s_port.unlock(s_port.ctx);
         return ESP_OK;
@@ -560,7 +738,6 @@ esp_err_t core_weather_service_step(void)
         }
         return ESP_OK;
     }
-    core_weather_settings_t settings = s_settings;
     uint32_t generation = s_generation;
     s_snapshot.fetching = true;
     s_snapshot.last_error = CORE_WEATHER_ERROR_NONE;
@@ -592,7 +769,7 @@ esp_err_t core_weather_service_step(void)
                             + (uint64_t)settings.refresh_minutes * 60u * 1000u;
         s_next_attempt_valid = true;
         core_weather_cache_t cache;
-        cache_from_snapshot(&settings, &cache);
+        cache_from_snapshot(&settings, auto_source, &cache);
         s_port.unlock(s_port.ctx);
         size_t cache_len = 0;
         esp_err_t cache_error = weather_cache_encode(&cache, s_response_buf,

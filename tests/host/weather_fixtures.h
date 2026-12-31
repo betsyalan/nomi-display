@@ -62,6 +62,18 @@
 #define WEATHER_IP_GEOLOCATION_BAD_COORDS \
     "{\"success\":true,\"latitude\":91.0,\"longitude\":114.0,\"city\":\"深圳\"}"
 
+#define WEATHER_IP_GEOLOCATION_SHANGHAI \
+    "{\"success\":true,\"city\":\"上海\",\"region\":\"上海市\"," \
+    "\"country\":\"中国\",\"latitude\":31.2304,\"longitude\":121.4737}"
+
+#define WEATHER_CACHE_AUTO_OK \
+    "{\"format\":\"nomi.weather-cache\",\"format_version\":1," \
+    "\"auto_location\":true,\"provider\":\"open_meteo\"," \
+    "\"location\":{\"latitude\":31.2304,\"longitude\":121.4737," \
+    "\"name\":\"上海\"},\"fetched_at\":1767225600," \
+    "\"valid_until\":1767227400,\"condition\":\"clear\"," \
+    "\"provider_condition_code\":0,\"temperature_c\":18.0}"
+
 #define WEATHER_CACHE_OK \
     "{\"format\":\"nomi.weather-cache\",\"format_version\":1," \
     "\"provider\":\"tencent\",\"location\":{\"latitude\":31.2304," \
