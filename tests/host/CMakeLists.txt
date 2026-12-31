@@ -159,5 +159,6 @@ target_link_libraries(test_app_shell_state PRIVATE Threads::Threads)
 nomi_add_host_test(test_core_ui_scope
   test_core_ui_scope.c
   fake_ui_port.c
-  ../../components/core_ui/src/ui_scope.c)
+  ../../components/core_ui/src/ui_scope.c
+  ../../components/core_ui/src/ui_screen.c)
 target_link_libraries(test_core_ui_scope PRIVATE Threads::Threads)

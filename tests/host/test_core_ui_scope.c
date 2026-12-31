@@ -59,6 +59,18 @@ static void reset_log(void)
     }
 }
 
+static int test_screen_info(void)
+{
+    const core_ui_screen_info_t *info = core_ui_screen_info();
+    TEST_ASSERT(info != NULL);
+    TEST_ASSERT(info->width == 466 && info->height == 466);
+    TEST_ASSERT(info->safe_x == 43 && info->safe_y == 43);
+    TEST_ASSERT(info->safe_w == 380 && info->safe_h == 380);
+    TEST_ASSERT(info->round);
+    TEST_ASSERT(core_ui_screen_info() == info);
+    return 0;
+}
+
 static int test_create_post_process_fifo(void)
 {
     reset_log();
@@ -250,6 +262,7 @@ int main(void)
         const char *name;
         int (*run)(void);
     } tests[] = {
+        {"test_screen_info", test_screen_info},
         {"test_create_post_process_fifo", test_create_post_process_fifo},
         {"test_queue_full_and_destroy", test_queue_full_and_destroy},
         {"test_reentrant_post_order", test_reentrant_post_order},
