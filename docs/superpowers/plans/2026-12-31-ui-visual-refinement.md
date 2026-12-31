@@ -1,6 +1,6 @@
 # 视觉体系精修：Nocturne 主题、精细字体与 UI Kit 重设计（3e） Implementation Plan
 
-> 评审/执行状态：**计划待用户确认（2026-12-31）；确认前不开始实现。** 确认后按 `executing-plans` 在独立 worktree `ui-visual-refinement` 本地内联执行，逐步 TDD；最终视觉以用户真机目视确认为准。
+> 评审/执行状态：**已获用户确认（2026-12-31）**，确认按 Nocturne 方向执行；按 `executing-plans` 在独立 worktree `ui-visual-refinement` 本地内联执行，逐步 TDD；最终视觉以用户真机目视确认为准。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 精修 3d 交付的固定主题、字体与共享 UI Kit，把“能显示”的 Classic gallery 提升为有明确层级、克制色彩和精细文字的 Nocturne 视觉体系，并在 ESP32-S3 466×466 圆屏上由用户确认美观与可用。
