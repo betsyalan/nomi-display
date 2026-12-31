@@ -240,6 +240,13 @@ esp_err_t core_net_http_get(core_net_http_get_t *io);
 - **API-18** 网络不可用/未配置时，依赖网络的服务必须报告不可用状态而不是阻塞系统；Wi-Fi 状态变化通过内部事件通知 `core_time`/`core_weather`/`core_control`，不直接调用 APP 回调。
 - **API-19** 网络客户端不得被 APP 直接用于任意 URL/上传；Today 只通过 `core_weather` 获取天气，不直接调用 `core_net`（主设计 3.3 节/框架计划 4.4）。
 
+**实现状态（4b，2026-12-31）**：`components/core_net` 已实现 `nomi/net.h` 公共类型与 `core_net_get_status`/`core_net_http_get`：
+
+- `net_validate.c`：SSID 1..32 字节、密码 8..63 可见 ASCII 或 64 位 hex、仅 `https://` 且 URL ≤512 字节、响应缓冲非空且 cap 1..65536、timeout 0 取默认 5000 ms 或 1000..15000、`Accept` ≤64 可见 ASCII（拒绝 CR/LF）。`net_service.c`：UNCONFIGURED/DISCONNECTED/CONNECTING/CONNECTED/GOT_IP/FAILED 状态机、内部 `set/clear_credentials`（校验后交目标写入 ESP-IDF WiFi 配置，不保存/回显密码）、失败重连 1/2/4/8/16/30 秒封顶、GOT_IP 重置退避、状态查询与网络事件回调在锁外调用。`net_http.c`：校验后仅在 `GOT_IP`/`ip_ready` 时调用 port，失败清零 `response_len`/`http_status`。
+- 目标 `target/net_wifi_esp.c`：esp_netif/event loop/WiFi STA 初始化一次、`WIFI_STORAGE_FLASH` 凭据存储、WiFi/IP 事件转服务、`esp_timer` 退避重试；`target/net_http_esp.c`：`esp_http_client` + `esp_crt_bundle_attach` 证书校验、`disable_auto_redirect=true`、`max_redirection_count=0`、超时上限 15 s、响应上限 64 KiB、仅可选 `Accept` 头；完成 HTTP 事务（含非 2xx）返回 `ESP_OK` 并写 `http_status`/`response_len`；超 cap 返回 `BUFFER_TOO_SMALL`，连接/超时/不完整响应映射 `TIMEOUT`/`UNAVAILABLE`；不打印密码、响应正文或 URL 查询串。
+- 启动接线：`app_main` 在 `core_time_target_start()` 之后、`core_ui_start()` 之前调用 `core_net_target_start()`；`main` 把网络就绪回调转给 `core_time_target_set_network_ready(bool)`，**`core_net` 不直接依赖 `core_time`**（避免组件环）。`app_sdk.h` **不转出 `nomi/net.h`**（API-19）。4a SNTP 加固：请求序列/活动序列避免超时覆盖成功；`network_ready(false)` 停止定时器、清等待并提交 `on_sync_result(false, …, ESP_ERR_NOMI_UNAVAILABLE)`，保留 RTC 有效时间但 `synced=false`；`network_ready(true)` 初始化 SNTP 并请求同步，`BUSY` 时 5 s 重试；网络断开后忽略迟到 SNTP 成功。
+- 验证：CTest **25/25**（新增 `test_core_net_validate`/`service`/`http`）、ASan/UBSan 25/25、Python 45、门禁 5/5；目标镜像 **1769488 字节 / 0x1b0010**（factory 余量 `0x44fff0`/72%）、DIRAM 242801/341760（71.04%）。`0dddad0` 无凭据启动验证 `wifi started configured=0`、SNTP 延迟、`smoke`/App Shell 正常、无 panic/WDT/错误；有本地测试 WiFi 时（临时未提交自测，凭据不入库/日志）验证 CONNECTING→CONNECTED→GOT_IP→SNTP 成功（`valid=1 synced=1 state=1`）→ HTTPS 200（`https://www.example.com/` 临时自测端点，非产品路由）→ 清除凭据 `configured=0 ip_ready=0`/保留 RTC 有效时间 `synced=false` → 重新写入凭据、重连并在 60 s 限流后重新同步成功；纯净固件 `8a21e7e` 启动/重启 `wifi started configured=1` 自动重连并 `SNTP sync ok`，`smoke` 正常、无错误；资源 `ui stack_hwm=1296 heap_free=6328872 psram_free=6243232 flushes=1`。**未验证/限制**：错误密码、TLS 证书校验失败/时间无效拒绝、超时竞态与断网（AP 不可达/网络丢失）后的重连/再同步设备路径未逐一验证；`core_weather`/控制面/Today 未实现；本切片不声称天气/控制面/产品固件完成。
+
 ## 5. `core_config`
 
 职责：配置 schema 定义/校验、核心配置与 APP 配置的读写、版本与 generation、持久化封装、变更通知。
