@@ -1,6 +1,6 @@
 # 视觉体系精修：Nocturne 主题、精细字体与 UI Kit 重设计（3e） Implementation Plan
 
-> 评审/执行状态：**已获用户确认（2026-12-31），已按 `executing-plans` 完成 Task 1-5 实现与真机验证**（分支 `ui-visual-refinement`，固件 `326545b`）；whole-branch 评审/合并/CI 见后续提交与本计划结果。用户反馈“先目前这样……继续下一轮计划”，保留当前 Nocturne 视觉继续后续，不将本次记录表述为最终美学冻结。
+> 评审/执行状态：**已获用户确认（2026-12-31），已按 `executing-plans` 完成 Task 1-5 实现与真机验证**（分支 `ui-visual-refinement`，固件 `075b1ce`）；whole-branch 评审/合并/CI 见后续提交与本计划结果。用户反馈“先目前这样……继续下一轮计划”，保留当前 Nocturne 视觉继续后续，不将本次记录表述为最终美学冻结。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 精修 3d 交付的固定主题、字体与共享 UI Kit，把“能显示”的 Classic gallery 提升为有明确层级、克制色彩和精细文字的 Nocturne 视觉体系，并在 ESP32-S3 466×466 圆屏上由用户确认美观与可用。
@@ -364,11 +364,11 @@
 
 ## Execution Results（2026-12-31）
 
-- **提交**：Task 1 `877b5d2`（Nocturne 12 色角色表 + WCAG 对比度测试）；Task 2 `e8556cd`（8bpp/kerning/400-500-600 五字体、新符号名、生成器规范化、字号 22/36）；Task 3 `21e4d27`（v1 控件视觉与 READY/头文件契约）；Task 4 `326545b`（`smoke` Nocturne 圆屏 gallery）。文档同步与评审提交见后续。
+- **提交**：Task 1 `877b5d2`（Nocturne 12 色角色表 + WCAG 对比度测试）；Task 2 `e8556cd`（8bpp/kerning/400-500-600 五字体、新符号名、生成器规范化、字号 22/36）；Task 3 `21e4d27`（v1 控件视觉与 READY/头文件契约）；Task 4 `075b1ce`（`smoke` Nocturne 圆屏 gallery）。文档同步与评审提交见后续。
 - **主机/工具验证**：CTest **18/18**（`test_core_ui_theme` 2 函数：12 色 RGB/5 字号/无效角色）；ASan/UBSan **18/18**；Python **45**（新增 `test_ui_theme_contrast` 1：12 色 WCAG 配对；`test_ui_font_glyphs` 加强 8bpp/kerning/新字体名/无旧文件/相对输出路径/单 EOF）；`run_all.py` 5/5；工作树 `git diff --check` 干净。
 - **字体/授权**：同一源字形（SHA-256 `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`）实例化 Regular 400/Medium 500/SemiBold 600；`lv_font_conv@1.5.3` 生成 8bpp/no-compress/kerning 5 个字体（各 223 字形；`title_22`/`h1_36` 取代 `title_20`/`h1_32`，旧文件已删除）；生成器使用相对 `-o` 和单个 EOF 换行；`OFL.txt` 保持上游原样；源 TTF 不提交。
 - **目标构建**：`nomi_display.bin` **992352 字节 / 0xf2460**（factory 余量 `0x50dba0`/**84.23%**），DIRAM 206405/341760（**60.39%**）；5 个字体对象合计 **357533 字节**（body 39493、caption 31977、h1 173172、label 40759、title 72132）；无 warning/error。
-- **设备（未擦除 NVS/data）**：固件 `326545b`；启动日志 `/tmp/nomi-3e-device-1.log` 确认 App version `326545b`、8 MB PSRAM、`CO5300 466x466`/`CST9217`、`smoke activate ... ui_task=1`、`shell ready active=smoke (restored current)`、`greeting already applied`、`tap count=1`、`ui stats stack_hwm=1300 heap_free=7183592 psram_free=7005852`、无 panic/WDT/错误；`flushes` 2→6。重启 `/tmp/nomi-3e-device-2.log` 确认 current/greeting 恢复、无错误，`flushes=1`。
+- **设备（未擦除 NVS/data）**：初始验证固件 `326545b`；启动日志 `/tmp/nomi-3e-device-1.log` 确认 App version `326545b`、8 MB PSRAM、`CO5300 466x466`/`CST9217`、`smoke activate ... ui_task=1`、`shell ready active=smoke (restored current)`、`greeting already applied`、`tap count=1`、`ui stats stack_hwm=1300 heap_free=7183592 psram_free=7005852`、无 panic/WDT/错误；`flushes` 2→6。重启 `/tmp/nomi-3e-device-2.log` 确认 current/greeting 恢复、无错误，`flushes=1`。评审修复后最终固件 `075b1ce` 重新刷写：`/tmp/nomi-3e-device-3.log`（启动）与 `/tmp/nomi-3e-device-4.log`（重启）确认 App version `075b1ce`、PSRAM/CO5300/CST9217、`smoke activate ... ui_task=1`、`restored current=smoke`、`greeting already applied`、无 panic/WDT/错误；资源数值相同，触摸路径未改（`tap count=1` 记录于 `326545b`）。
 - **资源变化**：相对 3d，heap/PSRAM 空闲各减少 **199840 字节**（5 个 8bpp/kerning 字体经 `SPIRAM_RODATA` 映射；字体对象 158KB→357533 字节）；镜像 0xc1520→0xf2460；仍无完整资源预算，后续 Today/网络任务/性能测试继续校准。
 - **用户验收记录**：2026-12-31 查看设备后反馈“先目前这样，，第一个APP已经做了设计，到时按照设计来实现就行。继续下一轮计划。”——保留当前 Nocturne 视觉继续后续计划；Today 设计保留，后续按现有设计实现，3e 未修改 Today 色板/原型。该反馈不是最终美学冻结，也不构成 Today/Step 3 完成声明。
 - **评审修复**：README 当前状态重写为 3e 现状（历史 3d 留在 07/计划列表）；AGENTS/CONTEXT/07 修订行同步；gallery card 因 1px border 将 `pad_all` 覆盖为 19，得到 296×92 内容区（92 环+20 间距+184 文本列），目标固件重建/重刷并复验。
@@ -378,7 +378,7 @@
 
 - 评审范围 `0862f94..01b423f`，fresh 只读评审员；复核 CTest 18/18、ASan/UBSan 18/18、Python 45、run_all 5/5、12 色 WCAG 比例、5 个 8bpp/kerning 字体（223 字形/相对 Opts）、gallery 行高/安全圆计算、设备日志、无 TTF/日志/sdkconfig 入库、Today 设计未改。
 - 结论：**With fixes — 0 Critical / 1 Important / 4 Minor**；实现、字体、测试与设备证据一致。
-- **Important（已修复）**：`README.md` 开头“当前状态”仍把 3d Classic/`4993e51`/Python 44/`0xc1520` 当作现状。已重写为 3e Nocturne/`326545b`/Python 45/`0xf2460`/余量 84.23% 的当前摘要，3d 仅以历史基线出现在 07/计划列表。
+- **Important（已修复）**：`README.md` 开头“当前状态”仍把 3d Classic/`4993e51`/Python 44/`0xc1520` 当作现状。已重写为 3e Nocturne/`075b1ce`/Python 45/`0xf2460`/余量 84.23% 的当前摘要，3d 仅以历史基线出现在 07/计划列表。
 - **Minor（已处理）**：`AGENTS.md` 当前阶段 bullet 将 3d Classic/4bpp 标为已被 3e 精修取代的初版基线；`docs/CONTEXT_HANDOFF.md` 主机测试计数 Python 44→45；`07` 修订行补上 3e 条目；gallery card 因 1px border 实际内容区为 294×90，已把 gallery card `pad_all` 覆盖为 19 得到 296×92（92 环+20 间距+184 文本列完整适配），并修正计划/11/01 的内容区算术；目标固件在修复后重建、重刷并复验。
 - **记录为后续（不阻塞）**：评审建议进一步为每个字体断言 `--size`/源字重变体、主机枚举数值断言、生成器自动清理非 ROLES 旧字体；当前测试已覆盖新字体名/8bpp/kerning/无旧文件/相对路径/单 EOF，README 摘要已缩短避免历史与现状混排。OFL 上游空白保持原样。
 
