@@ -1,6 +1,6 @@
 # core_ui 作用域/队列与 App Shell UI 投递主机层（3b） Implementation Plan
 
-> 评审/执行状态：**待用户评审确认（2026-12-31）**；确认前不开始实现。
+> 评审/执行状态：已获用户确认（2026-12-31），按 `executing-plans` 本地内联执行；结果见提交历史与最终验证报告。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；计划确认后才执行。
 
 **Goal:** 在 3a 生命周期主机层之上交付 `core_ui` 的激活作用域队列与 UI 任务身份基础：有界 32 项的非阻塞跨任务投递、按 UI 任务串行执行、销毁丢弃/拒绝后续投递；让 App SDK 提供 `app_post_ui`，让 App Shell 在 activate 前创建作用域、deactivate 后销毁作用域，并把 `on_config` 通过作用域投递到 UI 任务（支持队列满 pending 重试与合并）；全部用主机测试验证。
