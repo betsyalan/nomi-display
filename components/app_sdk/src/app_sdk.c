@@ -101,3 +101,20 @@ esp_err_t app_post_ui(app_ctx_t *ctx, app_ui_fn_t fn, void *arg)
     }
     return core_ui_scope_post(ctx->scope, fn, arg);
 }
+
+esp_err_t app_weather_subscribe(app_ctx_t *ctx, core_weather_cb_t cb,
+                                void *user_ctx, core_weather_sub_t *sub)
+{
+    if (!ctx_valid(ctx) || ctx->scope == NULL || cb == NULL || sub == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    return core_weather_subscribe(ctx->scope, cb, user_ctx, sub);
+}
+
+esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub)
+{
+    if (sub == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    return core_weather_unsubscribe(sub);
+}

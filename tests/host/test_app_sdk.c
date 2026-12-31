@@ -6,6 +6,7 @@
 #include "app_sdk.h"
 #include "config_fixtures.h"
 #include "fake_nvs_backend.h"
+#include "fake_weather_port.h"
 #include "fake_ui_port.h"
 #include "fake_storage_backend.h"
 #include "nomi/app_ctx_internal.h"
@@ -13,6 +14,7 @@
 #include "nomi/storage_internal.h"
 #include "nomi/ui.h"
 #include "nomi/ui_internal.h"
+#include "nomi/weather_internal.h"
 #include "test_support.h"
 
 static fake_nvs_backend_t nvs;
@@ -280,6 +282,56 @@ static int test_storage_wrappers(void)
     return 0;
 }
 
+static int g_app_weather_calls;
+
+static void app_weather_callback(const core_weather_snapshot_t *snapshot,
+                                 void *user_ctx)
+{
+    (void)snapshot;
+    (void)user_ctx;
+    g_app_weather_calls += 1;
+}
+
+static int test_weather_wrappers(void)
+{
+    core_weather_service_shutdown();
+    fake_ui_port_reset();
+    fake_ui_port_set_ui_task(true);
+    TEST_ASSERT(setup_runtime() == 0);
+    core_ui_scope_t *scope = core_ui_scope_create();
+    TEST_ASSERT(scope != NULL);
+    app_ctx_t ctx = {.app_id = "today", .scope = scope};
+    fake_weather_port_t weather_fake;
+    fake_weather_port_init(&weather_fake);
+    TEST_ASSERT(core_weather_service_init(&weather_fake.port) == ESP_OK);
+    core_weather_settings_t settings = {0};
+    settings.enabled = true;
+    settings.provider = WEATHER_PROVIDER_AUTO;
+    settings.has_location = true;
+    settings.latitude = 31.2304;
+    settings.longitude = 121.4737;
+    settings.refresh_minutes = 30;
+    (void)snprintf(settings.location_name, sizeof settings.location_name, "%s",
+                   "测试市");
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    core_weather_sub_t sub = {0};
+    g_app_weather_calls = 0;
+    TEST_ASSERT(app_weather_subscribe(NULL, app_weather_callback, NULL, &sub)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(app_weather_subscribe(&ctx, NULL, NULL, &sub)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(app_weather_subscribe(&ctx, app_weather_callback, NULL, &sub)
+                == ESP_OK);
+    TEST_ASSERT(fake_weather_scope_process(&weather_fake));
+    TEST_ASSERT(g_app_weather_calls == 1);
+    TEST_ASSERT(app_weather_unsubscribe(&sub) == ESP_OK);
+    TEST_ASSERT(app_weather_unsubscribe(NULL) == ESP_ERR_NOMI_VALIDATION);
+    core_weather_service_shutdown();
+    core_ui_scope_destroy(scope);
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -293,6 +345,7 @@ int main(void)
          test_app_post_ui_fifo_and_reentrant},
         {"test_config_wrappers", test_config_wrappers},
         {"test_storage_wrappers", test_storage_wrappers},
+        {"test_weather_wrappers", test_weather_wrappers},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

@@ -10,6 +10,7 @@
 #include "nomi/storage.h"
 #include "nomi/time.h"
 #include "nomi/ui.h"
+#include "nomi/weather.h"
 
 #define APP_SDK_VERSION 1u
 #define APP_ID_MAX_LEN 24
@@ -74,5 +75,8 @@ esp_err_t app_storage_write(const app_ctx_t *ctx, core_storage_area_t area,
 esp_err_t app_storage_delete(const app_ctx_t *ctx, core_storage_area_t area,
                              const char *rel_path);
 esp_err_t app_post_ui(app_ctx_t *ctx, app_ui_fn_t fn, void *arg);
+esp_err_t app_weather_subscribe(app_ctx_t *ctx, core_weather_cb_t cb,
+                                void *user_ctx, core_weather_sub_t *sub);
+esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
 
 #endif

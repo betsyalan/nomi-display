@@ -33,10 +33,26 @@ typedef struct {
     size_t http_body_lens[8];
     void (*http_hook)(void *arg);
     void *http_hook_arg;
+    bool ui_task;
+    int post_count;
+    struct {
+        core_ui_scope_t *scope;
+        core_ui_cb_t cb;
+        void *arg;
+    } posts[32];
+    int cleanup_count;
+    struct {
+        core_ui_scope_t *scope;
+        weather_scope_cleanup_fn_t fn;
+        void *arg;
+    } cleanups[8];
 } fake_weather_port_t;
 
 void fake_weather_port_init(fake_weather_port_t *fake);
 void fake_weather_port_set_http(fake_weather_port_t *fake, int index,
                                const char *body, int status, esp_err_t result);
+bool fake_weather_scope_process(fake_weather_port_t *fake);
+void fake_weather_scope_destroy(fake_weather_port_t *fake,
+                                core_ui_scope_t *scope);
 
 #endif

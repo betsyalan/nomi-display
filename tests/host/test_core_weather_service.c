@@ -14,6 +14,18 @@
 
 static fake_weather_port_t fake;
 static core_weather_settings_t g_new_settings;
+static int g_weather_cb_calls;
+static core_weather_snapshot_t g_weather_last;
+
+static void weather_callback(const core_weather_snapshot_t *snapshot,
+                             void *user_ctx)
+{
+    (void)user_ctx;
+    g_weather_cb_calls += 1;
+    if (snapshot != NULL) {
+        g_weather_last = *snapshot;
+    }
+}
 
 static core_weather_settings_t make_settings(void)
 {
@@ -346,6 +358,56 @@ static int test_cache_write_failure_keeps_snapshot(void)
     return 0;
 }
 
+static int test_subscriptions_and_scope_cleanup(void)
+{
+    core_weather_service_shutdown();
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.now_epoch = TEST_EPOCH;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 1, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    core_weather_settings_t settings = make_settings();
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    core_ui_scope_t *scope = (core_ui_scope_t *)0x1234;
+    core_weather_sub_t sub = {0};
+    g_weather_cb_calls = 0;
+    TEST_ASSERT(core_weather_subscribe(scope, weather_callback, &fake, &sub)
+                == ESP_OK);
+    TEST_ASSERT(fake.post_count == 1 && fake.cleanup_count == 1);
+    TEST_ASSERT(core_weather_subscribe(scope, weather_callback, &fake, &sub)
+                == ESP_ERR_NOMI_CONFLICT);
+    TEST_ASSERT(fake_weather_scope_process(&fake));
+    TEST_ASSERT(g_weather_cb_calls == 1);
+    TEST_ASSERT(!g_weather_last.available);
+
+    TEST_ASSERT(core_weather_unsubscribe(&sub) == ESP_OK);
+    TEST_ASSERT(sub.node == NULL && sub.token == 0);
+    TEST_ASSERT(fake.cleanup_count == 0);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(g_weather_cb_calls == 1); /* no active subscription */
+    TEST_ASSERT(fake.post_count == 0);
+
+    core_weather_sub_t queued = {0};
+    TEST_ASSERT(core_weather_subscribe(scope, weather_callback, &fake, &queued)
+                == ESP_OK);
+    TEST_ASSERT(core_weather_unsubscribe(&queued) == ESP_OK);
+    TEST_ASSERT(fake_weather_scope_process(&fake));
+    TEST_ASSERT(g_weather_cb_calls == 1);
+
+    core_weather_sub_t scoped = {0};
+    TEST_ASSERT(core_weather_subscribe(scope, weather_callback, &fake, &scoped)
+                == ESP_OK);
+    fake_weather_scope_destroy(&fake, scope);
+    TEST_ASSERT(fake.post_count == 0 && fake.cleanup_count == 0);
+    TEST_ASSERT(fake_weather_scope_process(&fake));
+    TEST_ASSERT(g_weather_cb_calls == 1);
+    TEST_ASSERT(core_weather_unsubscribe(&scoped) == ESP_OK);
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -364,6 +426,8 @@ int main(void)
          test_config_change_discards_inflight},
         {"test_cache_write_failure_keeps_snapshot",
          test_cache_write_failure_keeps_snapshot},
+        {"test_subscriptions_and_scope_cleanup",
+         test_subscriptions_and_scope_cleanup},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

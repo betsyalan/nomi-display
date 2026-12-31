@@ -4,9 +4,19 @@
 #include "nomi/ui.h"
 
 #define CORE_UI_SCOPE_QUEUE_DEPTH 32u
+#define CORE_UI_SCOPE_CLEANUP_MAX 8u
+
+typedef void (*core_ui_scope_cleanup_fn_t)(void *arg);
 
 /* Runs queued callbacks in FIFO order; caller must be the UI task. */
 esp_err_t core_ui_scope_process(core_ui_scope_t *scope);
+esp_err_t core_ui_scope_add_cleanup(core_ui_scope_t *scope,
+                                    core_ui_scope_cleanup_fn_t fn, void *arg);
+esp_err_t core_ui_scope_remove_cleanup(core_ui_scope_t *scope,
+                                       core_ui_scope_cleanup_fn_t fn,
+                                       void *arg);
+esp_err_t core_ui_scope_cancel(core_ui_scope_t *scope, core_ui_cb_t cb,
+                               void *arg);
 
 /* App Shell root container; UI task only. */
 lv_obj_t *core_ui_root_create(void);

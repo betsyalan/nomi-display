@@ -107,10 +107,123 @@ static esp_err_t fake_cache_write(void *ctx, const uint8_t *data, size_t len)
     return ESP_OK;
 }
 
+static bool fake_is_ui_task(void *ctx)
+{
+    fake_weather_port_t *fake = ctx;
+    return fake->ui_task;
+}
+
+static esp_err_t fake_scope_post(void *ctx, core_ui_scope_t *scope,
+                                 core_ui_cb_t cb, void *arg)
+{
+    fake_weather_port_t *fake = ctx;
+    if (fake->post_count >= 32) {
+        return ESP_ERR_NOMI_QUEUE_FULL;
+    }
+    fake->posts[fake->post_count].scope = scope;
+    fake->posts[fake->post_count].cb = cb;
+    fake->posts[fake->post_count].arg = arg;
+    fake->post_count += 1;
+    return ESP_OK;
+}
+
+static esp_err_t fake_scope_cleanup_add(void *ctx, core_ui_scope_t *scope,
+                                        weather_scope_cleanup_fn_t fn, void *arg)
+{
+    fake_weather_port_t *fake = ctx;
+    if (fake->cleanup_count >= 8) {
+        return ESP_ERR_NOMI_QUEUE_FULL;
+    }
+    fake->cleanups[fake->cleanup_count].scope = scope;
+    fake->cleanups[fake->cleanup_count].fn = fn;
+    fake->cleanups[fake->cleanup_count].arg = arg;
+    fake->cleanup_count += 1;
+    return ESP_OK;
+}
+
+static esp_err_t fake_scope_cleanup_remove(void *ctx, core_ui_scope_t *scope,
+                                           weather_scope_cleanup_fn_t fn,
+                                           void *arg)
+{
+    fake_weather_port_t *fake = ctx;
+    for (int i = 0; i < fake->cleanup_count; ++i) {
+        if (fake->cleanups[i].scope == scope && fake->cleanups[i].fn == fn
+            && fake->cleanups[i].arg == arg) {
+            for (int j = i + 1; j < fake->cleanup_count; ++j) {
+                fake->cleanups[j - 1] = fake->cleanups[j];
+            }
+            fake->cleanup_count -= 1;
+            return ESP_OK;
+        }
+    }
+    return ESP_ERR_NOMI_NOT_FOUND;
+}
+
+static esp_err_t fake_scope_cancel(void *ctx, core_ui_scope_t *scope,
+                                   core_ui_cb_t cb, void *arg)
+{
+    fake_weather_port_t *fake = ctx;
+    int kept = 0;
+    for (int i = 0; i < fake->post_count; ++i) {
+        if (fake->posts[i].scope == scope && fake->posts[i].cb == cb
+            && fake->posts[i].arg == arg) {
+            continue;
+        }
+        fake->posts[kept++] = fake->posts[i];
+    }
+    fake->post_count = kept;
+    return ESP_OK;
+}
+
+bool fake_weather_scope_process(fake_weather_port_t *fake)
+{
+    for (int guard = 0; guard < 64 && fake->post_count > 0; ++guard) {
+        core_ui_cb_t cb = fake->posts[0].cb;
+        void *arg = fake->posts[0].arg;
+        for (int i = 1; i < fake->post_count; ++i) {
+            fake->posts[i - 1] = fake->posts[i];
+        }
+        fake->post_count -= 1;
+        if (cb != NULL) {
+            cb(arg);
+        }
+    }
+    return fake->post_count == 0;
+}
+
+void fake_weather_scope_destroy(fake_weather_port_t *fake,
+                                core_ui_scope_t *scope)
+{
+    int kept = 0;
+    for (int i = 0; i < fake->post_count; ++i) {
+        if (fake->posts[i].scope == scope) {
+            continue;
+        }
+        fake->posts[kept++] = fake->posts[i];
+    }
+    fake->post_count = kept;
+    for (int i = 0; i < fake->cleanup_count; ++i) {
+        if (fake->cleanups[i].scope != scope) {
+            continue;
+        }
+        weather_scope_cleanup_fn_t fn = fake->cleanups[i].fn;
+        void *arg = fake->cleanups[i].arg;
+        for (int j = i + 1; j < fake->cleanup_count; ++j) {
+            fake->cleanups[j - 1] = fake->cleanups[j];
+        }
+        fake->cleanup_count -= 1;
+        if (fn != NULL) {
+            fn(arg);
+        }
+        i -= 1;
+    }
+}
+
 void fake_weather_port_init(fake_weather_port_t *fake)
 {
     memset(fake, 0, sizeof *fake);
     fake->cache_write_result = ESP_OK;
+    fake->ui_task = true;
     for (int i = 0; i < 8; ++i) {
         fake->http_results[i] = ESP_ERR_NOMI_UNAVAILABLE;
         fake->http_statuses[i] = 200;
@@ -125,6 +238,11 @@ void fake_weather_port_init(fake_weather_port_t *fake)
     fake->port.http_get = fake_http_get;
     fake->port.cache_load = fake_cache_load;
     fake->port.cache_write = fake_cache_write;
+    fake->port.is_ui_task = fake_is_ui_task;
+    fake->port.scope_post = fake_scope_post;
+    fake->port.scope_cleanup_add = fake_scope_cleanup_add;
+    fake->port.scope_cleanup_remove = fake_scope_cleanup_remove;
+    fake->port.scope_cancel = fake_scope_cancel;
 }
 
 void fake_weather_port_set_http(fake_weather_port_t *fake, int index,

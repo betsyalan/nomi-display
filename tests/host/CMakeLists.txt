@@ -95,6 +95,7 @@ nomi_add_host_test(test_app_sdk
   fake_nvs_backend.c
   fake_storage_backend.c
   fake_ui_port.c
+  fake_weather_port.c
   ../../components/app_sdk/src/app_sdk.c
   ../../components/core_ui/src/ui_scope.c
   ../../components/core_config/src/config_schema.c
@@ -106,7 +107,11 @@ nomi_add_host_test(test_app_sdk
   ../../components/core_storage/src/storage_nvs.c
   ../../components/core_storage/src/storage_managed_file.c
   ../../components/core_storage/src/storage_path.c
-  ../../components/core_storage/src/storage_app_api.c)
+  ../../components/core_storage/src/storage_app_api.c
+  ../../components/core_weather/src/weather_parse.c
+  ../../components/core_weather/src/weather_cache.c
+  ../../components/core_weather/src/weather_provider.c
+  ../../components/core_weather/src/weather_service.c)
 target_link_libraries(test_app_sdk PRIVATE Threads::Threads)
 nomi_add_host_test(test_core_config_apps_state
   test_core_config_apps_state.c
@@ -132,6 +137,7 @@ nomi_add_host_test(test_app_shell_lifecycle
   fake_nvs_backend.c
   fake_storage_backend.c
   fake_ui_port.c
+  weather_sdk_stubs.c
   ../../main/app_shell/src/app_shell.c
   ../../main/app_shell/src/app_registry.c
   ../../components/app_sdk/src/app_sdk.c
@@ -153,6 +159,7 @@ nomi_add_host_test(test_app_shell_state
   fake_nvs_backend.c
   fake_storage_backend.c
   fake_ui_port.c
+  weather_sdk_stubs.c
   ../../main/app_shell/src/app_shell.c
   ../../main/app_shell/src/app_registry.c
   ../../components/app_sdk/src/app_sdk.c
@@ -244,3 +251,24 @@ nomi_add_host_test(test_core_weather_service
   ../../components/core_weather/src/weather_cache.c
   ../../components/core_weather/src/weather_provider.c
   ../../components/core_weather/src/weather_service.c)
+nomi_add_host_test(test_core_weather_config
+  test_core_weather_config.c
+  fake_nvs_backend.c
+  fake_storage_backend.c
+  fake_weather_port.c
+  ../../components/core_config/src/config_schema.c
+  ../../components/core_config/src/config_value.c
+  ../../components/core_config/src/config_core_schema.c
+  ../../components/core_config/src/config_engine.c
+  ../../components/core_config/src/config_json.c
+  ../../components/core_config/src/config_apps_state.c
+  ../../components/cjson/cJSON.c
+  ../../components/core_storage/src/storage_nvs.c
+  ../../components/core_storage/src/storage_managed_file.c
+  ../../components/core_storage/src/storage_path.c
+  ../../components/core_storage/src/storage_app_api.c
+  ../../components/core_weather/src/weather_parse.c
+  ../../components/core_weather/src/weather_cache.c
+  ../../components/core_weather/src/weather_provider.c
+  ../../components/core_weather/src/weather_service.c
+  ../../components/core_weather/src/weather_config.c)

@@ -18,6 +18,17 @@ typedef struct {
 static int g_log[64];
 static size_t g_log_count;
 static core_ui_scope_t *g_reentrant_scope;
+static int g_cleanup_log[16];
+static size_t g_cleanup_count;
+
+static void cleanup_callback(void *arg)
+{
+    int *value = arg;
+    if (g_cleanup_count < sizeof g_cleanup_log / sizeof g_cleanup_log[0]) {
+        g_cleanup_log[g_cleanup_count] = *value;
+    }
+    g_cleanup_count += 1;
+}
 
 static void log_callback(void *arg)
 {
@@ -256,6 +267,72 @@ static int test_concurrent_posts(void)
     return 0;
 }
 
+static int test_scope_cleanup_and_cancel(void)
+{
+    reset_log();
+    g_cleanup_count = 0;
+    fake_ui_port_reset();
+    fake_ui_port_set_ui_task(true);
+    core_ui_scope_t *scope = core_ui_scope_create();
+    TEST_ASSERT(scope != NULL);
+    static int first = 1;
+    static int second = 2;
+    TEST_ASSERT(core_ui_scope_add_cleanup(scope, cleanup_callback, &first)
+                == ESP_OK);
+    TEST_ASSERT(core_ui_scope_add_cleanup(scope, cleanup_callback, &first)
+                == ESP_ERR_NOMI_CONFLICT);
+    TEST_ASSERT(core_ui_scope_add_cleanup(scope, cleanup_callback, &second)
+                == ESP_OK);
+    TEST_ASSERT(core_ui_scope_remove_cleanup(scope, cleanup_callback, &first)
+                == ESP_OK);
+    TEST_ASSERT(core_ui_scope_remove_cleanup(scope, cleanup_callback, &first)
+                == ESP_ERR_NOMI_NOT_FOUND);
+    static callback_arg_t args[3];
+    args[0].value = 1;
+    args[1].value = 2;
+    args[2].value = 3;
+    TEST_ASSERT(core_ui_scope_post(scope, log_callback, &args[0]) == ESP_OK);
+    TEST_ASSERT(core_ui_scope_post(scope, log_callback, &args[1]) == ESP_OK);
+    TEST_ASSERT(core_ui_scope_post(scope, log_callback, &args[2]) == ESP_OK);
+    TEST_ASSERT(core_ui_scope_cancel(scope, log_callback, &args[1]) == ESP_OK);
+    TEST_ASSERT(core_ui_scope_process(scope) == ESP_OK);
+    TEST_ASSERT(g_log_count == 2);
+    TEST_ASSERT(g_log[0] == 1 && g_log[1] == 3);
+    TEST_ASSERT(g_cleanup_count == 0);
+    core_ui_scope_destroy(scope);
+    TEST_ASSERT(g_cleanup_count == 1 && g_cleanup_log[0] == 2);
+    TEST_ASSERT(core_ui_scope_add_cleanup(scope, cleanup_callback, &first)
+                == ESP_ERR_NOMI_NOT_READY);
+    fake_ui_port_set_ui_task(false);
+    TEST_ASSERT(core_ui_scope_add_cleanup(NULL, cleanup_callback, &first)
+                == ESP_ERR_NOMI_VALIDATION);
+    return 0;
+}
+
+static int test_scope_cleanup_limit(void)
+{
+    g_cleanup_count = 0;
+    fake_ui_port_reset();
+    fake_ui_port_set_ui_task(true);
+    core_ui_scope_t *scope = core_ui_scope_create();
+    TEST_ASSERT(scope != NULL);
+    int values[CORE_UI_SCOPE_CLEANUP_MAX + 1];
+    for (size_t i = 0; i < CORE_UI_SCOPE_CLEANUP_MAX; ++i) {
+        values[i] = (int)i;
+        TEST_ASSERT(core_ui_scope_add_cleanup(scope, cleanup_callback,
+                                              &values[i]) == ESP_OK);
+    }
+    TEST_ASSERT(core_ui_scope_add_cleanup(scope, cleanup_callback,
+                                          &values[CORE_UI_SCOPE_CLEANUP_MAX])
+                == ESP_ERR_NOMI_QUEUE_FULL);
+    core_ui_scope_destroy(scope);
+    TEST_ASSERT(g_cleanup_count == CORE_UI_SCOPE_CLEANUP_MAX);
+    for (size_t i = 0; i < CORE_UI_SCOPE_CLEANUP_MAX; ++i) {
+        TEST_ASSERT(g_cleanup_log[i] == (int)i);
+    }
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -271,6 +348,8 @@ int main(void)
         {"test_concurrent_posts", test_concurrent_posts},
         {"test_destroyed_handle_not_revived_by_reuse",
          test_destroyed_handle_not_revived_by_reuse},
+        {"test_scope_cleanup_and_cancel", test_scope_cleanup_and_cancel},
+        {"test_scope_cleanup_limit", test_scope_cleanup_limit},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

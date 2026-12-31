@@ -21,6 +21,23 @@ static bool s_next_attempt_valid;
 static uint64_t s_next_attempt_ms;
 static uint8_t s_response_buf[CORE_WEATHER_RESPONSE_MAX];
 
+typedef struct {
+    bool used;
+    uint32_t token;
+    core_weather_cb_t cb;
+    void *user_ctx;
+    core_ui_scope_t *scope;
+    core_weather_sub_t *owner;
+    bool active;
+    bool scheduled;
+    bool pending;
+    bool posting;
+    core_weather_snapshot_t pending_snapshot;
+} weather_sub_node_t;
+
+static weather_sub_node_t s_nodes[CORE_WEATHER_SUB_MAX];
+static uint32_t s_next_sub_token;
+
 static void copy_name(char *dst, size_t cap, const char *src)
 {
     if (dst == NULL || cap == 0) {
@@ -54,9 +71,111 @@ static void snapshot_defaults(bool preserve_fetching)
     s_snapshot.wind_direction_deg = 0xFFFF;
 }
 
+static void release_node_if_idle_locked(weather_sub_node_t *node)
+{
+    if (node->used && !node->active && !node->scheduled && !node->posting) {
+        if (node->owner != NULL) {
+            node->owner->node = NULL;
+            node->owner->token = 0;
+        }
+        node->used = false;
+        node->owner = NULL;
+        node->cb = NULL;
+        node->user_ctx = NULL;
+        node->scope = NULL;
+    }
+}
+
+static void weather_dispatch(void *arg)
+{
+    if (!s_initialized || s_port.lock == NULL) {
+        return;
+    }
+    weather_sub_node_t *node = arg;
+    core_weather_snapshot_t snapshot;
+    core_weather_cb_t cb = NULL;
+    void *user_ctx = NULL;
+    bool deliver = false;
+    s_port.lock(s_port.ctx);
+    node->scheduled = false;
+    if (node->used && node->active && node->pending) {
+        snapshot = node->pending_snapshot;
+        node->pending = false;
+        cb = node->cb;
+        user_ctx = node->user_ctx;
+        deliver = true;
+    }
+    release_node_if_idle_locked(node);
+    s_port.unlock(s_port.ctx);
+    if (deliver && cb != NULL) {
+        cb(&snapshot, user_ctx);
+    }
+}
+
+static esp_err_t weather_post_node(weather_sub_node_t *node)
+{
+    if (!s_initialized || s_port.lock == NULL) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    s_port.lock(s_port.ctx);
+    if (!node->used || !node->active) {
+        release_node_if_idle_locked(node);
+        s_port.unlock(s_port.ctx);
+        return ESP_OK;
+    }
+    if (node->scheduled) {
+        s_port.unlock(s_port.ctx);
+        return ESP_OK;
+    }
+    node->pending_snapshot = s_snapshot;
+    node->pending = true;
+    node->scheduled = true;
+    node->posting = true;
+    core_ui_scope_t *scope = node->scope;
+    s_port.unlock(s_port.ctx);
+    esp_err_t error = s_port.scope_post != NULL
+                          ? s_port.scope_post(s_port.ctx, scope, weather_dispatch,
+                                              node)
+                          : ESP_ERR_NOMI_NOT_READY;
+    s_port.lock(s_port.ctx);
+    node->posting = false;
+    if (error != ESP_OK) {
+        node->scheduled = false;
+    }
+    release_node_if_idle_locked(node);
+    s_port.unlock(s_port.ctx);
+    return error;
+}
+
 static void weather_publish(void)
 {
-    /* Subscription delivery is added with the scope lifecycle task. */
+    for (size_t i = 0; i < CORE_WEATHER_SUB_MAX; ++i) {
+        if (s_nodes[i].used && s_nodes[i].active) {
+            (void)weather_post_node(&s_nodes[i]);
+        }
+    }
+}
+
+static void weather_scope_cleanup(void *arg)
+{
+    if (!s_initialized || s_port.lock == NULL) {
+        return;
+    }
+    weather_sub_node_t *node = arg;
+    s_port.lock(s_port.ctx);
+    node->active = false;
+    node->pending = false;
+    node->scheduled = false;
+    node->scope = NULL;
+    if (node->owner != NULL) {
+        node->owner->node = NULL;
+        node->owner->token = 0;
+    }
+    if (!node->posting) {
+        node->used = false;
+        node->owner = NULL;
+    }
+    s_port.unlock(s_port.ctx);
 }
 
 static core_weather_error_t map_error(esp_err_t error)
@@ -178,6 +297,8 @@ esp_err_t core_weather_service_init(const core_weather_port_t *port)
     s_next_attempt_valid = false;
     s_next_attempt_ms = 0;
     s_started = false;
+    memset(s_nodes, 0, sizeof s_nodes);
+    s_next_sub_token = 0;
     s_port = *port;
     s_initialized = true;
     return ESP_OK;
@@ -199,6 +320,8 @@ void core_weather_service_shutdown(void)
     s_next_attempt_valid = false;
     s_next_attempt_ms = 0;
     s_started = false;
+    memset(s_nodes, 0, sizeof s_nodes);
+    s_next_sub_token = 0;
 }
 
 void core_weather_service_apply_settings(const core_weather_settings_t *settings)
@@ -465,6 +588,123 @@ esp_err_t core_weather_request_refresh(void)
     if (!s_snapshot.fetching) {
         s_manual_refresh = true;
     }
+    s_port.unlock(s_port.ctx);
+    return ESP_OK;
+}
+
+esp_err_t core_weather_subscribe(core_ui_scope_t *scope, core_weather_cb_t cb,
+                                 void *user_ctx, core_weather_sub_t *sub)
+{
+    if (scope == NULL || cb == NULL || sub == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    if (!s_initialized) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    if (s_port.is_ui_task == NULL || !s_port.is_ui_task(s_port.ctx)
+        || s_port.scope_post == NULL || s_port.scope_cleanup_add == NULL
+        || s_port.scope_cleanup_remove == NULL || s_port.scope_cancel == NULL) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    s_port.lock(s_port.ctx);
+    for (size_t i = 0; i < CORE_WEATHER_SUB_MAX; ++i) {
+        if (s_nodes[i].used && s_nodes[i].owner == sub) {
+            s_port.unlock(s_port.ctx);
+            return ESP_ERR_NOMI_CONFLICT;
+        }
+    }
+    weather_sub_node_t *node = NULL;
+    for (size_t i = 0; i < CORE_WEATHER_SUB_MAX; ++i) {
+        if (!s_nodes[i].used) {
+            node = &s_nodes[i];
+            break;
+        }
+    }
+    if (node == NULL) {
+        s_port.unlock(s_port.ctx);
+        return ESP_ERR_NOMI_QUEUE_FULL;
+    }
+    memset(node, 0, sizeof *node);
+    node->used = true;
+    node->active = true;
+    node->owner = sub;
+    node->cb = cb;
+    node->user_ctx = user_ctx;
+    node->scope = scope;
+    s_next_sub_token += 1u;
+    if (s_next_sub_token == 0) {
+        s_next_sub_token = 1u;
+    }
+    node->token = s_next_sub_token;
+    sub->node = node;
+    sub->token = node->token;
+    s_port.unlock(s_port.ctx);
+
+    esp_err_t error = s_port.scope_cleanup_add(s_port.ctx, scope,
+                                               weather_scope_cleanup, node);
+    if (error != ESP_OK) {
+        s_port.lock(s_port.ctx);
+        node->used = false;
+        node->active = false;
+        node->owner = NULL;
+        sub->node = NULL;
+        sub->token = 0;
+        s_port.unlock(s_port.ctx);
+        return error;
+    }
+    error = weather_post_node(node);
+    if (error != ESP_OK) {
+        (void)s_port.scope_cleanup_remove(s_port.ctx, scope,
+                                          weather_scope_cleanup, node);
+        s_port.lock(s_port.ctx);
+        node->used = false;
+        node->active = false;
+        node->owner = NULL;
+        sub->node = NULL;
+        sub->token = 0;
+        s_port.unlock(s_port.ctx);
+    }
+    return error;
+}
+
+esp_err_t core_weather_unsubscribe(core_weather_sub_t *sub)
+{
+    if (sub == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    if (!s_initialized) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    s_port.lock(s_port.ctx);
+    weather_sub_node_t *node = NULL;
+    for (size_t i = 0; i < CORE_WEATHER_SUB_MAX; ++i) {
+        if (s_nodes[i].used && s_nodes[i].owner == sub) {
+            node = &s_nodes[i];
+            break;
+        }
+    }
+    if (node == NULL) {
+        sub->node = NULL;
+        sub->token = 0;
+        s_port.unlock(s_port.ctx);
+        return ESP_OK;
+    }
+    core_ui_scope_t *scope = node->scope;
+    node->active = false;
+    node->pending = false;
+    s_port.unlock(s_port.ctx);
+    if (scope != NULL && s_port.scope_cancel != NULL) {
+        (void)s_port.scope_cancel(s_port.ctx, scope, weather_dispatch, node);
+    }
+    if (scope != NULL && s_port.scope_cleanup_remove != NULL) {
+        (void)s_port.scope_cleanup_remove(s_port.ctx, scope,
+                                          weather_scope_cleanup, node);
+    }
+    s_port.lock(s_port.ctx);
+    node->scheduled = false;
+    release_node_if_idle_locked(node);
+    sub->node = NULL;
+    sub->token = 0;
     s_port.unlock(s_port.ctx);
     return ESP_OK;
 }
