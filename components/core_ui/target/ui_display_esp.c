@@ -94,9 +94,16 @@ static void display_flush_cb(lv_display_t *disp, const lv_area_t *area,
         if (lines > LCD_TILE_LINES) {
             lines = LCD_TILE_LINES;
         }
-        memcpy(s_display.dma_tile,
-               s_display.framebuffer + (size_t)y * LCD_H_RES,
-               (size_t)LCD_H_RES * (size_t)lines * sizeof(uint16_t));
+        /* CO5300 QSPI expects RGB565 pixels in wire (big-endian) byte order.
+           LVGL renders native little-endian RGB565, so swap each pixel while
+           staging the DMA tile. Without this, white/black look fine but every
+           anti-aliased grey edge becomes colored speckle noise. */
+        const uint16_t *source =
+            s_display.framebuffer + (size_t)y * LCD_H_RES;
+        size_t pixels = (size_t)LCD_H_RES * (size_t)lines;
+        for (size_t i = 0; i < pixels; ++i) {
+            s_display.dma_tile[i] = __builtin_bswap16(source[i]);
+        }
         (void)xSemaphoreTake(s_display.dma_done, 0);
         esp_err_t err = esp_lcd_panel_draw_bitmap(
             s_display.panel, 0, y, LCD_H_RES, y + lines, s_display.dma_tile);
