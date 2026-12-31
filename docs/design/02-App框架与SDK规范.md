@@ -260,6 +260,13 @@ const app_descriptor_t today_app = {
 
 **SDK-30** 首期 Today 验收相关约束：Today 必须只依赖公开 SDK/Core；其激活/停用可重复执行；管理中心离线时仍可通过 Core 读取本地时间/农历与天气缓存；其它 APP（Custom/Nomi APP/AI）未实现时不注册、不显示、不加载 legacy adapter。
 
+## 9.1 实现状态（3a，2026-12-31）
+
+- **已实现主机层（未接入目标启动/无设备验证）**：`components/app_sdk` 的 `app_sdk.h`/`app_sdk.c`（Descriptor/动作类型、`app_ctx_app_id`、`app_config_get_*`、`app_storage_read/write/delete`）；`main/app_shell` 的 Descriptor 校验/有效 Registry、生命周期状态机与切换/失败清理/回退、当前 APP 恢复、启用/排序与可见顺序、`nomi.apps-state` v1 持久化（通过 `core_config` 内部 API），以及 `core_config` 成功 patch 到活动 APP `on_config` 的同步派发。
+- **实现细则**：`app_sdk.h` 当前只转出已存在的公开 Core 头（errors/config/storage）；`app_ctx_root`、`app_post_ui`、`app_weather_*` 需待 `core_ui`/`core_weather` 计划。Descriptor 校验复用 03 API-20 的 `core_config_validate_settings(..., APP_SETTINGS_MAX, true)`；无效项与重复 id 的后续项被排除；尚未接入 `core_log`，排除/损坏回退目前无日志记录。
+- **3a 语义口径**：`current` 仅在成功激活且值发生变化时写入 `nomi.apps-state`（启动恢复同一 current 不重复写 NVS，generation 不递增）；激活失败仍调用 `deactivate` 清理、状态置 FAILED/FOREGROUND_LAUNCHER 并清除 current；切换失败不自动恢复上一 APP；打开启动器/系统页面停用当前但保留 current 记录；禁用当前 APP 先停用再持久化禁用并清除 current，重新启用不自动切回；排序改变不影响当前活动 APP。保存失败保持旧内存状态（禁用当前时的回滚会尽力重新激活旧 APP）；`set_order` 忽略未知 id，非法 id/重复 id 返回 `VALIDATION`；加载时未知 id 的内存状态在启动时清理，下次保存丢弃。
+- **未实现/后续计划**：LVGL/`core_ui` UI 任务与激活作用域队列、`app_ctx_root`、`app_post_ui`、天气订阅、`action_work`/动作超时与重试、控制面 `app.*` 方法、管理中心、`main/app_registry.c` 产品登记与目标 `main/app_shell` 接线、任何产品 APP、并发锁/跨任务安全、`core_log` 日志。`show_system_page` 当前与启动器共用 launcher 前景语义，真实系统页面由 `core_ui` 计划承载。
+
 ## 10. 需求追溯
 
 | 需求 | 本规格条款 |

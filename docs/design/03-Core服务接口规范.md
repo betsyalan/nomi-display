@@ -404,6 +404,26 @@ esp_err_t core_config_core_patch(uint32_t schema_version,
 - patch 顺序：目标/版本/只读 → expected generation → 校验（重复 id、类型/范围/枚举/长度、跨字段最终状态）→ 复制当前值并应用 → 序列化（大小上限）→ 持久化 → 成功才替换快照/递增 generation/调用 listener。`result` 必须非 NULL；目标存在时失败也会返回当前 generation/schema_version；空 patch 按第 8 条返回当前值。
 - 主机层不实现锁/并发保护；配置引擎使用堆内存保存快照、APP 表和字符串（受上面大小/数量上限约束），FreeRTOS 串行化、真实 NVS/FATFS 与目标断电测试归 2d/后续计划。
 - 高版本识别只覆盖读取上限内的数据（核心 blob ≤8 KiB、APP 文件 ≤16 KiB）；超过上限的 blob/文件按大小限制回退为默认且可写。写入前识别超限高版本文件、禁止覆盖仍为未完成项（记录为 2026-12-31 计划评审裁决）；2d-a 已接入真实 NVS/FATFS 目标后端，但未实现该识别。
+- **APP 管理状态持久化（3a，2026-12-31）**：`components/core_config/private_include/nomi/config_internal.h` 新增内部类型/API：
+  ```c
+  #define CORE_CONFIG_APPS_STATE_MAX (4u * 1024u)
+  #define CORE_CONFIG_APP_ID_MAX_LEN 24u
+  typedef struct { char *app_id; bool enabled; } core_config_app_enabled_t;
+  typedef struct {
+      uint32_t generation;
+      char *current;
+      core_config_app_enabled_t *enabled;
+      size_t enabled_count;
+      char **order;
+      size_t order_count;
+  } core_config_apps_state_t;
+  esp_err_t core_config_apps_state_load(core_config_apps_state_t *out);
+  esp_err_t core_config_apps_state_save(const core_config_apps_state_t *state,
+                                        uint32_t *out_generation);
+  void core_config_apps_state_free(core_config_apps_state_t *state);
+  const core_storage_nvs_backend_t *core_config_internal_nvs(void);
+  ```
+  `load` 从 NVS `nomi_cfg`/`apps` 读取并严格解析 `nomi.apps-state` v1（05 §4.3；复用 core_config 私有 cJSON/严格 JSON 规则）：缺失/JSON 或字段无效/超过 4 KiB → 默认状态（generation=0、current=NULL、enabled/order 空）并返回 `ESP_OK`（不写回原 blob）；`format_version > 1` 返回 `ESP_ERR_NOMI_SCHEMA_VERSION`，保留原 blob，调用方不得覆盖。`save` 校验 id 格式/重复、current、序列化 ≤4 KiB（超出 `QUOTA`）、generation 溢出（`CONFLICT`）；已有更高 `format_version` blob 时返回 `SCHEMA_VERSION` 且不覆盖；NVS 写失败返回底层错误且 `*out_generation` 不变；成功写入后 generation+1 并返回。本 API 与 getter 仅内部使用：通过 `main/app_shell` 的显式 PRIVATE include 访问，不进入公开 `INCLUDE_DIRS`、不暴露给 `app_sdk`/APP；`core_config_validate_settings` 同样由 Registry 通过该私有头复用。当前 `core_config` 未配置时返回 `NOT_READY`；尚未接入 `core_log` 记录回退/损坏日志。
 
 ### 5.5 核心设置值生效
 

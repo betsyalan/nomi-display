@@ -1,0 +1,4 @@
+id,kind,title,design_ref,test_ref,status,notes
+T-UNIT-APP-01,test,App Descriptor 校验与 Registry,docs/design/02-App框架与SDK规范.md;docs/design/07-测试与验收规范.md,tests/host/test_app_shell_registry.c,implemented,主机层 Descriptor 校验/有效 Registry 已实现；重复 id 保留先登记项；无效项不影响其他 APP；无 core_log 日志、产品 main/app_registry.c 与目标接线待后续
+T-UNIT-APP-02,test,App Shell 生命周期与切换回退,docs/design/02-App框架与SDK规范.md;docs/design/07-测试与验收规范.md,tests/host/test_app_shell_lifecycle.c,implemented,主机层状态机/切换/失败清理/回退/current 恢复/on_config 同步派发已实现；单线程同步；UI 任务/激活作用域队列/动作线程/控制面/目标 App Shell 接线待后续
+T-UNIT-APP-03,test,nomi.apps-state 与启用排序状态,docs/design/02-App框架与SDK规范.md;docs/design/05-数据与存储格式规范.md;docs/design/07-测试与验收规范.md,tests/host/test_core_config_apps_state.c,implemented,主机层 apps-state v1 严格解析/高版本只读/4 KiB 上限/失败不递增与 App Shell 启用排序/保存失败回滚/重启恢复已实现（另见 tests/host/test_app_shell_state.c）；目标真实 NVS 的 App Shell/apps-state 设备回归与并发锁待后续

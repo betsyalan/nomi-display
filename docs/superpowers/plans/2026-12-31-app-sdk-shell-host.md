@@ -1,6 +1,6 @@
 # App SDK / Registry / App Shell 生命周期主机层（3a） Implementation Plan
 
-> 评审/执行状态：已获用户确认（2026-12-31），按 `executing-plans` 本地内联执行；结果见提交历史与最终验证报告。
+> 评审/执行状态：已获用户确认（2026-12-31），已按 `executing-plans` 本地内联完成 Task 1–6 实现与主机/目标回归（2026-12-31）；fresh whole-branch 评审、合并与远端状态见最终报告与账本。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；计划确认后才执行。
 
 **Goal:** 交付 Step 2 的首个主机可测切片：App SDK 的 Descriptor/上下文类型与配置/存储封装、Descriptor 静态校验、编译期 Registry 处理、App Shell 生命周期状态机（activating/active/deactivating、切换、失败回退、当前 APP 持久化）、启用/排序状态与 `nomi.apps-state` v1 持久化，以及 `core_config` 成功变更到活动 APP `on_config` 的派发；用最小测试 APP 在主机上验证。
@@ -335,6 +335,18 @@ bool app_shell_is_enabled(const char *app_id);
   ```
   Expected: 主机 CTest 与 ASan/UBSan 通过（新增 `test_app_sdk`、`test_core_config_apps_state`、`test_app_shell_registry`、`test_app_shell_lifecycle`、`test_app_shell_state`）；Python 43 通过；门禁 5/5；目标构建成功（目标仍运行 2d-a 自测入口，不刷写设备）；无新增警告；`git diff --check` 干净。
 - [ ] **Step 2: 提交文档并做 fresh whole-branch review**（只修 Critical/Important；记录 Rulings/Minors；不重开已完成任务范围）。评审通过前后按流程合并 `main`、推送、核实远端 CI；已知 2c `host-tests` Linux CI 失败按用户指示不处理（仅本地主机测试为准）。
+
+---
+
+## Execution Results（2026-12-31）
+
+- **提交**：`fd62e58`（Task 1 App SDK 类型/上下文）、`bf9c81d`（Task 2 `core_config` apps-state 持久化）、`5538c96`（Task 3 Descriptor 校验/Registry）、`91a475a`（Task 4 生命周期与 `on_config` 派发）、`2240c2f`（Task 5 启用/排序/可见顺序与失败回滚）；Task 6 文档同步提交见分支最新提交。
+- **主机验证**：CTest **16/16**（新增 `test_app_sdk` 3、`test_core_config_apps_state` 7、`test_app_shell_registry` 3、`test_app_shell_lifecycle` 5、`test_app_shell_state` 4 个测试函数）；ASan/UBSan（`ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1`）**16/16**；Python 43；`scripts/checks/run_all.py` 5/5（base `d0fe8ef`）。每个任务先观察到缺少实现/断言失败的 RED，再实现到 GREEN。
+- **目标构建**：ESP-IDF 6.0.2 `idf.py -B build/target build` 成功；`nomi_display.bin` **0x41100 字节**，factory 0x600000，余量 0x5bef00（96%）；`components/app_sdk` 被目标构建编译，`main/app_shell` 未加入目标 `main/CMakeLists.txt`，目标仍运行 2d-a 自测入口；**不刷写/不擦除设备，无新增设备验证**。
+- **实现结果**：App SDK `app_sdk.h`（当前仅转出 errors/config/storage；root/post_ui/weather 待 core_ui/weather 计划）、Descriptor 校验/有效 Registry（无效排除、重复 id 保留先项）、生命周期状态机/切换/失败清理回退/启动恢复/启动器与系统页面保留 current、启用/排序/可见顺序、`nomi.apps-state` v1 严格解析/NVS 持久化（高版本只读、4 KiB、失败不递增）、`core_config` 成功非空 APP patch 到活动 APP `on_config` 同步派发；单线程同步、无 UI 任务/作用域队列。
+- **执行裁决**：`current` 仅在值变化且激活成功时保存（启动恢复同一 current、重复激活不写 NVS）；切换失败回启动器且不恢复上一 APP；激活失败调用 `deactivate` 清理并置 FAILED；禁用当前 APP 先停用再持久化并清 current，保存失败时尽力重新激活旧 APP 并返回保存错误；重新启用不自动切回；`show_system_page` 暂共用 launcher 前景语义；`set_order` 忽略未知 id、非法/重复 id 返回 `VALIDATION`；加载时清理未知 id、下次保存丢弃；尚无 `core_log` 日志、无并发锁。
+- **未完成/后续**：LVGL/`core_ui`/UI 任务/激活作用域队列/`app_ctx_root`/`app_post_ui`、天气/时间/网络、`action_work` 动作执行、控制面与管理中心、`main/app_registry.c` 与产品 APP、目标 App Shell 接线与设备上的 apps-state/生命周期回归、`core_log` 日志、并发锁、2d-b 物理断电注入。
+- **已知未处理**：2c 远端 `host-tests` Linux CI 构建失败按用户指示跳过、保持未处理；`design-guards` 通过；本地主机测试 16/16 通过。
 
 ---
 

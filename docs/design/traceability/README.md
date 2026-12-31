@@ -27,6 +27,7 @@ id,kind,title,design_ref,test_ref,status,notes
 - `guardrails.csv`：登记基础静态门禁对应的 `T-STATIC-01`、`T-STATIC-02`、`T-STATIC-04`。三项均保持 `planned`：基础脚本/CI 已落地，但不等于条款完整覆盖；完整依赖矩阵、固件构建/契约检查、秘密扫描、资源与真机检查仍需后续计划。
 - `framework.csv`：登记 `T-UNIT-SCHEMA-01`、`T-UNIT-SCHEMA-02`、`T-UNIT-SCHEMA-03`（均 `implemented`：主机层 schema 校验、patch/listener/失败原子性、JSON 编解码与加载迁移；2d-a 已用真实 ESP32-S3 验证核心/APP 配置经 NVS/FATFS 持久化、generation 递增与重启保留；端到端控制面、冲突/失败注入、并发锁与写入中物理断电仍待后续计划）。
 - `storage.csv`：登记 `T-UNIT-RECOVER-01`、`T-UNIT-PATH-01`（均为 `implemented`：主机受管文件写/恢复与故障注入、路径/配额/公共 APP 文件 API；2d-a 已接入真实目标 FATFS 并验证基本读写删、损坏 `.bak` 恢复与核心/APP 配置重启保留；目标 `dir_stats` 的 `readdir` 错误传播由 `tests/host/test_core_storage_target_dir_stats.c` 回归）以及 `T-COMP-NVS-01`、`T-COMP-FS-01`、`T-COMP-CONFIG-01`、`T-COMP-ATOMIC-01`（均保持 `planned`：2d-a 仅提供部分主机+真机证据，完整组件测试与 2d-b 物理断电注入尚未完成）。
+- `apps.csv`：登记 `T-UNIT-APP-01`、`T-UNIT-APP-02`、`T-UNIT-APP-03`（均 `implemented`：3a 主机层 Descriptor/Registry、App Shell 生命周期/切换/回退/`on_config`、`nomi.apps-state` 与启用/排序状态；UI 任务与作用域队列、动作执行、控制面、`main/app_registry.c`/产品 APP、目标 App Shell 接线与设备回归、并发锁与 `core_log` 日志仍待后续计划）。
 
 `planned` 不是“已覆盖”，也不表示对应测试已实现或通过；`notes` 中的“2d-a 部分证据”只记录已实际观察到的覆盖，不能视为对应测试编号整体通过。
 
