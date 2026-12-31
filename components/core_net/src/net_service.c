@@ -202,11 +202,27 @@ esp_err_t core_net_service_on_event(core_net_wifi_event_t event,
             return ESP_ERR_NOMI_VALIDATION;
         }
     }
+    if (event != CORE_NET_EVENT_CONNECTING
+        && event != CORE_NET_EVENT_CONNECTED
+        && event != CORE_NET_EVENT_GOT_IP
+        && event != CORE_NET_EVENT_DISCONNECTED
+        && event != CORE_NET_EVENT_FAILED) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
     bool was_ready;
     bool now_ready;
     uint32_t retry_delay = 0;
     s_net.port.lock(s_net.port.ctx);
     was_ready = s_net.ip_ready;
+    if (!s_net.configured) {
+        /* Ignore queued/stale WiFi events after credentials were cleared. */
+        s_net.state = CORE_NET_WIFI_UNCONFIGURED;
+        s_net.ip_ready = false;
+        s_net.ip_address[0] = '\0';
+        s_net.rssi = 0;
+        s_net.port.unlock(s_net.port.ctx);
+        return ESP_OK;
+    }
     switch (event) {
     case CORE_NET_EVENT_CONNECTING:
         s_net.state = CORE_NET_WIFI_CONNECTING;
@@ -220,7 +236,6 @@ esp_err_t core_net_service_on_event(core_net_wifi_event_t event,
         s_net.ip_address[0] = '\0';
         break;
     case CORE_NET_EVENT_GOT_IP:
-        s_net.configured = true;
         s_net.state = CORE_NET_WIFI_GOT_IP;
         s_net.ip_ready = true;
         (void)snprintf(s_net.ip_address, sizeof s_net.ip_address, "%s",
@@ -312,6 +327,8 @@ esp_err_t core_net_service_http_get(core_net_http_get_t *io)
     if (io == NULL) {
         return ESP_ERR_NOMI_VALIDATION;
     }
+    io->response_len = 0;
+    io->http_status = 0;
     if (!s_net.initialized) {
         return ESP_ERR_NOMI_NOT_READY;
     }
@@ -322,7 +339,5 @@ esp_err_t core_net_service_http_get(core_net_http_get_t *io)
     if (!ready) {
         return ESP_ERR_NOMI_UNAVAILABLE;
     }
-    io->response_len = 0;
-    io->http_status = 0;
     return port.http_get(port.ctx, io);
 }

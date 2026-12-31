@@ -5,12 +5,56 @@
 
 #include "fake_time_port.h"
 #include "nomi/time_internal.h"
+#include "nomi/time_sync_gate.h"
 #include "test_support.h"
 
 #define SYNC_EPOCH 1707523200LL
 #define SYNC_REAL_EPOCH 1707523200LL
 
 static fake_time_port_t s_fake;
+
+typedef struct {
+    int lock_depth;
+    int lock_calls;
+    int unlock_calls;
+    int commits;
+    bool commit_outside_lock;
+    bool last_success;
+    int64_t last_epoch;
+    esp_err_t last_error;
+} gate_fake_t;
+
+static gate_fake_t s_gate_fake;
+
+static void gate_fake_lock(void *ctx)
+{
+    gate_fake_t *fake = ctx;
+    fake->lock_depth += 1;
+    fake->lock_calls += 1;
+}
+
+static void gate_fake_unlock(void *ctx)
+{
+    gate_fake_t *fake = ctx;
+    if (fake->lock_depth <= 0) {
+        fake->commit_outside_lock = true;
+    }
+    fake->lock_depth -= 1;
+    fake->unlock_calls += 1;
+}
+
+static void gate_fake_commit(bool success, int64_t epoch, esp_err_t error,
+                             void *ctx)
+{
+    gate_fake_t *fake = ctx;
+    if (fake->lock_depth <= 0) {
+        fake->commit_outside_lock = true;
+    }
+    fake->commits += 1;
+    fake->last_success = success;
+    fake->last_epoch = epoch;
+    fake->last_error = error;
+}
 
 static int start_service(void)
 {
@@ -185,6 +229,69 @@ static int test_lunar_errors(void)
     return 0;
 }
 
+static int test_sync_gate_serialization(void)
+{
+    memset(&s_gate_fake, 0, sizeof s_gate_fake);
+    time_sync_gate_port_t port = {
+        .ctx = &s_gate_fake,
+        .lock = gate_fake_lock,
+        .unlock = gate_fake_unlock,
+        .commit = gate_fake_commit,
+    };
+    time_sync_gate_t gate;
+    time_sync_gate_init(&gate, &port);
+    uint32_t seq = 0;
+
+    TEST_ASSERT(time_sync_gate_begin_request(&gate, &seq)
+                == TIME_SYNC_GATE_UNAVAILABLE);
+    TEST_ASSERT(time_sync_gate_set_network_ready(&gate, true));
+    TEST_ASSERT(time_sync_gate_begin_request(&gate, &seq)
+                == TIME_SYNC_GATE_UNAVAILABLE);
+    TEST_ASSERT(!time_sync_gate_set_network_ready(&gate, true));
+    time_sync_gate_mark_sntp_initialized(&gate);
+    TEST_ASSERT(time_sync_gate_is_network_ready(&gate));
+    TEST_ASSERT(time_sync_gate_begin_request(&gate, &seq) == TIME_SYNC_GATE_OK);
+    TEST_ASSERT(time_sync_gate_begin_request(&gate, &seq) == TIME_SYNC_GATE_BUSY);
+    TEST_ASSERT(time_sync_gate_on_success(&gate, SYNC_EPOCH));
+    TEST_ASSERT(s_gate_fake.commits == 1);
+    TEST_ASSERT(s_gate_fake.last_success
+                && s_gate_fake.last_epoch == SYNC_EPOCH
+                && s_gate_fake.last_error == ESP_OK);
+    TEST_ASSERT(!time_sync_gate_on_timeout(&gate));
+    TEST_ASSERT(s_gate_fake.commits == 1);
+
+    TEST_ASSERT(time_sync_gate_begin_request(&gate, &seq) == TIME_SYNC_GATE_OK);
+    time_sync_gate_cancel_request(&gate, seq);
+    TEST_ASSERT(!time_sync_gate_on_timeout(&gate));
+    TEST_ASSERT(s_gate_fake.commits == 1);
+
+    TEST_ASSERT(time_sync_gate_begin_request(&gate, &seq) == TIME_SYNC_GATE_OK);
+    TEST_ASSERT(time_sync_gate_on_timeout(&gate));
+    TEST_ASSERT(s_gate_fake.commits == 2);
+    TEST_ASSERT(!s_gate_fake.last_success
+                && s_gate_fake.last_error == ESP_ERR_NOMI_TIMEOUT);
+
+    TEST_ASSERT(!time_sync_gate_set_network_ready(&gate, false));
+    TEST_ASSERT(s_gate_fake.commits == 3);
+    TEST_ASSERT(!s_gate_fake.last_success
+                && s_gate_fake.last_error == ESP_ERR_NOMI_UNAVAILABLE);
+    TEST_ASSERT(!time_sync_gate_on_success(&gate, SYNC_EPOCH));
+    TEST_ASSERT(s_gate_fake.commits == 3);
+    TEST_ASSERT(time_sync_gate_begin_request(&gate, &seq)
+                == TIME_SYNC_GATE_UNAVAILABLE);
+    TEST_ASSERT(!time_sync_gate_is_network_ready(&gate));
+
+    TEST_ASSERT(!time_sync_gate_set_network_ready(&gate, true));
+    TEST_ASSERT(time_sync_gate_begin_request(&gate, &seq) == TIME_SYNC_GATE_OK);
+    TEST_ASSERT(time_sync_gate_on_success(&gate, SYNC_EPOCH));
+    TEST_ASSERT(s_gate_fake.commits == 4);
+    TEST_ASSERT(s_gate_fake.last_success);
+    TEST_ASSERT(s_gate_fake.lock_depth == 0);
+    TEST_ASSERT(s_gate_fake.lock_calls == s_gate_fake.unlock_calls);
+    TEST_ASSERT(!s_gate_fake.commit_outside_lock);
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -198,6 +305,7 @@ int main(void)
         {"test_invalid_failure_stays_invalid", test_invalid_failure_stays_invalid},
         {"test_timezone_switch_and_initial_valid", test_timezone_switch_and_initial_valid},
         {"test_lunar_errors", test_lunar_errors},
+        {"test_sync_gate_serialization", test_sync_gate_serialization},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

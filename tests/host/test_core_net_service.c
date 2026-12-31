@@ -57,6 +57,12 @@ static int test_uninitialized_and_initial_state(void)
     TEST_ASSERT(status.rssi == 0);
     TEST_ASSERT(core_net_service_start() == ESP_OK);
     TEST_ASSERT(s_fake.connect_calls == 0);
+    TEST_ASSERT(core_net_service_on_event(CORE_NET_EVENT_GOT_IP, "10.0.0.5", -40)
+                == ESP_OK);
+    TEST_ASSERT(core_net_get_status(&status) == ESP_OK);
+    TEST_ASSERT(status.state == CORE_NET_WIFI_UNCONFIGURED);
+    TEST_ASSERT(!status.configured && !status.ip_ready);
+    TEST_ASSERT(s_cb_calls == 0);
     return 0;
 }
 
@@ -152,6 +158,27 @@ static int test_backoff_and_clear(void)
     TEST_ASSERT(s_fake.cancel_retry_calls > cancel_before);
     TEST_ASSERT(s_cb_true_calls == before_ready);
     TEST_ASSERT(!s_cb_last_ready);
+
+    int cb_after_clear = s_cb_calls;
+    int retries_after_clear = s_fake.schedule_retry_calls;
+    int connects_after_clear = s_fake.connect_calls;
+    const core_net_wifi_event_t stale[] = {
+        CORE_NET_EVENT_GOT_IP, CORE_NET_EVENT_CONNECTED,
+        CORE_NET_EVENT_CONNECTING, CORE_NET_EVENT_DISCONNECTED,
+        CORE_NET_EVENT_FAILED,
+    };
+    for (size_t i = 0; i < sizeof stale / sizeof stale[0]; ++i) {
+        const char *ip = stale[i] == CORE_NET_EVENT_GOT_IP ? "10.0.0.5" : NULL;
+        TEST_ASSERT(core_net_service_on_event(stale[i], ip, -40) == ESP_OK);
+        TEST_ASSERT(core_net_get_status(&status) == ESP_OK);
+        TEST_ASSERT(status.state == CORE_NET_WIFI_UNCONFIGURED);
+        TEST_ASSERT(!status.configured && !status.ip_ready);
+        TEST_ASSERT(status.ip_address[0] == '\0');
+        TEST_ASSERT(status.rssi == 0);
+    }
+    TEST_ASSERT(s_cb_calls == cb_after_clear);
+    TEST_ASSERT(s_fake.schedule_retry_calls == retries_after_clear);
+    TEST_ASSERT(s_fake.connect_calls == connects_after_clear);
 
     s_fake.clear_result = ESP_ERR_NOMI_STORAGE_IO;
     TEST_ASSERT(core_net_clear_credentials() == ESP_ERR_NOMI_STORAGE_IO);

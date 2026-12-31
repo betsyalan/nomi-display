@@ -10,6 +10,7 @@
 #include "nomi/config.h"
 #include "nomi/time_config.h"
 #include "nomi/time_internal.h"
+#include "nomi/time_sync_gate.h"
 #include "nomi/time_target.h"
 
 #define TIME_TAG "nomi.time"
@@ -20,12 +21,8 @@ static portMUX_TYPE s_state_lock = portMUX_INITIALIZER_UNLOCKED;
 static portMUX_TYPE s_handle_lock = portMUX_INITIALIZER_UNLOCKED;
 static esp_timer_handle_t s_timeout_timer;
 static esp_timer_handle_t s_sync_retry_timer;
-static bool s_waiting;
 static bool s_started;
-static bool s_sntp_initialized;
-static bool s_network_ready;
-static uint32_t s_request_seq;
-static uint32_t s_active_seq;
+static time_sync_gate_t s_gate;
 
 static uint64_t target_now_ms(void *ctx)
 {
@@ -45,49 +42,52 @@ static void target_unlock(void *ctx)
     portEXIT_CRITICAL(&s_state_lock);
 }
 
+static void gate_lock(void *ctx)
+{
+    (void)ctx;
+    portENTER_CRITICAL(&s_handle_lock);
+}
+
+static void gate_unlock(void *ctx)
+{
+    (void)ctx;
+    portEXIT_CRITICAL(&s_handle_lock);
+}
+
+static void gate_commit(bool success, int64_t epoch, esp_err_t error, void *ctx)
+{
+    (void)ctx;
+    core_time_service_on_sync_result(success, epoch, error);
+}
+
 static void sntp_timeout_cb(void *arg)
 {
     (void)arg;
-    bool waiting = false;
-    portENTER_CRITICAL(&s_handle_lock);
-    if (s_waiting && s_active_seq != 0) {
-        s_waiting = false;
-        s_active_seq = 0;
-        waiting = true;
-    }
-    portEXIT_CRITICAL(&s_handle_lock);
-    if (waiting) {
+    if (time_sync_gate_on_timeout(&s_gate)) {
         ESP_LOGW(TIME_TAG, "SNTP sync timeout");
-        core_time_service_on_sync_result(false, 0, ESP_ERR_NOMI_TIMEOUT);
     }
 }
 
 static void sntp_sync_cb(struct timeval *tv)
 {
-    bool apply = false;
-    portENTER_CRITICAL(&s_handle_lock);
-    s_waiting = false;
-    s_active_seq = 0;
-    apply = s_network_ready;
-    portEXIT_CRITICAL(&s_handle_lock);
+    int64_t epoch = tv != NULL ? (int64_t)tv->tv_sec : (int64_t)time(NULL);
+    bool applied = time_sync_gate_on_success(&s_gate, epoch);
     if (s_timeout_timer != NULL) {
         (void)esp_timer_stop(s_timeout_timer);
     }
     if (s_sync_retry_timer != NULL) {
         (void)esp_timer_stop(s_sync_retry_timer);
     }
-    if (!apply) {
+    if (!applied) {
         return;
     }
-    int64_t epoch = tv != NULL ? (int64_t)tv->tv_sec : (int64_t)time(NULL);
     ESP_LOGI(TIME_TAG, "SNTP sync ok epoch=%lld", (long long)epoch);
-    core_time_service_on_sync_result(true, epoch, ESP_OK);
 }
 
 static void sntp_retry_cb(void *arg)
 {
     (void)arg;
-    if (!s_network_ready) {
+    if (!time_sync_gate_is_network_ready(&s_gate)) {
         return;
     }
     esp_err_t error = core_time_request_sync();
@@ -102,34 +102,20 @@ static esp_err_t target_request_sync(void *ctx)
     if (s_timeout_timer == NULL) {
         return ESP_ERR_NOMI_NOT_READY;
     }
-    portENTER_CRITICAL(&s_handle_lock);
-    if (!s_network_ready || !s_sntp_initialized) {
-        portEXIT_CRITICAL(&s_handle_lock);
+    uint32_t seq = 0;
+    time_sync_gate_result_t result = time_sync_gate_begin_request(&s_gate, &seq);
+    if (result == TIME_SYNC_GATE_UNAVAILABLE) {
         return ESP_ERR_NOMI_UNAVAILABLE;
     }
-    if (s_waiting) {
-        portEXIT_CRITICAL(&s_handle_lock);
+    if (result == TIME_SYNC_GATE_BUSY) {
         return ESP_ERR_NOMI_BUSY;
     }
-    s_waiting = true;
-    s_request_seq += 1u;
-    if (s_request_seq == 0) {
-        s_request_seq = 1u;
-    }
-    s_active_seq = s_request_seq;
-    uint32_t seq = s_active_seq;
-    portEXIT_CRITICAL(&s_handle_lock);
 
     (void)esp_sntp_restart();
     (void)esp_timer_stop(s_timeout_timer);
     esp_err_t error = esp_timer_start_once(s_timeout_timer, SNTP_TIMEOUT_US);
     if (error != ESP_OK) {
-        portENTER_CRITICAL(&s_handle_lock);
-        if (s_active_seq == seq) {
-            s_waiting = false;
-            s_active_seq = 0;
-        }
-        portEXIT_CRITICAL(&s_handle_lock);
+        time_sync_gate_cancel_request(&s_gate, seq);
     }
     return error;
 }
@@ -185,6 +171,13 @@ esp_err_t core_time_target_start(void)
         core_time_service_shutdown();
         return error;
     }
+    const time_sync_gate_port_t gate_port = {
+        .ctx = NULL,
+        .lock = gate_lock,
+        .unlock = gate_unlock,
+        .commit = gate_commit,
+    };
+    time_sync_gate_init(&s_gate, &gate_port);
 
     char timezone[32] = {0};
     size_t length = sizeof timezone;
@@ -207,35 +200,23 @@ void core_time_target_set_network_ready(bool ready)
     if (!s_started) {
         return;
     }
+    bool initialize = time_sync_gate_set_network_ready(&s_gate, ready);
     if (!ready) {
-        portENTER_CRITICAL(&s_handle_lock);
-        s_network_ready = false;
-        s_waiting = false;
-        s_active_seq = 0;
-        portEXIT_CRITICAL(&s_handle_lock);
         if (s_timeout_timer != NULL) {
             (void)esp_timer_stop(s_timeout_timer);
         }
         if (s_sync_retry_timer != NULL) {
             (void)esp_timer_stop(s_sync_retry_timer);
         }
-        core_time_service_on_sync_result(false, 0, ESP_ERR_NOMI_UNAVAILABLE);
         return;
     }
-    bool initialize = false;
-    portENTER_CRITICAL(&s_handle_lock);
-    s_network_ready = true;
-    if (!s_sntp_initialized) {
-        s_sntp_initialized = true;
-        initialize = true;
-    }
-    portEXIT_CRITICAL(&s_handle_lock);
     if (initialize) {
         esp_sntp_setoperatingmode(ESP_SNTP_OPMODE_POLL);
         esp_sntp_setservername(0, "pool.ntp.org");
         esp_sntp_set_time_sync_notification_cb(sntp_sync_cb);
         esp_sntp_set_sync_interval(SNTP_SYNC_INTERVAL_MS);
         esp_sntp_init();
+        time_sync_gate_mark_sntp_initialized(&s_gate);
     }
     esp_err_t error = core_time_request_sync();
     if (error == ESP_ERR_NOMI_BUSY && s_sync_retry_timer != NULL) {

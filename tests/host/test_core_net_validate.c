@@ -35,6 +35,12 @@ static int test_credentials(void)
     TEST_ASSERT(net_validate_credentials("ssid", hex63) == ESP_OK);
     hex63[63] = 'g';
     TEST_ASSERT(net_validate_credentials("ssid", hex63) == ESP_ERR_NOMI_VALIDATION);
+    char pass65[66];
+    memset(pass65, 'p', 65);
+    pass65[65] = '\0';
+    TEST_ASSERT(net_validate_credentials("ssid", pass65) == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(net_validate_credentials("ssid", "1234 678")
+                == ESP_ERR_NOMI_VALIDATION);
     return 0;
 }
 
@@ -54,6 +60,24 @@ static int test_http_validation(void)
     TEST_ASSERT(net_validate_http_get(&io) == ESP_ERR_NOMI_VALIDATION);
     io.url = "https://";
     TEST_ASSERT(net_validate_http_get(&io) == ESP_ERR_NOMI_VALIDATION);
+    io.url = "https:///path";
+    TEST_ASSERT(net_validate_http_get(&io) == ESP_ERR_NOMI_VALIDATION);
+    io.url = "https:// ";
+    TEST_ASSERT(net_validate_http_get(&io) == ESP_ERR_NOMI_VALIDATION);
+    io.url = "https://?x";
+    TEST_ASSERT(net_validate_http_get(&io) == ESP_ERR_NOMI_VALIDATION);
+    io.url = "https://#fragment";
+    TEST_ASSERT(net_validate_http_get(&io) == ESP_ERR_NOMI_VALIDATION);
+    io.url = "https://example.com/a\r\nX-Evil: 1";
+    TEST_ASSERT(net_validate_http_get(&io) == ESP_ERR_NOMI_VALIDATION);
+    io.url = "https://exa\tmple.com/";
+    TEST_ASSERT(net_validate_http_get(&io) == ESP_ERR_NOMI_VALIDATION);
+    io.url = "https://example.com/a b";
+    TEST_ASSERT(net_validate_http_get(&io) == ESP_ERR_NOMI_VALIDATION);
+    io.url = "https://example.com";
+    TEST_ASSERT(net_validate_http_get(&io) == ESP_OK);
+    io.url = "https://[::1]/";
+    TEST_ASSERT(net_validate_http_get(&io) == ESP_OK);
     io.url = "https://example.com/";
     io.response_buf = NULL;
     TEST_ASSERT(net_validate_http_get(&io) == ESP_ERR_NOMI_VALIDATION);
@@ -74,8 +98,21 @@ static int test_http_validation(void)
     io.timeout_ms = 0;
     io.accept = "text/plain\r\nX: y";
     TEST_ASSERT(net_validate_http_get(&io) == ESP_ERR_NOMI_VALIDATION);
+    char accept64[65];
+    memset(accept64, 'a', 64);
+    accept64[64] = '\0';
+    io.accept = accept64;
+    TEST_ASSERT(net_validate_http_get(&io) == ESP_OK);
+    char accept65[66];
+    memset(accept65, 'a', 65);
+    accept65[65] = '\0';
+    io.accept = accept65;
+    TEST_ASSERT(net_validate_http_get(&io) == ESP_ERR_NOMI_VALIDATION);
     io.accept = NULL;
     TEST_ASSERT(net_validate_http_get(&io) == ESP_OK);
+    io.response_cap = 1;
+    TEST_ASSERT(net_validate_http_get(&io) == ESP_OK);
+    io.response_cap = CORE_NET_RESPONSE_MAX;
     char url513[514];
     url513[0] = '\0';
     memset(url513, 'a', 513);

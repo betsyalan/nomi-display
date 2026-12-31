@@ -117,6 +117,32 @@ static int test_success_and_errors(void)
     return 0;
 }
 
+static int test_failures_clear_outputs(void)
+{
+    core_net_http_get_t io;
+    make_io(&io);
+    core_net_service_shutdown();
+    io.response_len = 77;
+    io.http_status = 204;
+    TEST_ASSERT(core_net_http_get(&io) == ESP_ERR_NOMI_NOT_READY);
+    TEST_ASSERT(io.response_len == 0 && io.http_status == 0);
+
+    TEST_ASSERT(init_service(true) == 0);
+    make_io(&io);
+    io.response_len = 77;
+    io.http_status = 204;
+    TEST_ASSERT(core_net_http_get(&io) == ESP_ERR_NOMI_UNAVAILABLE);
+    TEST_ASSERT(io.response_len == 0 && io.http_status == 0);
+
+    make_io(&io);
+    io.url = "http://example.com/";
+    io.response_len = 77;
+    io.http_status = 204;
+    TEST_ASSERT(core_net_http_get(&io) == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(io.response_len == 0 && io.http_status == 0);
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -125,6 +151,7 @@ int main(void)
     } tests[] = {
         {"test_unavailable_and_validation", test_unavailable_and_validation},
         {"test_success_and_errors", test_success_and_errors},
+        {"test_failures_clear_outputs", test_failures_clear_outputs},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

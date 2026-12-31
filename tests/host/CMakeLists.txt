@@ -180,7 +180,8 @@ nomi_add_host_test(test_core_time_service
   fake_time_port.c
   ../../components/core_time/src/time_calc.c
   ../../components/core_time/src/time_lunar.c
-  ../../components/core_time/src/time_service.c)
+  ../../components/core_time/src/time_service.c
+  ../../components/core_time/src/time_sync_gate.c)
 nomi_add_host_test(test_core_time_config
   test_core_time_config.c
   fake_nvs_backend.c
