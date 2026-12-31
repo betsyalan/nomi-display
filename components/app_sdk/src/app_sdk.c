@@ -17,6 +17,14 @@ const char *app_ctx_app_id(const app_ctx_t *ctx)
     return ctx == NULL ? NULL : ctx->app_id;
 }
 
+lv_obj_t *app_ctx_root(const app_ctx_t *ctx)
+{
+    if (!ctx_valid(ctx) || ctx->root == NULL) {
+        return NULL;
+    }
+    return ctx->root;
+}
+
 esp_err_t app_config_get_bool(const app_ctx_t *ctx, const char *key, bool *out)
 {
     if (!ctx_valid(ctx) || key == NULL || out == NULL) {

@@ -31,6 +31,7 @@ typedef struct {
     esp_err_t activate_result;
     app_ctx_t *ctx;
     core_ui_scope_t *scope;
+    lv_obj_t *root;
 } test_app_t;
 
 static test_app_t test_apps[4];
@@ -54,6 +55,7 @@ static esp_err_t test_activate(app_ctx_t *ctx)
     app->activate_calls += 1;
     app->ctx = ctx;
     app->scope = ctx->scope;
+    app->root = app_ctx_root(ctx);
     return app->activate_result;
 }
 
@@ -225,6 +227,8 @@ static int test_effective_order_visible_and_validation(void)
     TEST_ASSERT(alpha->deactivate_calls == 0);
     TEST_ASSERT(alpha->ctx != NULL && alpha->ctx->scope == alpha->scope);
     TEST_ASSERT(alpha->scope != NULL);
+    TEST_ASSERT(alpha->root != NULL && alpha->ctx->root == alpha->root);
+    TEST_ASSERT(app_ctx_root(alpha->ctx) == alpha->root);
     TEST_ASSERT(alpha->on_config_calls == 0);
     TEST_ASSERT(visible_id_is(0, "alpha"));
     TEST_ASSERT(visible_id_is(1, "gamma"));
@@ -362,6 +366,8 @@ static int test_restart_restores_state_and_prunes_unknown(void)
     test_app_t *alpha = state_for_id("alpha");
     TEST_ASSERT(alpha->ctx != NULL && alpha->scope != NULL);
     TEST_ASSERT(alpha->ctx->scope == alpha->scope);
+    TEST_ASSERT(alpha->root != NULL && alpha->ctx->root == alpha->root);
+    TEST_ASSERT(app_ctx_root(alpha->ctx) == alpha->root);
     TEST_ASSERT(alpha->on_config_calls == 0);
     TEST_ASSERT(app_shell_visible_count() == 3);
     TEST_ASSERT(visible_id_is(0, "gamma"));

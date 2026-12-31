@@ -147,6 +147,18 @@ static int test_ctx_app_id(void)
     return 0;
 }
 
+static int test_ctx_root(void)
+{
+    static int root_storage;
+    lv_obj_t *root = (lv_obj_t *)&root_storage;
+    app_ctx_t ctx = {.app_id = "today", .scope = NULL, .root = root};
+    TEST_ASSERT(app_ctx_root(&ctx) == root);
+    TEST_ASSERT(app_ctx_root(NULL) == NULL);
+    app_ctx_t no_root = {.app_id = "today", .scope = NULL, .root = NULL};
+    TEST_ASSERT(app_ctx_root(&no_root) == NULL);
+    return 0;
+}
+
 static int test_config_wrappers(void)
 {
     TEST_ASSERT(setup_runtime() == 0);
@@ -275,6 +287,7 @@ int main(void)
         int (*run)(void);
     } tests[] = {
         {"test_ctx_app_id", test_ctx_app_id},
+        {"test_ctx_root", test_ctx_root},
         {"test_app_post_ui", test_app_post_ui},
         {"test_app_post_ui_fifo_and_reentrant",
          test_app_post_ui_fifo_and_reentrant},

@@ -26,6 +26,20 @@ static app_shell_foreground_kind_t g_foreground = APP_SHELL_FOREGROUND_NONE;
 static bool g_on_config_pending;
 static bool g_on_config_queued;
 
+static void destroy_ui_objects(void)
+{
+    if (g_ctx.scope != NULL) {
+        core_ui_scope_destroy(g_ctx.scope);
+        g_ctx.scope = NULL;
+    }
+    if (g_ctx.root != NULL) {
+        core_ui_root_destroy(g_ctx.root);
+        g_ctx.root = NULL;
+    }
+    g_on_config_pending = false;
+    g_on_config_queued = false;
+}
+
 static char *dup_text(const char *text)
 {
     if (text == NULL) {
@@ -41,10 +55,7 @@ static char *dup_text(const char *text)
 
 static void shell_reset(void)
 {
-    if (g_ctx.scope != NULL) {
-        core_ui_scope_destroy(g_ctx.scope);
-        g_ctx.scope = NULL;
-    }
+    destroy_ui_objects();
     free(g_apps);
     g_apps = NULL;
     g_app_count = 0;
@@ -283,12 +294,7 @@ static void deactivate_active(void)
     if (index < g_app_count) {
         g_apps[index].state = APP_STATE_INACTIVE;
     }
-    if (g_ctx.scope != NULL) {
-        core_ui_scope_destroy(g_ctx.scope);
-        g_ctx.scope = NULL;
-    }
-    g_on_config_pending = false;
-    g_on_config_queued = false;
+    destroy_ui_objects();
     g_active = NULL;
     g_ctx.app_id = NULL;
     g_foreground = APP_SHELL_FOREGROUND_LAUNCHER;
@@ -456,6 +462,20 @@ esp_err_t app_shell_activate(const char *app_id)
         return ESP_ERR_NO_MEM;
     }
     g_ctx.scope = scope;
+    lv_obj_t *root = core_ui_root_create();
+    if (root == NULL) {
+        core_ui_scope_destroy(g_ctx.scope);
+        g_ctx.scope = NULL;
+        g_on_config_pending = false;
+        g_on_config_queued = false;
+        target->state = APP_STATE_FAILED;
+        g_ctx.app_id = NULL;
+        g_active = NULL;
+        g_foreground = APP_SHELL_FOREGROUND_LAUNCHER;
+        (void)persist_current(NULL, NULL);
+        return ESP_ERR_NO_MEM;
+    }
+    g_ctx.root = root;
     target->state = APP_STATE_ACTIVATING;
     g_ctx.app_id = target->descriptor->id;
     esp_err_t error = target->descriptor->activate(&g_ctx);
@@ -464,10 +484,7 @@ esp_err_t app_shell_activate(const char *app_id)
         if (target->descriptor->deactivate != NULL) {
             target->descriptor->deactivate(&g_ctx);
         }
-        core_ui_scope_destroy(g_ctx.scope);
-        g_ctx.scope = NULL;
-        g_on_config_pending = false;
-        g_on_config_queued = false;
+        destroy_ui_objects();
         target->state = APP_STATE_FAILED;
         g_ctx.app_id = NULL;
         g_active = NULL;
@@ -481,10 +498,7 @@ esp_err_t app_shell_activate(const char *app_id)
         if (target->descriptor->deactivate != NULL) {
             target->descriptor->deactivate(&g_ctx);
         }
-        core_ui_scope_destroy(g_ctx.scope);
-        g_ctx.scope = NULL;
-        g_on_config_pending = false;
-        g_on_config_queued = false;
+        destroy_ui_objects();
         target->state = APP_STATE_INACTIVE;
         g_ctx.app_id = NULL;
         g_active = NULL;

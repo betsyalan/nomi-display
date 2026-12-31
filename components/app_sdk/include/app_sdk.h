@@ -56,6 +56,7 @@ typedef struct app_descriptor {
  * config/storage context surface.
  */
 const char *app_ctx_app_id(const app_ctx_t *ctx);
+lv_obj_t *app_ctx_root(const app_ctx_t *ctx);
 
 esp_err_t app_config_get_bool(const app_ctx_t *ctx, const char *key, bool *out);
 esp_err_t app_config_get_int(const app_ctx_t *ctx, const char *key, int32_t *out);

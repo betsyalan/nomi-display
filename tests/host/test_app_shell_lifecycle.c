@@ -37,6 +37,9 @@ typedef struct {
     int deactivate_order;
     app_ctx_t *ctx;
     core_ui_scope_t *scope;
+    lv_obj_t *root;
+    lv_obj_t *root_at_deactivate;
+    lv_obj_t *root_at_on_config;
 } test_app_t;
 
 static test_app_t test_apps[3];
@@ -66,6 +69,7 @@ static esp_err_t test_activate(app_ctx_t *ctx)
     app->partial_init = true;
     app->ctx = ctx;
     app->scope = ctx->scope;
+    app->root = app_ctx_root(ctx);
     return app->activate_result;
 }
 
@@ -81,6 +85,7 @@ static void test_deactivate(app_ctx_t *ctx)
     app->deactivate_order = ++event_order;
     app->deactivate_calls += 1;
     app->partial_init = false;
+    app->root_at_deactivate = app_ctx_root(ctx);
 }
 
 static void test_on_config(app_ctx_t *ctx)
@@ -93,6 +98,7 @@ static void test_on_config(app_ctx_t *ctx)
     app->ctx_id_ok = id != NULL && strcmp(id, app->id) == 0;
     app->last_on_config_state = (int)app_shell_app_state(id);
     app->on_config_calls += 1;
+    app->root_at_on_config = app_ctx_root(ctx);
 }
 
 static bool all_registered(const char *app_id, void *ctx)
@@ -152,9 +158,9 @@ static void reset_test_apps(void)
 
 static int fresh_runtime(void)
 {
+    (void)app_shell_show_launcher();
     fake_ui_port_reset();
     fake_ui_port_set_ui_task(true);
-    (void)app_shell_show_launcher();
     fake_nvs_init(&nvs);
     fake_storage_init(&fake);
     setup_descriptors();
@@ -261,6 +267,12 @@ static int test_activation_failure_and_switch_failure(void)
     TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_LAUNCHER);
     TEST_ASSERT(alpha->ctx != NULL && alpha->ctx->scope == NULL);
     TEST_ASSERT(alpha->scope != NULL);
+    TEST_ASSERT(alpha->root != NULL);
+    TEST_ASSERT(alpha->root_at_deactivate == alpha->root);
+    TEST_ASSERT(alpha->ctx->root == NULL);
+    TEST_ASSERT(app_ctx_root(alpha->ctx) == NULL);
+    TEST_ASSERT(fake_ui_port_root_create_count() == 1);
+    TEST_ASSERT(fake_ui_port_root_destroy_count() == 1);
     TEST_ASSERT(core_ui_scope_process(alpha->scope) == ESP_ERR_NOMI_NOT_READY);
     core_config_apps_state_t saved;
     TEST_ASSERT(read_saved_state(&saved) == 0);
@@ -282,6 +294,12 @@ static int test_activation_failure_and_switch_failure(void)
     TEST_ASSERT(app_shell_app_state("beta") == APP_STATE_FAILED);
     TEST_ASSERT(app_shell_active() == NULL);
     TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_LAUNCHER);
+    TEST_ASSERT(beta->root != NULL);
+    TEST_ASSERT(beta->root_at_deactivate == beta->root);
+    TEST_ASSERT(beta->ctx->root == NULL);
+    TEST_ASSERT(app_ctx_root(beta->ctx) == NULL);
+    TEST_ASSERT(fake_ui_port_root_create_count() == 3);
+    TEST_ASSERT(fake_ui_port_root_destroy_count() == 3);
     TEST_ASSERT(read_saved_state(&saved) == 0);
     TEST_ASSERT(saved.current == NULL);
     TEST_ASSERT(saved.generation == 2);
@@ -290,6 +308,104 @@ static int test_activation_failure_and_switch_failure(void)
     TEST_ASSERT(app_shell_show_launcher() == ESP_OK);
     TEST_ASSERT(app_shell_activate(NULL) == ESP_ERR_NOMI_VALIDATION);
     TEST_ASSERT(app_shell_activate("ghost") == ESP_ERR_NOMI_NOT_FOUND);
+    return 0;
+}
+
+static int test_activation_root_lifecycle(void)
+{
+    TEST_ASSERT(fresh_runtime() == 0);
+    TEST_ASSERT(shell_start_all() == 0);
+    test_app_t *alpha = state_for_id("alpha");
+    test_app_t *beta = state_for_id("beta");
+    TEST_ASSERT(fake_ui_port_root_create_count() == 0);
+    TEST_ASSERT(fake_ui_port_root_destroy_count() == 0);
+
+    TEST_ASSERT(app_shell_activate("alpha") == ESP_OK);
+    TEST_ASSERT(fake_ui_port_root_create_count() == 1);
+    TEST_ASSERT(fake_ui_port_root_destroy_count() == 0);
+    TEST_ASSERT(alpha->root != NULL);
+    TEST_ASSERT(alpha->root == fake_ui_port_last_root());
+    TEST_ASSERT(alpha->ctx != NULL && alpha->ctx->root == alpha->root);
+    TEST_ASSERT(app_ctx_root(alpha->ctx) == alpha->root);
+    lv_obj_t *alpha_root = alpha->root;
+
+    core_config_value_t bool_value = {
+        .id = "weather_enabled", .type = CORE_CFG_TYPE_BOOL, .b = false};
+    core_config_patch_result_t result = {0};
+    TEST_ASSERT(core_config_app_patch("alpha", 1, false, 0, &bool_value, 1, &result)
+                == ESP_OK);
+    TEST_ASSERT(app_shell_process_ui() == ESP_OK);
+    TEST_ASSERT(alpha->on_config_calls == 1);
+    TEST_ASSERT(alpha->root_at_on_config == alpha_root);
+
+    TEST_ASSERT(app_shell_activate("beta") == ESP_OK);
+    TEST_ASSERT(alpha->deactivate_calls == 1);
+    TEST_ASSERT(alpha->root_at_deactivate == alpha_root);
+    TEST_ASSERT(fake_ui_port_root_destroy_count() == 1);
+    TEST_ASSERT(beta->root != NULL && beta->root != alpha_root);
+    TEST_ASSERT(fake_ui_port_root_create_count() == 2);
+    lv_obj_t *beta_root = beta->root;
+
+    TEST_ASSERT(app_shell_show_launcher() == ESP_OK);
+    TEST_ASSERT(beta->root_at_deactivate == beta_root);
+    TEST_ASSERT(fake_ui_port_root_destroy_count() == 2);
+    TEST_ASSERT(beta->ctx->root == NULL);
+    TEST_ASSERT(app_ctx_root(beta->ctx) == NULL);
+
+    TEST_ASSERT(app_shell_activate("alpha") == ESP_OK);
+    TEST_ASSERT(alpha->root != NULL && alpha->root != alpha_root);
+    lv_obj_t *third_root = alpha->root;
+    TEST_ASSERT(app_shell_show_system_page() == ESP_OK);
+    TEST_ASSERT(fake_ui_port_root_destroy_count() == 3);
+    TEST_ASSERT(alpha->ctx->root == NULL);
+    TEST_ASSERT(app_ctx_root(alpha->ctx) == NULL);
+
+    TEST_ASSERT(app_shell_activate("alpha") == ESP_OK);
+    TEST_ASSERT(alpha->root != NULL && alpha->root != third_root);
+    const app_descriptor_t *list[] = {&descriptors[0], &descriptors[1],
+                                      &descriptors[2]};
+    app_shell_config_t config = {.descriptors = list, .descriptor_count = 3};
+    TEST_ASSERT(app_shell_configure(&config) == ESP_OK);
+    TEST_ASSERT(fake_ui_port_root_create_count() == 4);
+    TEST_ASSERT(fake_ui_port_root_destroy_count() == 4);
+    TEST_ASSERT(alpha->ctx->root == NULL);
+    TEST_ASSERT(app_ctx_root(alpha->ctx) == NULL);
+
+    TEST_ASSERT(app_shell_start() == ESP_OK);
+    TEST_ASSERT(app_shell_active() == &descriptors[0]);
+    TEST_ASSERT(alpha->root != NULL && alpha->root != third_root);
+    TEST_ASSERT(app_ctx_root(alpha->ctx) == alpha->root);
+    TEST_ASSERT(fake_ui_port_root_create_count() == 5);
+    TEST_ASSERT(fake_ui_port_root_destroy_count() == 4);
+    return 0;
+}
+
+static int test_root_create_failure(void)
+{
+    TEST_ASSERT(fresh_runtime() == 0);
+    TEST_ASSERT(shell_start_all() == 0);
+    test_app_t *alpha = state_for_id("alpha");
+    fake_ui_port_set_root_create_fail(true);
+    TEST_ASSERT(app_shell_activate("alpha") == ESP_ERR_NO_MEM);
+    TEST_ASSERT(alpha->activate_calls == 0);
+    TEST_ASSERT(alpha->deactivate_calls == 0);
+    TEST_ASSERT(alpha->ctx == NULL);
+    TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_FAILED);
+    TEST_ASSERT(app_shell_active() == NULL);
+    TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_LAUNCHER);
+    TEST_ASSERT(fake_ui_port_root_create_count() == 1);
+    TEST_ASSERT(fake_ui_port_root_destroy_count() == 0);
+    core_config_apps_state_t saved;
+    TEST_ASSERT(read_saved_state(&saved) == 0);
+    TEST_ASSERT(saved.current == NULL);
+    TEST_ASSERT(saved.generation == 0);
+    core_config_apps_state_free(&saved);
+
+    fake_ui_port_set_root_create_fail(false);
+    TEST_ASSERT(app_shell_activate("alpha") == ESP_OK);
+    TEST_ASSERT(alpha->activate_calls == 1);
+    TEST_ASSERT(alpha->root != NULL);
+    TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_ACTIVE);
     return 0;
 }
 
@@ -508,6 +624,9 @@ static int test_scope_lifecycle_and_post_ui(void)
     test_app_t *alpha = state_for_id("alpha");
     TEST_ASSERT(alpha->ctx != NULL && alpha->scope != NULL);
     TEST_ASSERT(alpha->ctx->scope == alpha->scope);
+    TEST_ASSERT(alpha->root != NULL && alpha->ctx->root == alpha->root);
+    TEST_ASSERT(app_ctx_root(alpha->ctx) == alpha->root);
+    lv_obj_t *old_root = alpha->root;
     core_ui_scope_t *old_scope = alpha->scope;
     ui_counter_t counter = {0};
     TEST_ASSERT(app_post_ui(alpha->ctx, count_ui_callback, &counter) == ESP_OK);
@@ -516,6 +635,8 @@ static int test_scope_lifecycle_and_post_ui(void)
     TEST_ASSERT(counter.calls == 1);
     TEST_ASSERT(app_shell_show_launcher() == ESP_OK);
     TEST_ASSERT(alpha->ctx->scope == NULL);
+    TEST_ASSERT(alpha->ctx->root == NULL);
+    TEST_ASSERT(app_ctx_root(alpha->ctx) == NULL);
     TEST_ASSERT(app_post_ui(alpha->ctx, count_ui_callback, &counter)
                 == ESP_ERR_NOMI_VALIDATION);
     app_ctx_t stale_ctx = {.app_id = "alpha", .scope = old_scope};
@@ -528,6 +649,9 @@ static int test_scope_lifecycle_and_post_ui(void)
     TEST_ASSERT(app_shell_activate("alpha") == ESP_OK);
     TEST_ASSERT(alpha->ctx->scope == alpha->scope);
     TEST_ASSERT(alpha->scope != NULL);
+    TEST_ASSERT(alpha->ctx->root == alpha->root);
+    TEST_ASSERT(alpha->root != NULL && alpha->root != old_root);
+    TEST_ASSERT(app_ctx_root(alpha->ctx) == alpha->root);
     core_ui_scope_t *new_scope = alpha->scope;
     TEST_ASSERT(app_post_ui(alpha->ctx, count_ui_callback, &counter) == ESP_OK);
     TEST_ASSERT(app_shell_process_ui() == ESP_OK);
@@ -592,6 +716,8 @@ int main(void)
         {"test_activation_switch_and_launcher", test_activation_switch_and_launcher},
         {"test_activation_failure_and_switch_failure",
          test_activation_failure_and_switch_failure},
+        {"test_activation_root_lifecycle", test_activation_root_lifecycle},
+        {"test_root_create_failure", test_root_create_failure},
         {"test_current_recovery_and_invalid_current",
          test_current_recovery_and_invalid_current},
         {"test_on_config_dispatch", test_on_config_dispatch},

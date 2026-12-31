@@ -7,6 +7,7 @@
 struct app_ctx {
     const char *app_id;
     core_ui_scope_t *scope;
+    lv_obj_t *root;
 };
 
 #endif

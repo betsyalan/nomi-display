@@ -10,6 +10,10 @@
 typedef struct core_ui_scope core_ui_scope_t;
 typedef void (*core_ui_cb_t)(void *arg);
 
+/* Opaque LVGL object handle; matches LVGL 9's struct _lv_obj_t. Source that
+   creates or inspects objects includes lvgl.h for the full definition. */
+typedef struct _lv_obj_t lv_obj_t;
+
 typedef struct {
     uint16_t width, height;
     uint16_t safe_x, safe_y, safe_w, safe_h;
