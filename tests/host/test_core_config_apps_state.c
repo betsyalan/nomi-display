@@ -271,6 +271,26 @@ static int test_nvs_failure_and_large_blob(void)
     return 0;
 }
 
+static void dummy_listener(const char *app_id, void *ctx)
+{
+    (void)app_id;
+    (void)ctx;
+}
+
+static int test_listener_remove_api(void)
+{
+    TEST_ASSERT(reset_nvs() == 0);
+    TEST_ASSERT(core_config_remove_listener(dummy_listener, NULL)
+                == ESP_ERR_NOMI_NOT_FOUND);
+    TEST_ASSERT(core_config_add_listener(dummy_listener, NULL) == ESP_OK);
+    TEST_ASSERT(core_config_remove_listener(dummy_listener, NULL) == ESP_OK);
+    TEST_ASSERT(core_config_remove_listener(dummy_listener, NULL)
+                == ESP_ERR_NOMI_NOT_FOUND);
+    TEST_ASSERT(core_config_remove_listener(NULL, NULL)
+                == ESP_ERR_NOMI_VALIDATION);
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -286,6 +306,7 @@ int main(void)
         {"test_high_version_is_read_only", test_high_version_is_read_only},
         {"test_validation_and_quota", test_validation_and_quota},
         {"test_nvs_failure_and_large_blob", test_nvs_failure_and_large_blob},
+        {"test_listener_remove_api", test_listener_remove_api},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

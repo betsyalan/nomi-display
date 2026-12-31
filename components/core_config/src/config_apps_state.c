@@ -296,9 +296,14 @@ static esp_err_t existing_state_check(const core_storage_nvs_backend_t *nvs)
     size_t len = CORE_STORAGE_NVS_BLOB_MAX;
     esp_err_t error = core_storage_nvs_read(nvs, APPS_STATE_NVS_NAME,
                                             APPS_STATE_NVS_KEY, buffer, &len);
-    if (error == ESP_ERR_NOMI_NOT_FOUND || error == ESP_ERR_NOMI_BUFFER_TOO_SMALL) {
+    if (error == ESP_ERR_NOMI_NOT_FOUND) {
         free(buffer);
         return ESP_OK;
+    }
+    if (error == ESP_ERR_NOMI_BUFFER_TOO_SMALL) {
+        /* Cannot inspect an oversized blob; never overwrite it. */
+        free(buffer);
+        return ESP_ERR_NOMI_SCHEMA_VERSION;
     }
     if (error != ESP_OK) {
         free(buffer);
@@ -342,6 +347,11 @@ esp_err_t core_config_apps_state_load(core_config_apps_state_t *out)
     esp_err_t error = core_storage_nvs_read(nvs, APPS_STATE_NVS_NAME,
                                             APPS_STATE_NVS_KEY, buffer, &len);
     if (error == ESP_ERR_NOMI_NOT_FOUND) {
+        free(buffer);
+        return ESP_OK;
+    }
+    if (error == ESP_ERR_NOMI_BUFFER_TOO_SMALL) {
+        /* An oversized blob is invalid for the v1 4 KiB limit; use defaults. */
         free(buffer);
         return ESP_OK;
     }

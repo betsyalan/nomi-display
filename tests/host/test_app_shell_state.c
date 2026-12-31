@@ -116,6 +116,7 @@ static void reset_test_apps(void)
 
 static int fresh_runtime(void)
 {
+    (void)app_shell_show_launcher();
     fake_nvs_init(&nvs);
     fake_storage_init(&fake);
     setup_descriptors();
@@ -180,10 +181,14 @@ static int test_effective_order_visible_and_validation(void)
     const char *order2[] = {"gamma", "alpha", "ghost"};
     TEST_ASSERT(app_shell_set_order(order2, 3) == ESP_OK);
     TEST_ASSERT(read_saved(&saved) == 0);
-    TEST_ASSERT(saved.generation == 3);
+    TEST_ASSERT(saved.generation == 2);
     TEST_ASSERT(saved.order_count == 2);
     TEST_ASSERT(strcmp(saved.order[0], "gamma") == 0);
     TEST_ASSERT(strcmp(saved.order[1], "alpha") == 0);
+    core_config_apps_state_free(&saved);
+    TEST_ASSERT(app_shell_set_order(order2, 3) == ESP_OK);
+    TEST_ASSERT(read_saved(&saved) == 0);
+    TEST_ASSERT(saved.generation == 2);
     core_config_apps_state_free(&saved);
 
     TEST_ASSERT(app_shell_activate("alpha") == ESP_OK);

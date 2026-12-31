@@ -208,6 +208,27 @@ esp_err_t core_config_add_listener(core_config_listener_fn_t listener, void *ctx
     return ESP_OK;
 }
 
+esp_err_t core_config_remove_listener(core_config_listener_fn_t listener, void *ctx)
+{
+    if (!g_configured) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    if (listener == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    for (size_t i = 0; i < g_listener_count; ++i) {
+        if (g_listeners[i].listener == listener && g_listeners[i].ctx == ctx) {
+            if (i + 1 < g_listener_count) {
+                memmove(&g_listeners[i], &g_listeners[i + 1],
+                        (g_listener_count - i - 1) * sizeof *g_listeners);
+            }
+            g_listener_count -= 1;
+            return ESP_OK;
+        }
+    }
+    return ESP_ERR_NOMI_NOT_FOUND;
+}
+
 static esp_err_t core_value_index(const char *id, core_cfg_type_t type,
                                   size_t *out_index)
 {

@@ -145,6 +145,7 @@ static void reset_test_apps(void)
 
 static int fresh_runtime(void)
 {
+    (void)app_shell_show_launcher();
     fake_nvs_init(&nvs);
     fake_storage_init(&fake);
     setup_descriptors();
@@ -406,6 +407,68 @@ static int test_bad_inputs_and_unconfigured(void)
     return 0;
 }
 
+static int test_configure_while_active_and_repeat_start(void)
+{
+    TEST_ASSERT(fresh_runtime() == 0);
+    TEST_ASSERT(shell_start_all() == 0);
+    test_app_t *alpha = state_for_id("alpha");
+    TEST_ASSERT(app_shell_activate("alpha") == ESP_OK);
+    TEST_ASSERT(alpha->activate_calls == 1);
+    const app_descriptor_t *list[] = {&descriptors[0], &descriptors[1],
+                                      &descriptors[2]};
+    app_shell_config_t config = {.descriptors = list, .descriptor_count = 3};
+    TEST_ASSERT(app_shell_configure(&config) == ESP_OK);
+    TEST_ASSERT(alpha->deactivate_calls == 1);
+    TEST_ASSERT(alpha->last_deactivate_state == APP_STATE_DEACTIVATING);
+    TEST_ASSERT(app_shell_active() == NULL);
+    TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_NONE);
+    TEST_ASSERT(app_shell_start() == ESP_OK);
+    TEST_ASSERT(alpha->activate_calls == 2);
+    TEST_ASSERT(app_shell_active() == &descriptors[0]);
+    TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_ACTIVE);
+    core_config_value_t value = {
+        .id = "weather_enabled", .type = CORE_CFG_TYPE_BOOL, .b = false};
+    core_config_patch_result_t result = {0};
+    TEST_ASSERT(core_config_app_patch("alpha", 1, false, 0, &value, 1, &result)
+                == ESP_OK);
+    TEST_ASSERT(alpha->on_config_calls == 1);
+    return 0;
+}
+
+static int test_start_failure_retry(void)
+{
+    TEST_ASSERT(fresh_runtime() == 0);
+    test_app_t *alpha = state_for_id("alpha");
+    const char *seed = "{\"format\":\"nomi.apps-state\",\"format_version\":1,"
+                       "\"generation\":3,\"current\":\"beta\","
+                       "\"enabled\":{\"beta\":false},\"order\":[]}";
+    TEST_ASSERT(fake_nvs_seed(&nvs, "nomi_cfg", "apps", seed, strlen(seed)));
+    const app_descriptor_t *list[] = {&descriptors[0], &descriptors[1],
+                                      &descriptors[2]};
+    app_shell_config_t config = {.descriptors = list, .descriptor_count = 3};
+    TEST_ASSERT(app_shell_configure(&config) == ESP_OK);
+    nvs.fail_set = ESP_ERR_NOMI_STORAGE_FULL;
+    TEST_ASSERT(app_shell_start() == ESP_ERR_NOMI_STORAGE_FULL);
+    nvs.fail_set = ESP_OK;
+    TEST_ASSERT(app_shell_start() == ESP_OK);
+    TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_INACTIVE);
+    TEST_ASSERT(app_shell_app_state("beta") == APP_STATE_DISABLED);
+    TEST_ASSERT(app_shell_visible_count() == 2);
+    core_config_apps_state_t saved;
+    TEST_ASSERT(read_saved_state(&saved) == 0);
+    TEST_ASSERT(saved.current == NULL);
+    TEST_ASSERT(saved.generation == 4);
+    core_config_apps_state_free(&saved);
+    TEST_ASSERT(app_shell_activate("alpha") == ESP_OK);
+    core_config_value_t value = {
+        .id = "weather_enabled", .type = CORE_CFG_TYPE_BOOL, .b = false};
+    core_config_patch_result_t result = {0};
+    TEST_ASSERT(core_config_app_patch("alpha", 1, false, 0, &value, 1, &result)
+                == ESP_OK);
+    TEST_ASSERT(alpha->on_config_calls == 1);
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -419,6 +482,9 @@ int main(void)
         {"test_current_recovery_and_invalid_current",
          test_current_recovery_and_invalid_current},
         {"test_on_config_dispatch", test_on_config_dispatch},
+        {"test_configure_while_active_and_repeat_start",
+         test_configure_while_active_and_repeat_start},
+        {"test_start_failure_retry", test_start_failure_retry},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

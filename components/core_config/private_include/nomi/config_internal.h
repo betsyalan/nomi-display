@@ -43,6 +43,7 @@ esp_err_t core_config_validate_value(const core_config_setting_t *settings,
 const core_config_setting_t *core_config_core_schema(size_t *out_count);
 esp_err_t core_config_configure(const core_config_config_t *config);
 esp_err_t core_config_add_listener(core_config_listener_fn_t listener, void *ctx);
+esp_err_t core_config_remove_listener(core_config_listener_fn_t listener, void *ctx);
 
 esp_err_t core_config_register_app(const char *app_id, uint32_t settings_version,
                                    const core_config_setting_t *settings, size_t count);

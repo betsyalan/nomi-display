@@ -296,6 +296,10 @@ esp_err_t app_shell_configure(const app_shell_config_t *config)
         || (config->descriptor_count > 0 && config->descriptors == NULL)) {
         return ESP_ERR_NOMI_VALIDATION;
     }
+    if (g_active != NULL) {
+        deactivate_active();
+    }
+    (void)core_config_remove_listener(shell_config_listener, NULL);
     shell_reset();
     g_configured = false;
     esp_err_t error = app_registry_reset(config->descriptors,
@@ -325,9 +329,21 @@ esp_err_t app_shell_start(void)
         if (descriptor == NULL) {
             continue;
         }
-        if (core_config_register_app(descriptor->id, descriptor->settings_version,
+        esp_err_t register_error =
+            core_config_register_app(descriptor->id, descriptor->settings_version,
                                      descriptor->settings,
-                                     descriptor->settings_count) != ESP_OK) {
+                                     descriptor->settings_count);
+        if (register_error == ESP_ERR_NOMI_VALIDATION) {
+            /* A previous start/configure cycle may have registered this APP
+               already in the current core_config state. */
+            uint32_t registered_version = 0;
+            if (core_config_get_app_schema_version(descriptor->id,
+                                                   &registered_version) == ESP_OK
+                && registered_version == descriptor->settings_version) {
+                register_error = ESP_OK;
+            }
+        }
+        if (register_error != ESP_OK) {
             continue;
         }
         g_apps[g_app_count].descriptor = descriptor;
@@ -353,6 +369,7 @@ esp_err_t app_shell_start(void)
     g_ctx.app_id = NULL;
     g_foreground = APP_SHELL_FOREGROUND_LAUNCHER;
     g_started = true;
+    (void)core_config_remove_listener(shell_config_listener, NULL);
     error = core_config_add_listener(shell_config_listener, NULL);
     if (error != ESP_OK) {
         shell_reset();
@@ -553,6 +570,16 @@ esp_err_t app_shell_set_order(const char *const *ordered_ids, size_t count)
             core_config_apps_state_free(&candidate);
             return error;
         }
+    }
+    bool unchanged = candidate.order_count == g_apps_state.order_count;
+    for (size_t i = 0; unchanged && i < candidate.order_count; ++i) {
+        if (strcmp(candidate.order[i], g_apps_state.order[i]) != 0) {
+            unchanged = false;
+        }
+    }
+    if (unchanged) {
+        core_config_apps_state_free(&candidate);
+        return ESP_OK;
     }
     error = state_commit(&candidate);
     if (error != ESP_OK) {
