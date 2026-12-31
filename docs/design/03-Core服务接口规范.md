@@ -118,7 +118,9 @@ esp_err_t core_ui_scope_post(core_ui_scope_t *scope, core_ui_cb_t cb, void *arg)
 - **API-10** 主题/字体/颜色/安全区由 `core_ui` 提供，APP 可以读取并组合；APP 不得修改全局主题/系统对象。修改字体/主题的来源为本地配置/系统页面（后续）；首期允许固定主题，但 API 形态保留。
 - **API-11** UI 任务栈、LVGL 周期、刷新策略、对象预算为 Phase 0 测量项；任何驱动/控件不得在非 UI 任务创建 LVGL 对象或调用 LVGL API。
 
-**实现状态（3b，2026-12-31）**：`components/core_ui` 已实现 `core_ui_is_ui_task`、`core_ui_scope_create/destroy/post` 与内部 `core_ui_scope_process`。队列深度 32，非阻塞 FIFO；公开 `core_ui_scope_t *` 为单调不复用不透明句柄 token，内部队列数据单独分配/按 token 查表，使旧句柄在分配器复用后仍返回 `NOT_READY`（防 ABA）；满队列 `ESP_ERR_NOMI_QUEUE_FULL`，scope 已销毁/未就绪 `ESP_ERR_NOMI_NOT_READY`，无效参数 `ESP_ERR_NOMI_VALIDATION`；销毁丢弃待处理回调且不执行；内部端口提供锁与 UI 任务身份（主机 pthread、目标 FreeRTOS spinlock/task handle），`core_ui_port_bind_ui_task()` 待真实 UI 任务初始化调用。**未实现**：`core_ui_screen_info`、主题/字体/颜色、共享控件、LVGL/显示/触摸驱动与真实 UI 任务初始化；`app_ctx_root`/天气订阅仍待后续计划。
+**实现状态（3b，2026-12-31）**：`components/core_ui` 已实现 `core_ui_is_ui_task`、`core_ui_scope_create/destroy/post` 与内部 `core_ui_scope_process`。队列深度 32，非阻塞 FIFO；公开 `core_ui_scope_t *` 为单调不复用不透明句柄 token，内部队列数据单独分配/按 token 查表，使旧句柄在分配器复用后仍返回 `NOT_READY`（防 ABA）；满队列 `ESP_ERR_NOMI_QUEUE_FULL`，scope 已销毁/未就绪 `ESP_ERR_NOMI_NOT_READY`，无效参数 `ESP_ERR_NOMI_VALIDATION`；销毁丢弃待处理回调且不执行；内部端口提供锁与 UI 任务身份（主机 pthread、目标 FreeRTOS spinlock/task handle），`core_ui_port_bind_ui_task()` 已由 3c 真实 UI 任务调用（见下）。3b 时未实现的 `core_ui_screen_info`、LVGL/显示/触摸驱动、真实 UI 任务、`app_ctx_root` 已由 3c 完成；主题/字体/颜色、共享控件、`core_log`、天气订阅等仍待后续。
+
+**实现状态（3c，2026-12-31）**：已新增 `core_ui_screen_info()`（固定 466×466 圆屏、内容安全矩形 `(43,43,380,380)`，来自 Today UI 设计安全圆半径 190px 的初始固定基线）与内部 `core_ui_root_create/destroy`（仅 UI 任务、全屏 466×466 黑色根容器）。目标端 `ui` 任务（栈 8192、优先级 5、核 1；绑定 UI 任务身份；每帧 `on_frame` + `lv_timer_handler()`；订阅 TWDT 并喂狗；`core_ui_start` 等待初始化结果，15 s 超时）、CO5300 QSPI 显示（CS=12、PCLK=38、D0..D3=4..7、RST=39、SPI2_HOST、40 MHz、列偏移 6、亮度 100；LVGL 9.4.0 RGB565 全屏渲染、PSRAM 全屏帧缓冲 + 12 行内部 DMA 分块、200 ms 单块超时、始终 `lv_display_flush_ready`）、CST9217 I²C 触摸（端口 1、SCL=14、SDA=15、400 kHz、地址 0x5A、RST=40、INT=11；初始 `swap_xy=false, mirror_x=true, mirror_y=true`）与真实 UI 任务已在 ESP32-S3 真机验证（`smoke` 测试 APP；日志/资源/用户确认见 07 §4 与 3c 计划）。公开 `nomi/ui.h` 只前置声明 `lv_obj_t`（LVGL 9 `_lv_obj_t`），LVGL 头只出现在目标源文件，主机测试保持 LVGL-free。`app_ctx_root`/根容器在 App Shell 的创建/销毁/失败清理由主机测试覆盖。**3c 未实现**：`core_ui_font/color` 主题字体/颜色角色、共享 UI Kit、CJK 字体、启动器/系统页面 UI、旋转/局部刷新/PPA 优化、`app_post_ui` 从非 UI 任务到 APP 的直接设备路径（3b 主机覆盖；3c 设备覆盖配置 listener→作用域→`on_config`）、`core_log`、动作/控制面/网络/时间/天气、完整并发压力；仍不声称 Step 3 全量完成。
 
 ### 2.2 共享 UI Kit（v1 范围）
 
@@ -130,6 +132,8 @@ esp_err_t core_ui_scope_post(core_ui_scope_t *scope, core_ui_cb_t cb, void *arg)
 - 不提供运行时白名单/脚本渲染路径；APP 可直接使用 LVGL 作自定义布局（`FR-APP-17`）。
 
 具体函数签名在 Phase 0 的 UI PoC 后冻结，并补充到本规格/独立 UI 控件文档；在这之前不得在代码中把未冻结的示意签名当作最终契约。
+
+**实现状态（3c）**：共享 UI Kit 尚未实现；3c `smoke` 测试 APP 直接使用 LVGL + `core_ui_screen_info()`，`core_ui_font/color` 与控件签名仍待 UI PoC/后续计划冻结。
 
 ## 3. `core_time`
 

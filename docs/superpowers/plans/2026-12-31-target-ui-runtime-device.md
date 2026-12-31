@@ -1,6 +1,6 @@
 # 目标 UI 运行时、App Shell 接线与设备首次运行验证（3c） Implementation Plan
 
-> 评审/执行状态：已获用户确认（2026-12-31），按 `executing-plans` 本地内联执行；结果见提交历史与最终验证报告。
+> 评审/执行状态：已获用户确认（2026-12-31），已按 `executing-plans` 本地内联完成 Task 1–4 实现、构建与设备真机验证（2026-12-31）；fresh whole-branch 评审/合并/远端状态见最终报告与账本。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；计划确认后才执行。
 
 **Goal:** 在真实 ESP32-S3 设备（Waveshare ESP32-S3-Touch-AMOLED-1.75）上首次运行 Nomi 框架：真实 UI 任务 + LVGL 9.4 + CO5300 QSPI 显示 + CST9217 I²C 触摸 + App Shell/激活作用域 + 最小 `smoke` 测试 APP；把固件刷写到设备并验证启动、显示、触摸、配置 `on_config` 投递、当前 APP 重启恢复与资源基线。
@@ -268,6 +268,16 @@ Expected: bootloader/partition/app 写入并 `Hash of data verified`/成功复�
 - [ ] **Step 2: Full verification** — 运行并记录实际输出/退出码：主机 CTest 17/17；ASan/UBSan 17/17（`ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1`）；Python 43 OK；`run_all.py --base <base> --head HEAD` 5/5；目标 `idf.py -B build/target build` 成功 + size；`git diff --check -- . ':(exclude)components/cjson'` 干净；`check_links.py`、`check_traceability.py` 通过。若任何固件代码在设备验收后修改，必须重建、重刷并复验（至少启动日志 + 用户确认）。
 - [ ] **Step 3: Fresh whole-branch review** — 派发只读评审（范围从 main 基线到 HEAD），重点核对 Review Focus 全部条目、目标代码边界/内存/超时/作用域/文档如实性；Critical/Important 用 TDD 修复并回归（必要时重刷设备），Minor 记录到计划/账本。
 - [ ] **Step 4: Merge/push/CI** — `git merge --ff-only` 到 `main`，在 main 复跑 Step 2 全量验证；推送 `origin/main`；轮询 GitHub API 记录 `design-guards`（期望 success）与 `host-tests`（已知 2c Linux 构建失败，按用户指示不调查，记录 run 链接）；更新账本与最终报告。
+
+## Execution Results（2026-12-31）
+
+- **提交**：`398dd58`（Task 1 `core_ui_screen_info`）、`5218e10`（Task 2 `app_ctx_root` 与根容器生命周期）、`3585f35`（Task 3 目标 UI 任务/LVGL/CO5300/CST9217/依赖锁定）、`0d122ca`（Task 4 目标 App Shell 接线、`main/app_registry.c` 与 `smoke` 测试 APP）；文档同步与评审修复提交见分支后续提交。
+- **主机验证**：CTest **17/17**（`test_core_ui_scope` 7、`test_app_sdk` 6、`test_app_shell_lifecycle` 11、`test_app_shell_state` 4）；ASan/UBSan **17/17**（`ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1`）；Python **43 OK**；`scripts/checks/run_all.py` **5/5**；`check_links.py`/`check_traceability.py` 通过；`git diff --check -- . ':(exclude)components/cjson'` 干净。
+- **目标构建**：ESP-IDF 6.0.2 + ESP32-S3；`nomi_display.bin` **0xa9500** 字节，factory 0x600000，余量 **0x556b00（89%）**；DIRAM **206405/341760（60.39%）**；无 warning/error。`dependencies.lock` 锁定 lvgl 9.4.0、esp_lcd_co5300 2.1.0、esp_lcd_touch_cst9217 2.0.0（传递 esp_lcd_touch 1.2.1、cmake_utilities 0.5.3）。
+- **设备验证**（`/dev/cu.usbmodem101`，**未擦除 NVS/data**；最终固件提交 `0d122ca`）：首刷 `idf.py -B build/target -p /dev/cu.usbmodem101 flash` 写入 bootloader/partition/app（0x10000 起 693504 字节）并 `Hash of data verified`。串口确认 PSRAM 8 MB、`CO5300 panel ready 466x466`、`CST9217 touch ready`、`smoke activate root=... ui_task=1`、`shell ready active=smoke`、`restored current=smoke`、`greeting already applied`、`tap count=1..12`、无 panic/WDT/错误；资源 `stack_hwm=1300`、`heap_free=7479760`、`psram_free=7302016`、`flushes=1`（静态）并随触摸增长。用户两次确认（首刷后与最终固件）：屏幕显示 `Nomi`/`App Shell | LVGL 9`/`Nomi online`/`Tap me`/`Taps: 0` 位于圆屏安全区、点击后 `Taps: 1`、显示/触摸正常。
+- **`on_config` 设备直证**：临时（未提交）改 `target_selfcheck` 目标值为 `Nomi online!`，用 esptool `--after no-reset` 刷写并捕获 `greeting patched generation=2` → `on_config greeting=Nomi online!`（`flushes=2`）；随后 `git checkout -- main/target_selfcheck.c` 恢复源码、重建并刷回最终固件 `0d122ca`，捕获 `greeting patched generation=3` → `on_config greeting=Nomi online`；最终重启 `greeting already applied`。首刷后的首次启动日志因监视器接入前已完成复位未捕获，其结果由持久化状态（`current=smoke`、`greeting=Nomi online`）证明。所有原始串口日志仅保存在本机 `/tmp`（`nomi-3c-flash.log`、`nomi-3c-device-1.log`、`nomi-3c-device-2.log`、`nomi-3c-stage-boot.log`、`nomi-3c-final-boot.log`、`nomi-3c-final-boot2.log`），不提交。
+- **执行裁决/边界**：根容器采用 AMOLED 初始固定黑色不透明背景（计划原文“透明”，为避免默认浅色屏幕；待主题计划替换）；目标端直接集成 LVGL 9.4（未引入 `esp_lvgl_adapter`，它自建 LVGL 任务，不满足自有 UI 任务/帧钩子）；`main/app_shell` 在 `main` 内编译、`components/apps` 通过 `EXTRA_COMPONENT_DIRS` 发现（IDF 只扫描 `components/*` 一层）；`target_selftest.c` 保留但不编译/运行；`main/target_selfcheck.c` 为 3c 临时自检并硬编码 `smoke` id（不属于 Core/Shell，待控制面替换）；`app_registry_contains()` 替代目标入口写死的 `today` 注册检查。设备验证后固件代码未再修改（后续评审若修改代码必须重建、重刷并复验）。
+- **未完成/后续**：主题/字体/颜色角色、共享 UI Kit/CJK 字体、启动器/系统页面 UI、旋转/局部刷新/PPA 优化、`app_post_ui` 非 UI→APP 的直接设备路径（3b 主机已覆盖）、Today/产品 APP、网络/时间/天气、动作执行/控制面/管理中心、`core_log`、完整并发压力、2d-b 物理断电注入。`T-COMP-UI-01` 已用 `smoke` 测试 APP 验证；`T-COMP-SCOPE-01`/`T-INT-UI-THREAD-01`/`T-INT-APPSWITCH-01`/`T-INT-UI-01` 仍为 planned（部分覆盖）。3c 不声称 Step 3 全量完成。
 
 ---
 

@@ -120,7 +120,7 @@ esp_err_t app_storage_delete(const app_ctx_t *ctx, core_storage_area_t area,
 ```
 
 - `app_ctx_app_id` 返回的字符串在激活期间有效；APP 可在 `deactivate` 前使用。
-- `app_ctx_root` 返回 Shell 提供的 LVGL 容器；APP 只能在该子树内创建/管理控件，不得删除/重建根或修改系统级对象（SDK-05）。
+- `app_ctx_root` 返回 Shell 提供的 LVGL 容器；APP 只能在该子树内创建/管理控件，不得删除/重建根或修改系统级对象（SDK-05）。3c 实现：Shell 在 `activate` 前创建全屏 466×466 黑色根容器、`deactivate` 返回后删除；APP 源文件包含 `lvgl.h` 获得 `lv_obj_t` 完整定义（`app_sdk.h`/`nomi/ui.h` 仅前置声明 `struct _lv_obj_t`，主机测试保持 LVGL-free）。
 - `inout_len` 是输入/输出长度：调用方传入缓冲区容量，成功时写回实际字节长度（含 NUL 终止符）；缓冲区不足必须返回 `ESP_ERR_NOMI_BUFFER_TOO_SMALL` 并写回所需长度（03 API-03）。配置读取不访问磁盘，不阻塞（SDK-06）。
 - `app_post_ui` 等价于把回调投递到当前激活作用域；`ctx` 在作用域销毁后无效，调用方不得再使用（见 [01 ARC-15](01-系统架构与线程模型.md)）。
 - 存储 API 只允许 `state`/`cache` 区域，路径校验与大小限制由 `core_storage` 执行；`config` 不在可写范围（SDK-07）。
@@ -263,14 +263,22 @@ const app_descriptor_t today_app = {
 ## 9.1 实现状态（3a，2026-12-31）
 
 - **已实现主机层（未接入目标启动/无设备验证）**：`components/app_sdk` 的 `app_sdk.h`/`app_sdk.c`（Descriptor/动作类型、`app_ctx_app_id`、`app_config_get_*`、`app_storage_read/write/delete`）；`main/app_shell` 的 Descriptor 校验/有效 Registry、生命周期状态机与切换/失败清理/回退、当前 APP 恢复、启用/排序与可见顺序、`nomi.apps-state` v1 持久化（通过 `core_config` 内部 API），以及 `core_config` 成功 patch 到活动 APP `on_config` 的同步派发。
-- **实现细则**：3a 时 `app_sdk.h` 仅转出公开 Core 头（errors/config/storage）；3b 已增加 `nomi/ui.h` 与 `app_post_ui`（见 §9.2）；`app_ctx_root`、`app_weather_*` 仍待 LVGL/`core_ui`/`core_weather` 计划。Descriptor 校验复用 03 API-20 的 `core_config_validate_settings(..., APP_SETTINGS_MAX, true)`；无效项与重复 id 的后续项被排除；尚未接入 `core_log`，排除/损坏回退目前无日志记录。
+- **实现细则**：3a 时 `app_sdk.h` 仅转出公开 Core 头（errors/config/storage）；3b 已增加 `nomi/ui.h` 与 `app_post_ui`（见 §9.2）；3c 已增加 `app_ctx_root`（见 §9.3），`app_weather_*` 仍待 `core_weather` 后续计划。Descriptor 校验复用 03 API-20 的 `core_config_validate_settings(..., APP_SETTINGS_MAX, true)`；无效项与重复 id 的后续项被排除；尚未接入 `core_log`，排除/损坏回退目前无日志记录。
 - **3a 语义口径**：`current` 仅在成功激活且值发生变化时写入 `nomi.apps-state`（启动恢复同一 current 不重复写 NVS，generation 不递增）；激活失败仍调用 `deactivate` 清理、状态置 FAILED/FOREGROUND_LAUNCHER 并清除 current；切换失败不自动恢复上一 APP；打开启动器/系统页面停用当前但保留 current 记录；禁用当前 APP 先停用再持久化禁用并清除 current，重新启用不自动切回；排序改变不影响当前活动 APP。保存失败保持旧内存状态（禁用当前时的回滚会尽力重新激活旧 APP）；`set_order` 忽略未知 id，非法 id/重复 id 返回 `VALIDATION`；有效顺序未变化时不写 NVS；加载时未知 id 的内存状态在启动时清理，下次保存丢弃。`app_shell_configure` 在 APP 活动时会先调用 `deactivate` 再重置；`app_shell_start` 对已由 core_config 注册且 schema 版本相同的 APP 可重试复用，且每次 start 仅保留一个 Shell listener（`core_config_remove_listener` 内部 API）。**图表差异**：图 1 的简化状态机只画 FAILED→INACTIVE，3a 实际保留 FAILED 状态并允许 FAILED→ACTIVATING 重新尝试，后续图表同步时更新。
-- **未实现/后续计划**：LVGL/`core_ui` 显示与主题控件、`app_ctx_root`、天气订阅、`action_work`/动作超时与重试、控制面 `app.*` 方法、管理中心、`main/app_registry.c` 产品登记与目标 `main/app_shell` 接线、任何产品 APP、并发锁/跨任务安全、`core_log` 日志。`show_system_page` 当前与启动器共用 launcher 前景语义，真实系统页面由 `core_ui` 计划承载。3b 的作用域/UI 投递见 §9.2。
+- **未实现/后续计划**：主题/字体/颜色/共享 UI 控件、天气订阅、`action_work`/动作超时与重试、控制面 `app.*` 方法、管理中心、`main/app_registry.c` 的**产品** APP 登记、任何产品 APP、并发锁/跨任务安全、`core_log` 日志。`show_system_page` 当前与启动器共用 launcher 前景语义，真实启动器/系统页面 UI 由后续 UI 计划承载。3b 的作用域/UI 投递见 §9.2；3c 的目标 App Shell 接线/根容器/`smoke` 验证见 §9.3。
 
 ## 9.2 实现状态（3b，2026-12-31）
 
 - **已实现主机层（未接入目标启动/无设备验证）**：`components/core_ui` 的 `core_ui_is_ui_task`、`core_ui_scope_create/destroy/post` 与内部 `core_ui_scope_process`（32 项非阻塞 FIFO、满队列 `QUEUE_FULL`、销毁后投递/处理返回 `NOT_READY`、无效参数 `VALIDATION`、销毁丢弃待处理回调且不执行、回调不持锁、重入投递、单调不复用句柄 token 防 ABA（旧句柄即使内存复用仍 `NOT_READY`）、Debug create/destroy UI 任务断言）；`app_sdk.h` 新增 `app_post_ui`，`app_ctx_t` 私有持有 scope；App Shell 在 activate 前创建作用域、deactivate 返回后销毁（激活失败清理/启动器/系统页面/configure 停用也销毁），`on_config` 统一经当前作用域排队到 UI 任务并合并/pending 重试（`app_shell_process_ui` 内部 UI 入口）；Port 抽象主机用 pthread、目标用 FreeRTOS spinlock/task handle。
 - **未实现/后续计划**：LVGL、显示/触摸驱动、`core_ui_screen_info`、主题/字体/颜色、共享 UI Kit、`app_ctx_root`、真实 UI 任务循环/绑定、目标 App Shell 接线与设备验证、`core_log` 日志与完整并发压力/设备回归。`app_post_ui` 在活动作用域销毁后返回 `NOT_READY`（或旧 ctx 的 scope 已清空时 `VALIDATION`）；`on_config` 只对当前活动 APP 的成功非空 APP patch 投递，非激活/核心/空/失败 patch 不排队。
+
+## 9.3 实现状态（3c，2026-12-31）
+
+- **目标 App Shell 接线已实现并在真机验证（不产品化）**：`main/CMakeLists.txt` 已编译 `main/app_shell/src/{app_shell,app_registry}.c`；`main/app_registry.c` 是唯一编译期 APP 登记，3c 仅登记 `smoke` 测试 APP（非产品，不实现 Today/Custom/Nomi/AI）；`main/app_main.c` 在 UI 线程钩子中 `app_shell_configure/start`，存在 current 时由 Shell 恢复，否则目标 bring-up 临时激活首个可见 APP（不写死 id，launcher UI 尚未实现，待后续计划替换）；`app_registry_contains()` 驱动 `core_storage.app_registered`。
+- **根容器生命周期**：`core_ui_root_create()` 在 UI 任务创建全屏 466×466 黑色 Shell 根容器；App Shell 在 scope 创建后、APP `activate` 前创建 root 并放入 `app_ctx_t`；`app_ctx_root(ctx)` 返回该 root（无效 ctx/root 返回 NULL）；`deactivate` 返回后先销毁 scope 再删除 root；激活失败/持久化失败/root 创建失败/启动器/系统页面/configure 重置均清理；root 创建失败返回 `ESP_ERR_NO_MEM`、状态 FAILED、回启动器并清 current。主机测试：`test_app_sdk` 增加 `test_ctx_root`，`test_app_shell_lifecycle` 增加 `test_activation_root_lifecycle`/`test_root_create_failure` 并扩展现有失败/作用域用例，`test_app_shell_state` 增加重启后 root 断言。
+- **`smoke` 测试 APP 与临时自检**：`components/apps/smoke` 的 `smoke_app`（`id="smoke"`，`version="0.1.0"`，settings_version 1，唯一 STRING 设置 `greeting` 默认 `Nomi`、max_length 32）只使用 `app_ctx_root`/公开 SDK/LVGL，在根内绘制 ASCII 测试 UI（`Nomi`/`App Shell | LVGL 9`/greeting/`Tap me`/`Taps: N`/`UI task: OK`），点击递增计数并记录 `nomi.app.smoke: tap count=<n>`；`on_config` 读取并更新 greeting；不创建任务/定时器、不删除根。`main/target_selfcheck.c` 是 3c 临时启动自检（读取 `smoke.greeting`，必要时 patch 为 `Nomi online`，已相等则跳过），不属于 Core/Shell，待控制面落地后移除。2d-a `main/target_selftest.c` 保留但不再编译/运行。
+- **真机验证（2026-12-31，ESP32-S3，NVS/data 未擦除）**：固件提交 `0d122ca`；启动日志显示 8 MB PSRAM、CO5300 显示与 CST9217 触摸就绪、`smoke activate root=... ui_task=1`、`shell ready active=smoke`；配置 `on_config` 经 UI 作用域送达（临时触发 `greeting patched generation=2/3` → `on_config greeting=Nomi online!`/`Nomi online`）；重启后 `restored current=smoke`、`greeting already applied`；用户确认屏幕显示与 `Tap me` 触摸计数变化；日志 `tap count=1..12`，无 panic/WDT/错误；资源 `stack_hwm=1300`/`heap_free=7479760`/`psram_free=7302016`。详见 01 §3.5、07 §4 与 3c 计划。
+- **未实现/后续**：主题/字体/颜色角色、共享 UI Kit、CJK 字体、启动器/系统页面 UI、`app_post_ui` 从非 UI 任务到 APP 的设备路径（3b 主机已覆盖；3c 真机覆盖配置 listener→作用域→`on_config` 的跨任务路径）、天气订阅、`action_work`/动作超时与重试、控制面 `app.*`、管理中心、`core_log`、并发锁/跨任务安全、完整并发压力与产品 APP（Today 等）。3c 不声称 Step 2/3 或产品固件完成；`T-INT-UI-01`、`T-INT-APPSWITCH-01`（完整切换/启动器）等仍为 planned/后续。
 
 ## 10. 需求追溯
 
