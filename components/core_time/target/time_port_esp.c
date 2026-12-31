@@ -21,6 +21,8 @@ static portMUX_TYPE s_handle_lock = portMUX_INITIALIZER_UNLOCKED;
 static esp_timer_handle_t s_timeout_timer;
 static bool s_waiting;
 static bool s_started;
+static bool s_sntp_initialized;
+static bool s_network_ready;
 
 static uint64_t target_now_ms(void *ctx)
 {
@@ -76,6 +78,10 @@ static esp_err_t target_request_sync(void *ctx)
         return ESP_ERR_NOMI_NOT_READY;
     }
     portENTER_CRITICAL(&s_handle_lock);
+    if (!s_network_ready || !s_sntp_initialized) {
+        portEXIT_CRITICAL(&s_handle_lock);
+        return ESP_ERR_NOMI_UNAVAILABLE;
+    }
     if (s_waiting) {
         portEXIT_CRITICAL(&s_handle_lock);
         return ESP_ERR_NOMI_BUSY;
@@ -83,9 +89,6 @@ static esp_err_t target_request_sync(void *ctx)
     s_waiting = true;
     portEXIT_CRITICAL(&s_handle_lock);
 
-    if (!esp_sntp_enabled()) {
-        esp_sntp_init();
-    }
     (void)esp_sntp_restart();
     (void)esp_timer_stop(s_timeout_timer);
     esp_err_t error = esp_timer_start_once(s_timeout_timer, SNTP_TIMEOUT_US);
@@ -135,12 +138,6 @@ esp_err_t core_time_target_start(void)
         return error;
     }
 
-    esp_sntp_setoperatingmode(ESP_SNTP_OPMODE_POLL);
-    esp_sntp_setservername(0, "pool.ntp.org");
-    esp_sntp_set_time_sync_notification_cb(sntp_sync_cb);
-    esp_sntp_set_sync_interval(SNTP_SYNC_INTERVAL_MS);
-    esp_sntp_init();
-
     char timezone[32] = {0};
     size_t length = sizeof timezone;
     if (core_config_get_core_enum("timezone", timezone, &length) == ESP_OK) {
@@ -153,9 +150,39 @@ esp_err_t core_time_target_start(void)
                  (int)status.last_sync_state);
     }
     s_started = true;
-    error = core_time_request_sync();
-    if (error != ESP_OK) {
-        ESP_LOGW(TIME_TAG, "initial sync request: %s", esp_err_to_name(error));
-    }
+    ESP_LOGI(TIME_TAG, "SNTP deferred until network ready");
     return ESP_OK;
+}
+
+void core_time_target_set_network_ready(bool ready)
+{
+    if (!s_started) {
+        return;
+    }
+    if (!ready) {
+        portENTER_CRITICAL(&s_handle_lock);
+        s_network_ready = false;
+        portEXIT_CRITICAL(&s_handle_lock);
+        return;
+    }
+    bool initialize = false;
+    portENTER_CRITICAL(&s_handle_lock);
+    s_network_ready = true;
+    if (!s_sntp_initialized) {
+        s_sntp_initialized = true;
+        initialize = true;
+    }
+    portEXIT_CRITICAL(&s_handle_lock);
+    if (initialize) {
+        esp_sntp_setoperatingmode(ESP_SNTP_OPMODE_POLL);
+        esp_sntp_setservername(0, "pool.ntp.org");
+        esp_sntp_set_time_sync_notification_cb(sntp_sync_cb);
+        esp_sntp_set_sync_interval(SNTP_SYNC_INTERVAL_MS);
+        esp_sntp_init();
+    }
+    esp_err_t error = core_time_request_sync();
+    if (error != ESP_OK && error != ESP_ERR_NOMI_BUSY) {
+        ESP_LOGW(TIME_TAG, "network-ready sync request: %s",
+                 esp_err_to_name(error));
+    }
 }
