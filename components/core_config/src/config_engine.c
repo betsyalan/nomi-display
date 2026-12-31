@@ -180,6 +180,11 @@ esp_err_t core_config_configure(const core_config_config_t *config)
     return ESP_OK;
 }
 
+const core_storage_nvs_backend_t *core_config_internal_nvs(void)
+{
+    return g_nvs;
+}
+
 esp_err_t core_config_add_listener(core_config_listener_fn_t listener, void *ctx)
 {
     if (!g_configured) {

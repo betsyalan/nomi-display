@@ -5,6 +5,7 @@ idf_component_register(
         "src/config_core_schema.c"
         "src/config_json.c"
         "src/config_engine.c"
+        "src/config_apps_state.c"
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "private_include"
     REQUIRES core_common

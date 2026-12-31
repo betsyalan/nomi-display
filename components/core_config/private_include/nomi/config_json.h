@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "nomi/config.h"
+#include "cJSON.h"
 
 #define CORE_CONFIG_MAX_SETTINGS 32u
 #define CORE_CONFIG_CORE_BLOB_MAX (8u * 1024u)
@@ -45,5 +46,10 @@ esp_err_t core_config_json_decode_app(const uint8_t *data, size_t len, const cha
                                       const core_config_setting_t *settings,
                                       size_t count, uint32_t supported_schema_version,
                                       core_config_doc_t *out);
+
+/* Strict JSON helpers shared by core_config's private serializers. */
+bool core_config_json_parse_strict(const uint8_t *data, size_t len, cJSON **out_root);
+bool core_config_json_u32(const cJSON *item, uint32_t min_value, uint32_t *out);
+bool core_config_json_has_duplicate_keys(const cJSON *object);
 
 #endif

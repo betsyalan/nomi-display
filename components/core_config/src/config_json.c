@@ -512,3 +512,18 @@ esp_err_t core_config_json_decode_app(const uint8_t *data, size_t len, const cha
                            supported_schema_version, CORE_CONFIG_APP_FILE_MAX,
                            CORE_CONFIG_APP_VALUES_MAX, out);
 }
+
+bool core_config_json_parse_strict(const uint8_t *data, size_t len, cJSON **out_root)
+{
+    return parse_json(data, len, out_root);
+}
+
+bool core_config_json_u32(const cJSON *item, uint32_t min_value, uint32_t *out)
+{
+    return json_u32(item, min_value, out);
+}
+
+bool core_config_json_has_duplicate_keys(const cJSON *object)
+{
+    return object != NULL && has_duplicate_keys(object);
+}
