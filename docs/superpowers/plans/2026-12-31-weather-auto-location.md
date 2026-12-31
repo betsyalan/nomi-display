@@ -298,9 +298,9 @@ bool auto_location;
 - 根 README/AGENTS/CONTEXT 更新当前阶段与未实现/未验证项；不要把未验证的 IP 定位后天气显示说成完整通过。
 - 运行：`check_links.py`、`check_traceability.py`、Python 46、`git diff --check`；提交信息 `docs: record weather auto-location implementation`。
 
-- [ ] **Step 1: 更新规范/设计/追溯/README/计划**
-- [ ] **Step 2: 运行文档门禁并修复**
-- [ ] **Step 3: 提交**
+- [x] **Step 1: 更新规范/设计/追溯/README/计划**
+- [x] **Step 2: 运行文档门禁并修复**
+- [x] **Step 3: 提交**
 
 ### Task 7: 全量验证、fresh 评审、合并与 CI
 
@@ -312,6 +312,14 @@ bool auto_location;
   `git merge --ff-only` 到 `main`，`main` 复跑主机/ASan/Python/门禁/目标构建，推送；轮询 `design-guards`（成功）与已知 `host-tests`（失败按用户指示不调查）；更新 `.superpowers/sdd/.../progress.md`、`todo_write` 与最终报告。
 
 ---
+
+## Execution Results（2026-12-31）
+
+- **提交与基线**：基线 `2ccc3e3`（用户确认计划并推送 `main`）；工作分支 `core-weather`。Task 1 `d5da18f`（核心 schema 2 + `weather_location_mode`）、Task 2 `d247feb`（`weather_location.c/h` 公网 IP 定位解析/HTTPS 请求与测试）、Task 3 `603e51a`（自动定位/手动覆盖/缓存/退避/有效位置状态机 + 9 个服务状态机测试）、Task 4 `fd121c2`（Today `LOCATION_FAILED` 状态与 `定位失败` 字形）、Task 5 `c65a31e`（`sdkconfig.defaults` 交叉签名证书校验修复；临时自测/诊断代码不提交）、Task 6 文档/规范/追溯同步提交。Task 7 评审/合并/CI 记录见文末。
+- **主机与门禁**：CTest **31/31**（新增/扩展见 07 `T-UNIT-WEATHER-01`：IP 定位解析/请求失败/2048 cap/UTF-8 截断、缓存 `auto_location` true/false/缺失/非 bool、9 个自动定位服务状态机测试、config 默认 `auto_ip`/patch `manual`/schema 1 迁移、Today `LOCATION_FAILED` 状态与数据保留）；ASan/UBSan **31/31**；Python **46**（Today 字形/位置名资产门禁通过）；`check_links.py`、`check_traceability.py` 通过（Task 6）；`git diff --check` 通过；`run_all.py --base 2ccc3e3 --head HEAD` 结果见 Task 7。
+- **目标构建与 TLS**：`idf.py -B build/target build` 无 warning/error；ipwho.is 交叉签名链（GTS WE1 → GTS Root R4 → GlobalSign）默认证书包校验失败（mbedtls `-0x3000`），启用 `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY=y` 后通过且证书校验保持开启；最终干净固件（无临时自测/诊断代码）sha256 `e2745414d3889c7606563e7db4e235cd35b9069ada0f3913ab1e6c53cab2117b`、镜像 **1,821,584 字节 / `0x1bcb90`**（factory 余量 **71%**）、DIRAM **261185/341760（76.42%）**、Today `objects=42`、`ui stack_hwm=1076–1080`、`heap_free≈6.210–6.215 MB`、`psram_free=6.158 MB`、`weather stack_hwm=3496–3500`。
+- **真机（ESP32-S3 `/dev/cu.usbmodem1101`，NVS/data 未擦除；临时未提交 `weather_selftest` 与诊断代码已删除；日志仅本机 `/tmp`，真实自动位置/IP/响应不提交）**：临时自测与干净固件启动/重启验证自动定位（`ipwho.is` geo 成功 → 腾讯天气；快照 available/fresh/位置/温度/高低温/湿度/风速、缓存 `auto_location=1`）、手动覆盖（公开测试坐标 `31.2304,121.4737`/名称 `测试市`，只发天气请求无 geo 请求，缓存 `auto_location=0`）、恢复 `auto_ip`（重新 geo、写回 `auto_location=1`）、缓存重启加载；最终干净固件日志 `/tmp/nomi-weather-clean-boot1-clean.log`、`-boot4-clean.log`、`-boot5-clean.log` 显示 `config generation=94`、`weather started`、`activate ... objects=42`、`shell ready active=today (restored current)`、`SNTP sync ok`、无 panic/WDT/错误（仅既有 CO5300 警告）；用户确认未配置位置时 Today 直接显示天气、湿度、风速和位置名。设备验证期间多次 USB 复位后出现一次串口无响应，物理拔插/复位后恢复并完成重启验证。
+- **Review/限制**：fresh whole-branch review 与结果见 Task 7；未验证自动定位失败/超时/TLS 负向/HTTP 429/断网/时间无效等待/退避设备路径、完整离线矩阵、长跑/功耗与写入中断电；无 GPS/GNSS 或 WiFi BSSID 定位；`ipwho.is` 免费层限额/条款需复核；自动位置名超出 Today 418 个常用位置名字形时按既有规则省略；`T-INT-WEATHER-01` 保持 `planned`/部分，不声称完整集成通过。
 
 ## Verification Notes
 

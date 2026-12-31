@@ -4,7 +4,7 @@
 > 日期：2026-12-30  
 > 适用范围：首期框架 + Today 原生 APP；Custom、Nomi APP、AI 在后续阶段按同一套规格扩展。  
 > 本目录是**设计文档**，不代表已实现；在用户明确批准实施前，不编写固件或管理中心产品代码。
-> 实现进展（2026-12-31）：**Today 设计 v1.0 已确认并实现，完成主机与部分真机验证**（CTest 31/31、ASan/UBSan 31/31、Python 46；最终干净固件 sha256 `86f9831919b13f389c4190779e36ed43f9671238a1928f9583ee88a3a25f8d5d`、镜像 `0x1bb1b0`、DIRAM `261073/341760`、`objects=42`）；启动器/系统页面、控制面、管理中心、`core_log`、Custom/Nomi/AI 与完整验收仍未实现/未通过。
+> 实现进展（2026-12-31）：**天气 IP 自动定位（核心 schema 2、`weather_location_mode`、`auto_location` 缓存、`LOCATION_FAILED`）已确认并实现，完成主机与 ESP32-S3 部分真机验证**（CTest 31/31、ASan/UBSan 31/31、Python 46；最终干净固件 sha256 `e2745414d3889c7606563e7db4e235cd35b9069ada0f3913ab1e6c53cab2117b`、镜像 `0x1bcb90`、DIRAM `261185/341760`、`objects=42`；用户确认未配置位置时 Today 直接显示天气/湿度/风速/位置；`ipwho.is` 交叉签名校验通过；未验项见 07 §4/计划）。此前 **Today 设计 v1.0 已确认并实现**（当时最终固件 `86f98319...`）；启动器/系统页面、控制面、管理中心、`core_log`、Custom/Nomi/AI 与完整验收仍未实现/未通过。
 
 ## 1. 目的与定位
 

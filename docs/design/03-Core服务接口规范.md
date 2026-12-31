@@ -247,6 +247,7 @@ esp_err_t core_net_http_get(core_net_http_get_t *io);
 
 - `net_validate.c`：SSID 1..32 字节、密码 8..63 可见 ASCII 或 64 位 hex、仅 `https://` 且 URL ≤512 字节、拒绝空 host 以及控制/空白字符（URL 含 CR/LF/空格/制表符或 `https:///path`、`https://?x`、`https://#` 等均 `VALIDATION`）、响应缓冲非空且 cap 1..65536、timeout 0 取默认 5000 ms 或 1000..15000、`Accept` ≤64 可见 ASCII（拒绝 CR/LF）。`net_service.c`：UNCONFIGURED/DISCONNECTED/CONNECTING/CONNECTED/GOT_IP/FAILED 状态机、内部 `set/clear_credentials`（校验后交目标写入 ESP-IDF WiFi 配置，不保存/回显密码）、失败重连 1/2/4/8/16/30 秒封顶、GOT_IP 重置退避、状态查询与网络事件回调在锁外调用；清除凭据后（`configured=false`）忽略排队/迟到的 WiFi 事件，保持在 UNCONFIGURED，不会因陈旧 `GOT_IP` 复活 `configured/ip_ready` 或触发网络就绪回调。`net_http.c`：校验后仅在 `GOT_IP`/`ip_ready` 时调用 port；所有失败路径（校验/未启动/无 IP/超时/超 cap）均清零 `response_len`/`http_status`。
 - 目标 `target/net_wifi_esp.c`：esp_netif/event loop/WiFi STA 初始化一次、`WIFI_STORAGE_FLASH` 凭据存储、WiFi/IP 事件转服务、`esp_timer` 退避重试；`target/net_http_esp.c`：`esp_http_client` + `esp_crt_bundle_attach` 证书校验、`disable_auto_redirect=true`、`max_redirection_count=0`、socket/读取超时 15 s（不是整事务墙钟上限，慢速滴流响应可超过）、响应上限 64 KiB、仅可选 `Accept` 头；完成 HTTP 事务（含非 2xx）返回 `ESP_OK` 并写 `http_status`/`response_len`；超 cap 返回 `BUFFER_TOO_SMALL`，连接/超时/不完整响应映射 `TIMEOUT`/`UNAVAILABLE`；不打印密码、响应正文或 URL 查询串；固定 1024 字节接收缓冲意味着超长响应头可能失败。
+- **2026-12-31 交叉签名校验**：ipwho.is 使用交叉签名链（叶子 → GTS WE1 → GTS Root R4，再由 GlobalSign Root CA 交叉签名），ESP-IDF 6.0.2 默认证书包校验失败（mbedtls `-0x3000`）；`sdkconfig.defaults` 启用 `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY=y` 后仍执行完整证书链校验并通过（不关闭校验、不使用明文 HTTP、不增加主机例外）；该选项使用 ESP-IDF 可信 CA 回调，按 Kconfig 说明约增加 700 B 堆使用。
 - 启动接线：`app_main` 在 `core_time_target_start()` 之后、`core_ui_start()` 之前调用 `core_net_target_start()`；`main` 把网络就绪回调转给 `core_time_target_set_network_ready(bool)`，**`core_net` 不直接依赖 `core_time`**（避免组件环）。`app_sdk.h` **不转出 `nomi/net.h`**（API-19）。4a SNTP 加固：`time_sync_gate` 在锁内管理待同步/网络就绪/SNTP 初始化/请求序列状态，超时、成功、断网的结果判断与 `on_sync_result` 提交保持在同一锁内；`network_ready(false)` 停止定时器、清等待并提交 `on_sync_result(false, …, ESP_ERR_NOMI_UNAVAILABLE)`，保留 RTC 有效时间但 `synced=false`；`network_ready(true)` 初始化 SNTP 并请求同步，`BUSY` 时 5 s 重试；断网后迟到 SNTP 成功被忽略；SNTP 初始化期间并发的同步请求返回不可用。`test_core_time_service` 新增 `time_sync_gate` 串行化/取消/断网后迟到成功回归。
 - 验证：CTest **25/25**（新增 `test_core_net_validate`/`service`/`http`）、ASan/UBSan 25/25、Python 45、门禁 5/5；目标镜像 **1769840 字节 / 0x1b0170**（factory 余量 `0x44fe90`/72%）、DIRAM 242833/341760（71.05%）。`0dddad0` 无凭据启动验证 `wifi started configured=0`、SNTP 延迟、`smoke`/App Shell 正常、无 panic/WDT/错误；有本地测试 WiFi 时（临时未提交自测，凭据不入库/日志）验证 CONNECTING→CONNECTED→GOT_IP→SNTP 成功（`valid=1 synced=1 state=1`）→ HTTPS 200（`https://www.example.com/` 临时自测端点，非产品路由）→ 清除凭据 `configured=0 ip_ready=0`/保留 RTC 有效时间 `synced=false` → 重新写入凭据、重连并在 60 s 限流后重新同步成功（评审修复后固件 `73d29ac` 以临时自测再次复验清除/重写路径）；纯净固件 `73d29ac` 启动/重启 `wifi started configured=1` 自动重连并 `SNTP sync ok`，`smoke` 正常、无错误；资源 `ui stack_hwm=1308 heap_free=6328772 psram_free=6243216 flushes=1`。**未验证/限制**：错误密码、TLS 证书校验失败/时间无效拒绝、HTTP 慢速滴流/超长响应头、超时竞态与断网（AP 不可达/网络丢失）后的重连/再同步设备路径未逐一验证；`core_weather`/控制面/Today 未实现；本切片不声称天气/控制面/产品固件完成。
 
@@ -331,7 +332,7 @@ esp_err_t core_config_validate_value(const core_config_setting_t *settings,
 - `core_config_validate_settings`：按 API-20 校验；`settings == NULL && count == 0` 合法；`count > max_count` 或 `settings == NULL && count > 0` 返回 `ESP_ERR_NOMI_VALIDATION`；`require_defaults` 为真时每个字段的 `has_default` 必须为真；只返回 `ESP_OK` 或 `ESP_ERR_NOMI_VALIDATION`，无状态、不修改输入。字段规则以本节类型/注释与 API-20 为准；其中 STRING `max_length` 为 1..1024，ENUM 选项 `value` 为 `[A-Za-z][A-Za-z0-9_./-]{0,31}`（允许 `/`，用于 `Asia/Shanghai` 等时区值）且标签非空、各 ≤64 字节；`has_default=false` 时忽略默认值字段。
 - `core_config_validate_value`：在已校验 schema 中按 `value->id` 查找并校验单值；空/未知 id、type 不匹配、非重置值的范围/长度/枚举/有限数失败均返回 `ESP_ERR_NOMI_VALIDATION`；`reset_to_default=true` 仍先校验 type，匹配后直接成功。它不检查重复项、跨字段约束、generation 或持久化；这些由后续 `core_config` patch 计划实现。
 
-### 5.2 核心配置 schema（v1 初始集合）
+### 5.2 核心配置 schema（当前 v2；在 v1 初始集合上新增位置来源）
 
 核心设置由固件定义；`core.get_schema` 向管理中心上报同一份 schema。初始集合（Phase 0/产品评审可增加字段并升 schema 版本）：
 
@@ -343,11 +344,12 @@ esp_err_t core_config_validate_value(const core_config_setting_t *settings,
 | `weather_provider` | enum | `auto` | `auto`/`tencent`/`open_meteo` | `auto` 表示腾讯优先、Open-Meteo 回退 |
 | `weather_latitude` | number | **可选（无默认）** | -90..90 | 与经度同时存在才视为位置已配置 |
 | `weather_longitude` | number | **可选（无默认）** | -180..180 | 同上 |
-| `weather_location_name` | string | **可选（无默认）** | 空或 UTF-8，<=64 字节 | 仅供显示；不参与请求必需参数 |
+| `weather_location_name` | string | **可选（无默认）** | 空或 UTF-8，<=64 字节 | 仅供显示；仅在手动坐标有效时覆盖显示名，不参与请求必需参数 |
+| `weather_location_mode` | enum | `auto_ip` | `auto_ip`/`manual` | 位置来源（schema 2 新增）：`auto_ip` 手动经纬度优先、未设置时用公网 IP；`manual` 只用手动坐标 |
 | `weather_units` | enum | `metric` | `metric`/`imperial` | 温度/风速单位展示（内部可统一为 SI） |
 | `weather_refresh_minutes` | int | `30` | 10..180 | 自动刷新周期（分钟） |
 
-位置配置必须由经纬度成对设置；仅有一个或坐标范围非法时，控制面校验失败。位置未设置时天气服务状态为 `LOCATION_UNSET`，不得猜测默认城市。
+位置配置必须由经纬度成对设置；仅有一个或坐标范围非法时，控制面校验失败。`weather_location_mode`（schema 2 新增）默认 `auto_ip`：`auto_ip` 下手动经纬度仍优先，未设置手动坐标时使用 §6.2 的公网 IP 自动定位；`manual` 下只使用手动坐标，缺少坐标时天气服务状态为 `LOCATION_UNSET`。任何模式都不得猜测默认城市。schema 1 核心配置加载时缺失字段取默认 `auto_ip`，已有有效手动坐标继续优先；下一次成功 patch 写入 schema 2，schema 1 的 patch 返回 `ESP_ERR_NOMI_SCHEMA_VERSION`。
 
 ### 5.3 读取 API
 
@@ -490,7 +492,8 @@ typedef enum {
     CORE_WEATHER_ERROR_PARSE,
     CORE_WEATHER_ERROR_STORAGE,
     CORE_WEATHER_ERROR_TIMEOUT,
-    CORE_WEATHER_ERROR_UNSUPPORTED
+    CORE_WEATHER_ERROR_UNSUPPORTED,
+    CORE_WEATHER_ERROR_LOCATION_FAILED
 } core_weather_error_t;
 
 typedef struct {
@@ -525,11 +528,11 @@ esp_err_t core_weather_subscribe(core_ui_scope_t *scope, core_weather_cb_t cb,
 esp_err_t core_weather_unsubscribe(core_weather_sub_t *sub);        /* UI 任务 */
 ```
 
-- **API-26** `get_snapshot` 复制快照；无数据时返回 `ESP_OK` 且 `available=false`，用 `last_error` 表达原因（位置未设/等网络/等时间等）；不得返回管理中心数据，不得静默把错误显示为成功。`fresh` 在系统时间无效时不得标记为真（视为过期/未知）。
+- **API-26** `get_snapshot` 复制快照；无数据时返回 `ESP_OK` 且 `available=false`，用 `last_error` 表达原因（仅手动模式缺坐标的 `LOCATION_UNSET`、自动定位失败且无旧位置的 `LOCATION_FAILED`、等网络/等时间等）；不得返回管理中心数据，不得静默把错误显示为成功。`fresh` 在系统时间无效时不得标记为真（视为过期/未知）。
 - **API-27** 订阅回调由 `scope` 投递到 UI 任务；同一订阅的回调不得并发；允许合并/丢弃中间快照，保证至少最终状态（或最新状态）可达；回调指针只在回调期间有效；`unsubscribe` 返回后不得再启动该订阅的新回调（已开始的一次可完成）；scope 销毁自动取消订阅。`core_weather_sub_t` 的存储由调用方提供，注册/退订都在 UI 任务调用。4c 实现中公开结构体含 `void *node`/`uint32_t token` 两个私有字段，仅由 `core_weather` 维护；调用方必须零初始化并保持同一对象地址，不得读取或改写字段；`unsubscribe` 成功后清零调用方句柄字段；scope 自动清理不回写调用方存储（旧句柄由调用方自行清零或忽略），重复退订返回 `ESP_OK`。最多 8 个活动订阅；重复句柄返回 `ESP_ERR_NOMI_CONFLICT`，节点满返回 `ESP_ERR_NOMI_QUEUE_FULL`，非 UI 任务调用 subscribe/unsubscribe 返回 `ESP_ERR_NOMI_NOT_READY`。**4c 评审修复后的实现语义**：每次 publish 都更新待投递快照（即使已有投递排队），dispatch 交付最新快照并按当前时间计算 `fresh`；UI 队列满时保留待投递状态并由后续 `core_weather_service_step` 重试；scope 自动清理不写回调用方存储，调用方存储在 subscribe/unsubscribe 调用期间有效即可；`unsubscribe` 对 cancel/cleanup-remove 的错误传播，失败时保留节点直到 scope cleanup 释放。
-- **API-28** 刷新策略：配置 `weather_enabled` 为 false 时不请求；`weather_provider=auto` 时按腾讯→失败回退 Open-Meteo；强制 provider 时只使用该源，失败显示错误而不静默换源（可显示 provider 状态）。刷新周期取 `weather_refresh_minutes`；失败采用有界退避（基线 1/5/15 分钟封顶，Phase 0 校准）；手动刷新合并进行中的请求；只有位置已设置、Wi-Fi/IP 可用且系统时间有效（TLS 校验需要）时才发起请求。失败保留最后有效缓存（`available=true`，按 `valid_until` 显示 stale，并置 `last_error`）；成功写入缓存（05）。
+- **API-28** 刷新策略：配置 `weather_enabled` 为 false 时不请求；`weather_provider=auto` 时按腾讯→失败回退 Open-Meteo；强制 provider 时只使用该源，失败显示错误而不静默换源（可显示 provider 状态）。刷新周期取 `weather_refresh_minutes`；失败采用有界退避（基线 1/5/15 分钟封顶，Phase 0 校准）；手动刷新合并进行中的请求。位置来源按 `weather_location_mode`：有手动坐标（`auto_ip` 或 `manual`）时优先使用手动位置且不请求 IP 定位；`auto_ip` 且无手动坐标时先按 §6.2 完成公网 IP 定位（需 `weather_enabled`、`core_net` 为 `GOT_IP && ip_ready`、系统时间有效），再以定位坐标刷新天气；`manual` 且无手动坐标直接报告 `LOCATION_UNSET` 且不请求 IP。`auto_ip` 定位失败且没有旧自动位置时报告 `LOCATION_FAILED` 并沿用 1/5/15 分钟退避；已有旧自动位置（缓存或上次成功）时保留旧位置/快照继续天气刷新，不把旧位置冒充新定位结果。失败保留最后有效缓存（`available=true`，按 `valid_until` 显示 stale，并置 `last_error`）；成功写入缓存（05）。
 - **API-29** 提供方适配器必须是 `core_weather` 私有实现；对上层只暴露归一化模型。适配器契约：输入经纬度/位置配置/超时/响应缓冲；输出归一化数据或明确错误；不直接调用 LVGL/APP 回调；不访问管理中心；请求 URL/请求头/字段解析/天气码映射和证书依赖在天气实现规格（Phase 0 PoC）中冻结并验证。4c 已将核验后的 Open-Meteo、BigDataCloud、腾讯 `wis.qq.com` 端点/字段/头/超时/证书依赖冻结在 §6.2；测试夹具保存在 `tests/host/weather_fixtures.h`（合成/脱敏）。后续接口变更必须同步更新本规格、夹具与合同测试。
-- **API-30** 天气配置变化（位置/单位/提供方/刷新周期/开关）由 `core_config` listener 通知；位置变化后不得把旧位置缓存标记为新位置可用，应清空有效位置标记并等待新刷新；单位转换属于展示层/Core 约定，缓存统一存 SI/摄氏度。
+- **API-30** 天气配置变化（位置/单位/提供方/刷新周期/开关/`weather_location_mode`）由 `core_config` listener 通知；位置变化后不得把旧位置缓存标记为新位置可用，应清空有效位置标记并等待新刷新；手动坐标或模式改变时清除自动位置检查状态与旧快照（避免旧位置缓存冒充新来源）；`weather_location_name` 仅在手动坐标有效时覆盖显示名，自动模式显示名来自自动定位结果；单位转换属于展示层/Core 约定，缓存统一存 SI/摄氏度。
 
 ### 6.2 实现状态（4c，2026-12-31）
 
@@ -567,6 +570,18 @@ https://wis.qq.com/weather/common?source=pc&weather_type=observe%7Cforecast_24h&
 **4c fresh 评审修复（2026-12-31）**：评审结论 0 Critical / 5 Important / 8 Minor；Important 修复为：订阅每次 publish 更新最新待投递快照且队列满后重试、回调 `fresh` 动态计算、scope/退订不再在释放后写调用方存储、`unsubscribe` UI 任务校验与 scope 错误传播、JSON 嵌套深度上限 8。Minor 处理包括位置容差统一、缓存 0 值 has 标志、位置名变化 generation、等待状态去重发布、缺失 offset 与 daily null、时间戳上界、UTF-8 截断回归、文档校准/慢速滴流说明；`core_net` 整事务 deadline 与历史章节旧措辞保留为后续事项。**
 
 **Today 使用与验证（2026-12-31）**：Today 通过 `core_weather_get_snapshot` 读取快照、`app_weather_subscribe` 订阅 UI 任务回调，使用 `has_humidity`/`has_wind_speed` 区分缺失与合法 0；`weather_enabled=false` 隐藏整个天气块，`available=false` 显示占位与 `--`，`available=true` 保留数据并按 `last_error`/`fresh`/时间有效性显示状态（详见 `docs/apps/today/功能设计.md` §3.3）。目标构建后主机 CTest **31/31**（新增 `test_today_model` 7 函数，扩展 `test_core_weather_service` 断言语义）、ASan/UBSan **31/31**、Python **46**；真机最终干净固件 sha256 `86f9831919b13f389c4190779e36ed43f9671238a1928f9583ee88a3a25f8d5d`、镜像 `0x1bb1b0`、DIRAM `261073/341760`，自测真实 Open-Meteo 通过订阅显示（`provider=2 cond=4 temp=5 min=3 max=12 hum=82 has_hum=1 wind=18 has_wind=1`），无 panic/WDT/错误。4c 的其他设备负向路径（auto 真实回退/强制 provider 失败/TLS 负向/断网/时间无效等待/刷新退避合并）仍未验证；`T-INT-WEATHER-01` 保持部分覆盖。
+
+
+**IP 自动定位与手动覆盖（2026-12-31，核心 schema 2）**
+
+- 新增私有 `weather_location.c/h`：固定请求 `https://ipwho.is/?lang=zh-CN`，仅设置 `Accept: application/json`、`timeout_ms=8000`、响应上限 **2048 字节**（实际 cap=min(caller_cap, 2048)）；仅接受 HTTP 200、响应长度 1..cap。解析先做 JSON 嵌套深度 ≤8；根 `success` 必须为布尔 `true`；`latitude`/`longitude` 必须是有限数且分别位于 -90..90/-180..180；`city`/`region`/`country` 若存在必须是字符串（缺失/null 视为空），显示名按 city→region→country 选第一个非空值并 UTF-8 安全截断至 63 字节；无有效名称时允许空名但坐标必须有效；其他字段（包括 IP）一律忽略。任何请求/状态/解析错误返回非 `ESP_OK`，由服务映射为 `LOCATION_FAILED`；不记录/持久化公网 IP、原始响应、查询 URL 列表或位置历史，不发送 API Key、Cookie、设备标识或 MAC。
+- 位置来源状态机：`weather_location_mode=AUTO_IP`（默认）且无手动坐标时启用自动定位；`weather_enabled=false` 不定位；网络未就绪/时间无效分别报告 `WAITING_NETWORK`/`WAITING_TIME` 并保持待检查；网络就绪且时间有效后请求一次，成功后同一网络会话不周期重查；网络丢失/恢复重新置为待检查并重查。启动时未检查；加载 `auto_location=true` 缓存会先将其坐标/名称用于显示并保持待检查，网络/时间就绪后重新定位一次。定位成功坐标与上次自动位置不同（或无旧位置）时清空旧天气快照并安排下一次天气抓取；坐标相同只更新名称/检查状态，保留仍有效的天气/缓存。定位请求在途时配置 generation 变化必须丢弃结果。定位失败且无旧自动位置时报告 `LOCATION_FAILED` 并沿用 1/5/15 分钟退避；已有旧自动位置时保留旧位置与快照并继续天气刷新，不新增可见错误、不把旧位置当作新定位结果。
+- 缓存（05 §6）：自动定位成功后的天气缓存保存实际自动坐标/名称并写根字段 `"auto_location": true`；手动坐标/`manual` 模式天气缓存省略该字段。自动模式下无手动坐标时仅加载 `auto_location=true` 的缓存；手动坐标有效时仅加载 `auto_location=false` 且坐标匹配的缓存；`manual` 模式无坐标不加载自动缓存。`auto_location` 缺失视为 false，存在但非 bool 视为无效缓存。缓存文件（`/data/weather/cache.json`）与 8 KiB 上限不变。
+- Today：不直接网络/定位/缓存；只消费快照。`available=false` 且 `LOCATION_FAILED` 显示 `定位失败`/`Location unavailable` 与占位 `--`；`available=true` 且 `LOCATION_FAILED` 保留数据并显示同一状态行（优先于 `离线`/过期文案，即使系统时间无效）；`LOCATION_UNSET` 仅用于手动模式缺坐标。Today 私有字体已加入 `定位失败` 字形（`today_small_16/20/22` 与生成头文件重新生成），定位结果名仍受既有字符覆盖检查（不可渲染则省略位置名，不影响数值）。
+- TLS 依赖：如 core_net 目标的交叉签名校验说明，`sdkconfig.defaults` 启用 `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY=y`；证书验证保持开启。
+- 主机验证（2026-12-31）：CTest **31/31**、ASan/UBSan **31/31**、Python **46**（`run_all.py` 最终结果见本计划 Task 7）；新增/扩展 `test_core_weather_parse`（IP 定位解析/请求 fixture/失败类型/2048 上限/UTF-8 截断、缓存 `auto_location` true/false/缺失/非 bool）、`test_core_weather_service`（9 个新状态机测试：自动定位→天气、网络/时间等待、手动覆盖、manual 缺位置、定位失败 1/5/15 退避、旧自动位置保留、缓存重校验/换位置、手自动切换、配置变化丢弃）、`test_core_weather_config`（默认 auto_ip/patch manual/schema 1 旧配置手动坐标优先）、`test_today_model`（LOCATION_FAILED 中英文/数据保留/时间无效优先状态行）；目标构建无 warning/error。
+- 设备验证（2026-12-31，ESP32-S3，NVS/data 未擦除；临时未提交 `weather_selftest`，日志仅本机 `/tmp`，真实自动位置/IP/响应不提交）：交叉签名配置启用后自动定位成功（`nomi.weather: http kind=geo` 后接腾讯天气请求；快照 `available=1 fresh=1 provider=1 cond=4 temp=20°C min=17 max=24 hum=86 wind=16 km/h name=<自动位置>`，缓存 `auto_location=1`）；`manual` + 公开测试坐标 `31.2304,121.4737`/名称 `测试市` 时只发生天气请求（无 geo 请求），快照/缓存 `auto_location=0`、名称/坐标来自手动覆盖；恢复 `auto_ip` 并清空手动坐标/名字后重新发生 geo 请求、快照/缓存回到自动位置且 `auto_location=1`；重启后缓存 `auto_location=1` 可加载并重新定位（`/tmp/nomi-weather-selftest-boot2-clean.log`、`-boot4-clean.log`、`-boot5-clean.log`）。最终干净固件（无自测/诊断代码）sha256 `e2745414d3889c7606563e7db4e235cd35b9069ada0f3913ab1e6c53cab2117b`、镜像 **1,821,584 字节 / 0x1bcb90**、factory 余量 71%、DIRAM **261185/341760（76.42%）**、Today `objects=42`、`ui stack_hwm=1076–1080`、`weather stack_hwm=3496–3500`、`heap_free≈6.210–6.215 MB`、`psram_free=6.158 MB`；默认启动/重启日志 `/tmp/nomi-weather-clean-boot1-clean.log`、`-boot4-clean.log`、`-boot5-clean.log` 无 panic/WDT/错误（仅既有 CO5300 初始化 warning）；用户确认 Today 未配置位置时直接显示天气、湿度、风速和位置名。
+- 未验证/限制：自动定位失败/超时/TLS 负向/HTTP 429/断网/时间无效的**设备**路径未逐一验证（主机测试覆盖解析/失败/退避/缓存）；离线启动仅由主机缓存用例与启动读取设计覆盖，未做完整断网矩阵；未实现 GPS/GNSS 或 WiFi BSSID 扫描定位；ipwho.is 仅城市/区域级精度，受运营商出口/NAT/VPN 影响；免费层限额/条款执行前复核（约 1000 次/天/客户端 IP，超限 HTTP 429，作为定位失败处理）；自动位置名超出 Today 418 个常用位置名字形的字符时按既有规则省略位置名（不影响天气数值）。
 
 ## 7. `core_storage`
 
