@@ -282,7 +282,16 @@ static esp_err_t dir_stats_recursive(const char *path, size_t *out_bytes,
     }
     esp_err_t result = ESP_OK;
     struct dirent *entry;
-    while ((entry = readdir(directory)) != NULL) {
+    for (;;) {
+        /* readdir returns NULL for both end-of-directory and I/O errors. */
+        errno = 0;
+        entry = readdir(directory);
+        if (entry == NULL) {
+            if (errno != 0) {
+                result = map_errno(errno);
+            }
+            break;
+        }
         if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
             continue;
         }

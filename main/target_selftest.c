@@ -87,6 +87,8 @@ static const char future_json[] =
     "{\"format\":\"nomi.app-config\",\"format_version\":2}";
 
 static int s_failures;
+static char s_config_before[CORE_STORAGE_APP_CONFIG_FILE_MAX];
+static char s_config_after[CORE_STORAGE_APP_CONFIG_FILE_MAX];
 
 #define TARGET_CHECK(condition)                                              \
     do {                                                                     \
@@ -131,6 +133,20 @@ static bool raw_file_equals(const char *path, const void *data, size_t len)
     bool ok = got == len && fgetc(file) == EOF && memcmp(buffer, data, len) == 0;
     fclose(file);
     return ok;
+}
+
+static size_t raw_read_file(const char *path, void *out, size_t capacity)
+{
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) {
+        return SIZE_MAX;
+    }
+    size_t got = fread(out, 1, capacity, file);
+    bool failed = ferror(file) != 0 || fgetc(file) != EOF;
+    if (fclose(file) != 0) {
+        failed = true;
+    }
+    return failed ? SIZE_MAX : got;
 }
 
 static bool ensure_test_app_dir(const char *app_id)
@@ -229,6 +245,7 @@ static bool test_app_config_persistence(void)
     TARGET_CHECK(core_config_get_app_enum(SELFTEST_APP_ID, "language", text, &len)
                  == ESP_OK);
     TARGET_CHECK(strcmp(text, "zh-CN") == 0);
+    TARGET_CHECK(stat("/data/apps/today/config.json", &info) != 0 && errno == ENOENT);
     core_config_value_t patch[] = {
         {.id = "weather_enabled", .type = CORE_CFG_TYPE_BOOL, .b = false},
         {.id = "weather_refresh_minutes", .type = CORE_CFG_TYPE_INT, .i = 60},
@@ -241,6 +258,24 @@ static bool test_app_config_persistence(void)
                                        patch, 5, &result) == ESP_OK);
     TARGET_CHECK(result.generation == 1);
     TARGET_CHECK(stat("/data/apps/today/config.json", &info) == 0 && info.st_size > 0);
+    vTaskDelay(pdMS_TO_TICKS(2100));
+    struct stat before;
+    TARGET_CHECK(stat("/data/apps/today/config.json", &before) == 0);
+    size_t before_len = raw_read_file("/data/apps/today/config.json", s_config_before,
+                                      sizeof s_config_before);
+    TARGET_CHECK(before_len != SIZE_MAX);
+    core_config_patch_result_t empty_result = {0};
+    TARGET_CHECK(core_config_app_patch(SELFTEST_APP_ID, SELFTEST_SETTINGS_VERSION, true, 1,
+                                       NULL, 0, &empty_result) == ESP_OK);
+    TARGET_CHECK(empty_result.generation == 1);
+    struct stat after;
+    TARGET_CHECK(stat("/data/apps/today/config.json", &after) == 0);
+    TARGET_CHECK(after.st_size == before.st_size);
+    TARGET_CHECK(after.st_mtime == before.st_mtime);
+    size_t after_len = raw_read_file("/data/apps/today/config.json", s_config_after,
+                                     sizeof s_config_after);
+    TARGET_CHECK(after_len == before_len);
+    TARGET_CHECK(memcmp(s_config_before, s_config_after, before_len) == 0);
     core_config_config_t config = {.nvs = core_storage_target_nvs_backend()};
     TARGET_CHECK(core_config_configure(&config) == ESP_OK);
     TARGET_CHECK(core_config_register_app(SELFTEST_APP_ID, SELFTEST_SETTINGS_VERSION,
@@ -260,6 +295,14 @@ static bool test_app_config_persistence(void)
     TARGET_CHECK(core_config_get_app_number(SELFTEST_APP_ID, "weather_latitude", &latitude)
                  == ESP_OK);
     TARGET_CHECK(latitude == 31.2);
+    bool weather_enabled = true;
+    TARGET_CHECK(core_config_get_app_bool(SELFTEST_APP_ID, "weather_enabled",
+                                          &weather_enabled) == ESP_OK);
+    TARGET_CHECK(!weather_enabled);
+    len = sizeof text;
+    TARGET_CHECK(core_config_get_app_string(SELFTEST_APP_ID, "weather_location_name",
+                                            text, &len) == ESP_OK);
+    TARGET_CHECK(strcmp(text, "上海") == 0);
     return true;
 }
 
@@ -353,8 +396,14 @@ static bool test_reboot_persistence(void)
     TARGET_CHECK(minutes == 60);
     TARGET_CHECK(core_config_register_app(SELFTEST_APP_ID, SELFTEST_SETTINGS_VERSION,
                                           test_settings, 5) == ESP_OK);
+    struct stat info;
+    TARGET_CHECK(stat("/data/apps/today/config.json", &info) == 0 && info.st_size > 0);
     TARGET_CHECK(core_config_get_app_generation(SELFTEST_APP_ID, &generation) == ESP_OK);
     TARGET_CHECK(generation == 1);
+    int32_t app_minutes = 0;
+    TARGET_CHECK(core_config_get_app_int(SELFTEST_APP_ID, "weather_refresh_minutes",
+                                         &app_minutes) == ESP_OK);
+    TARGET_CHECK(app_minutes == 60);
     len = sizeof text;
     TARGET_CHECK(core_config_get_app_enum(SELFTEST_APP_ID, "language", text, &len)
                  == ESP_OK);
@@ -363,6 +412,14 @@ static bool test_reboot_persistence(void)
     TARGET_CHECK(core_config_get_app_number(SELFTEST_APP_ID, "weather_latitude", &latitude)
                  == ESP_OK);
     TARGET_CHECK(latitude == 31.2);
+    bool weather_enabled = true;
+    TARGET_CHECK(core_config_get_app_bool(SELFTEST_APP_ID, "weather_enabled",
+                                          &weather_enabled) == ESP_OK);
+    TARGET_CHECK(!weather_enabled);
+    len = sizeof text;
+    TARGET_CHECK(core_config_get_app_string(SELFTEST_APP_ID, "weather_location_name",
+                                            text, &len) == ESP_OK);
+    TARGET_CHECK(strcmp(text, "上海") == 0);
     TARGET_CHECK(core_config_register_app("recover", SELFTEST_SETTINGS_VERSION,
                                           test_settings, 5) == ESP_OK);
     TARGET_CHECK(core_config_get_app_generation("recover", &generation) == ESP_OK);
