@@ -1,6 +1,6 @@
 # core_config 注册、读取、patch 与 JSON/NVS 持久化 Implementation Plan
 
-> 评审/执行状态：待用户评审确认（2026-12-31）；确认后按 `executing-plans` 本地内联执行。
+> 评审/执行状态：已获用户确认（2026-12-31），按 `executing-plans` 本地内联执行；结果见提交历史与最终验证报告。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；计划确认后才执行。
 
 **Goal:** 在主机可测层实现 03 §5 的 `core_config` 核心/APP 配置读取、APP schema 注册、带版本与 generation 的 patch、Core listener、JSON 编解码与 NVS/受管文件持久化；JSON 库采用用户于 2026-12-31 确认的 cJSON。

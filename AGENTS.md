@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-- **固件、管理中心与 APP 仍为设计/计划阶段；框架主机校验基础、`core_storage` 受管文件主机层与公共 APP 文件 API/路径配额主机层已完成并验证；`core_config` JSON/NVS 持久化计划（2c）待评审确认。** 在用户明确批准对应计划之前，不要开始其它固件、管理中心或产品 APP 代码；已批准的设计门禁基础脚本/测试/CI 与框架主机校验基础均已完成并验证。
+- **固件、管理中心与 APP 仍为设计/计划阶段；框架主机校验基础、`core_storage` 受管文件主机层与公共 APP 文件 API/路径配额主机层已完成并验证；`core_config` JSON/NVS 持久化计划（2c）已获确认、正在执行。** 在用户明确批准对应计划之前，不要开始其它固件、管理中心或产品 APP 代码；已批准的设计门禁基础脚本/测试/CI 与框架主机校验基础均已完成并验证。
 - 工程实现与评审以 `docs/design/` 的规格为准；规格 v0.1 为设计基线，待用户评审/冻结。规格变更需同步更新对应版本、ADR 与测试条款，不静默偏离。
 - 批准后的下一步：先做框架，再完成原生 **Today** APP 来验证框架。Custom、Nomi APP、AI 在其后。
 - 第一份实施计划 [设计门禁与追溯基础](docs/superpowers/plans/2026-12-30-design-guardrails.md) 已按 `executing-plans` 完成（2026-12-30）；后续子计划未经用户确认前，不得开始对应实现。
@@ -12,7 +12,7 @@
 - [core_storage 受管文件](docs/superpowers/plans/2026-12-30-core-storage-managed-files.md) 计划**已按 `executing-plans` 完成（2026-12-30）**：主机可测的受管文件原子写/恢复内部层、可注入后端与 `tests/host` 故障注入测试已落地，主机 CTest 与设计门禁已验证；不含 ESP-IDF/NVS/FATFS、JSON/`core_config`、公共存储 API 或恢复日志。其它子计划未经确认不得执行。
 - [core_storage 受管文件评审遗留项修复](docs/superpowers/plans/2026-12-30-core-storage-followups.md) 计划**已按 `executing-plans` 完成（2026-12-30）**：只修复内部 sentinel、测试假后端标志语义与 03 错误优先级表述，不改变公开行为或目标范围。
 - [core_storage 公共 APP 文件 API 与路径/配额](docs/superpowers/plans/2026-12-30-core-storage-public-api.md) 计划**已按 `executing-plans` 完成（2026-12-30）**：03 §7.1 三个公共文件 API、路径隔离、app 注册检查、配额与全局空间检查主机层与 C 测试已落地，主机 CTest 与设计门禁已验证；不含目标 FATFS/FreeRTOS、App SDK 封装或 JSON/`core_config`。其它子计划未经确认不得执行。
-- [core_config 注册、读取、patch 与 JSON/NVS 持久化](docs/superpowers/plans/2026-12-31-core-config-json-persistence.md) 计划**待用户评审确认（2026-12-31）**：拟实现 03 §5 核心/APP 配置主机层、cJSON v1.7.19 编解码、NVS 门面与受管 `config.json` 辅助；不含真实目标后端、`nomi.apps-state`、控制面、App SDK 或并发锁。确认前不得开始实现；其它子计划未经确认不得执行。
+- [core_config 注册、读取、patch 与 JSON/NVS 持久化](docs/superpowers/plans/2026-12-31-core-config-json-persistence.md) 计划**已获用户确认（2026-12-31），正在按 `executing-plans` 执行**：实现 03 §5 核心/APP 配置主机层、cJSON v1.7.19 编解码、NVS 门面与受管 `config.json` 辅助；不含真实目标后端、`nomi.apps-state`、控制面、App SDK 或并发锁。其它子计划未经确认不得执行。
 
 ## 开发工作流（必须）
 
