@@ -118,7 +118,7 @@ esp_err_t core_ui_scope_post(core_ui_scope_t *scope, core_ui_cb_t cb, void *arg)
 - **API-10** 主题/字体/颜色/安全区由 `core_ui` 提供，APP 可以读取并组合；APP 不得修改全局主题/系统对象。修改字体/主题的来源为本地配置/系统页面（后续）；首期允许固定主题，但 API 形态保留。
 - **API-11** UI 任务栈、LVGL 周期、刷新策略、对象预算为 Phase 0 测量项；任何驱动/控件不得在非 UI 任务创建 LVGL 对象或调用 LVGL API。
 
-**实现状态（3b，2026-12-31）**：`components/core_ui` 已实现 `core_ui_is_ui_task`、`core_ui_scope_create/destroy/post` 与内部 `core_ui_scope_process`。队列深度 32，非阻塞 FIFO；满队列 `ESP_ERR_NOMI_QUEUE_FULL`，scope 已销毁/未就绪 `ESP_ERR_NOMI_NOT_READY`，无效参数 `ESP_ERR_NOMI_VALIDATION`；销毁丢弃待处理回调且不执行；内部端口提供锁与 UI 任务身份（主机 pthread、目标 FreeRTOS spinlock/task handle），`core_ui_port_bind_ui_task()` 待真实 UI 任务初始化调用。**未实现**：`core_ui_screen_info`、主题/字体/颜色、共享控件、LVGL/显示/触摸驱动与真实 UI 任务初始化；`app_ctx_root`/天气订阅仍待后续计划。
+**实现状态（3b，2026-12-31）**：`components/core_ui` 已实现 `core_ui_is_ui_task`、`core_ui_scope_create/destroy/post` 与内部 `core_ui_scope_process`。队列深度 32，非阻塞 FIFO；公开 `core_ui_scope_t *` 为单调不复用不透明句柄 token，内部队列数据单独分配/按 token 查表，使旧句柄在分配器复用后仍返回 `NOT_READY`（防 ABA）；满队列 `ESP_ERR_NOMI_QUEUE_FULL`，scope 已销毁/未就绪 `ESP_ERR_NOMI_NOT_READY`，无效参数 `ESP_ERR_NOMI_VALIDATION`；销毁丢弃待处理回调且不执行；内部端口提供锁与 UI 任务身份（主机 pthread、目标 FreeRTOS spinlock/task handle），`core_ui_port_bind_ui_task()` 待真实 UI 任务初始化调用。**未实现**：`core_ui_screen_info`、主题/字体/颜色、共享控件、LVGL/显示/触摸驱动与真实 UI 任务初始化；`app_ctx_root`/天气订阅仍待后续计划。
 
 ### 2.2 共享 UI Kit（v1 范围）
 

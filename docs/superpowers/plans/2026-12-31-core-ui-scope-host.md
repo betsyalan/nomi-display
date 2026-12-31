@@ -1,6 +1,6 @@
 # core_ui 作用域/队列与 App Shell UI 投递主机层（3b） Implementation Plan
 
-> 评审/执行状态：已获用户确认（2026-12-31），已按 `executing-plans` 本地内联完成 Task 1–4 实现与主机/目标回归（2026-12-31）；fresh whole-branch 评审/合并/远端状态见最终报告与账本。
+> 评审/执行状态：已获用户确认（2026-12-31），已按 `executing-plans` 本地内联完成 Task 1–4 实现与主机/目标回归（2026-12-31）；fresh whole-branch 评审结论 **With fixes — 0 Critical / 1 Important**，Important（作用域句柄 ABA）已修复并回归（提交 `767f09e`）；合并/推送与远端 CI 状态见最终报告与账本。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；计划确认后才执行。
 
 **Goal:** 在 3a 生命周期主机层之上交付 `core_ui` 的激活作用域队列与 UI 任务身份基础：有界 32 项的非阻塞跨任务投递、按 UI 任务串行执行、销毁丢弃/拒绝后续投递；让 App SDK 提供 `app_post_ui`，让 App Shell 在 activate 前创建作用域、deactivate 后销毁作用域，并把 `on_config` 通过作用域投递到 UI 任务（支持队列满 pending 重试与合并）；全部用主机测试验证。
@@ -186,11 +186,19 @@
 ## Execution Results（2026-12-31）
 
 - **提交**：`16b7d03`（Task 1 `core_ui` 作用域/队列、端口与主机测试）、`214590c`（Task 2 `app_post_ui` 与上下文作用域）、`ec1f56c`（Task 3 App Shell 作用域生命周期与 `on_config` UI 投递）、Task 4 文档同步提交见分支最新提交。
-- **主机验证**：CTest **17/17**（新增 `test_core_ui_scope` 5 个用例；`test_app_sdk` 4、`test_app_shell_lifecycle` 9 个）；ASan/UBSan（`ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1`）**17/17**；Python 43；`scripts/checks/run_all.py` 5/5（base `6ad077f`）。
+- **主机验证**：CTest **17/17**（新增 `test_core_ui_scope` 5 个用例；`test_app_sdk` 5、`test_app_shell_lifecycle` 9 个）；ASan/UBSan（`ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1`）**17/17**；Python 43；`scripts/checks/run_all.py` 5/5（base `6ad077f`）。
 - **目标构建**：ESP-IDF 6.0.2 `idf.py -B build/target build` 成功；`nomi_display.bin` 0x41100 字节，factory 0x600000，余量 0x5bef00（96%）；`core_ui` 的 FreeRTOS 端口与应用依赖被编译，`main/app_shell` 未接入目标启动、无真实 UI 任务；**不刷写/不擦除设备，无新增设备验证**。
 - **实现结果**：`core_ui` 32 项非阻塞 FIFO 作用域、满队列/销毁/stale 安全 `NOT_READY`/重入/并发；端口抽象（主机 pthread、目标 FreeRTOS）；`app_post_ui`；App Shell activate 前创建/ deactivate 后销毁作用域、失败清理与 launcher/系统页面销毁、`on_config` 经作用域队列合并/pending 重试、`app_shell_process_ui` 内部 UI 入口。
 - **执行裁决/边界**：listener 不再直接执行 APP `on_config`；队列满保留 pending，`app_shell_process_ui` 在 UI 队列排空后重投递；旧 ctx 在 deactivate 后 scope 置空返回 `VALIDATION`，直接使用已销毁 scope 的 `core_ui_scope_post/process` 安全返回 `NOT_READY`；3a 测试仅将 `on_config` 断言改为队列处理后检查，其余断言保持不变。当前配置 listener 与 pending 标志仍按单线程主机语义，完整跨任务并发在后续目标 UI/控制面计划中验证。
 - **未完成/后续**：LVGL、显示/触摸驱动、`core_ui_screen_info`、主题/字体/颜色、共享 UI Kit、`app_ctx_root`、真实 UI 任务循环/绑定、目标 App Shell 接线与设备上的 App Shell/作用域回归、`core_log` 日志与完整并发压力；`T-UNIT-ACTION-01`、`T-INT-APPSWITCH-01`、`T-COMP-SCOPE-01` 仍为 planned/后续。
+
+### Whole-Branch Review（2026-12-31）
+
+- 评审范围 `6ad077f..c03fa00`，fresh 只读评审员；复查主机 CTest 17/17、ASan/UBSan 17/17、Python 43、`run_all` 5/5、目标构建 0x41100/96% 余量（`ui_scope.c`、`ui_port_esp.c`、`app_sdk.c` 均编译）。
+- 结论：**With fixes — 0 Critical / 1 Important / 3 Minor**。
+- **Important（已修复，`767f09e`）**：作用域旧指针在销毁后若分配器复用同一地址会重新被当作 live scope（ABA），使旧回调在新激活中执行，违反 API-07 防御性拒绝。现在公开 `core_ui_scope_t *` 是单调不复用的不透明 token，内部队列数据 `scope_data_t` 独立分配/释放，`post/process/destroy` 按 token 查找 live 表且不解引用句柄；新增 `test_destroyed_handle_not_revived_by_reuse`（create→destroy→create 循环，旧句柄始终 `NOT_READY`）与 App Shell 重建后旧 ctx/旧 scope 拒绝、新 scope 正常的回归。
+- **Minor（已处理）**：Debug 构建 `scope_create/destroy` 断言 UI 任务身份（测试端口需设置 UI 任务）；补充 Task 2/3 承诺的测试（`app_post_ui` FIFO/重入、激活失败 scope 销毁、非 UI listener 队列满路径、state 重启/排序 scope 与 on_config 断言）；修正 3a 过期状态描述（`app_sdk.h` 已转出 `nomi/ui.h`/`app_post_ui`、`on_config` 已改经作用域队列）。
+- **范围/后续**：LVGL/显示/主题控件/`app_ctx_root`/真实 UI 任务绑定/目标 App Shell 接线/设备回归/完整跨任务并发与 `core_log` 日志仍属后续计划；`T-UNIT-ACTION-01`、`T-INT-APPSWITCH-01`、`T-COMP-SCOPE-01` 仍 planned/后续。
 
 ---
 
