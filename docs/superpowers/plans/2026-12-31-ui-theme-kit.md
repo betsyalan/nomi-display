@@ -1,6 +1,6 @@
 # 主题/字体/颜色与共享 UI Kit（v1）（3d） Implementation Plan
 
-> 评审/执行状态：**待用户评审确认（2026-12-31）**；确认前不开始实现。
+> 评审/执行状态：已获用户确认（2026-12-31），按 `executing-plans` 本地内联执行；结果见提交历史与最终验证报告。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；计划确认后才执行。
 
 **Goal:** 完成 Step 3 剩余的主题/字体/颜色/安全区与共享 UI Kit 基础：固定 Classic AMOLED 主题、`core_ui_font`/`core_ui_color` 角色、OFL 中文字体子集、v1 共享控件（label/button/card/list/progress ring/status placeholder），把 `smoke` 测试 APP 更新为中文主题/组件 gallery，并在 ESP32-S3 设备上验证字体/颜色/控件显示与触摸。
