@@ -1,6 +1,6 @@
 # App SDK / Registry / App Shell 生命周期主机层（3a） Implementation Plan
 
-> 评审/执行状态：已获用户确认（2026-12-31），已按 `executing-plans` 本地内联完成 Task 1–6 实现与主机/目标回归（2026-12-31）；fresh whole-branch 评审、合并与远端状态见最终报告与账本。
+> 评审/执行状态：已获用户确认（2026-12-31），已按 `executing-plans` 本地内联完成 Task 1–6 实现与主机/目标回归（2026-12-31）；fresh whole-branch 评审结论 **With fixes — 0 Critical / 2 Important**，两项 Important 均已修复并回归（提交 `3982e78`）；合并/推送与远端 CI 状态见最终报告与账本。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；计划确认后才执行。
 
 **Goal:** 交付 Step 2 的首个主机可测切片：App SDK 的 Descriptor/上下文类型与配置/存储封装、Descriptor 静态校验、编译期 Registry 处理、App Shell 生命周期状态机（activating/active/deactivating、切换、失败回退、当前 APP 持久化）、启用/排序状态与 `nomi.apps-state` v1 持久化，以及 `core_config` 成功变更到活动 APP `on_config` 的派发；用最小测试 APP 在主机上验证。
@@ -341,12 +341,20 @@ bool app_shell_is_enabled(const char *app_id);
 ## Execution Results（2026-12-31）
 
 - **提交**：`fd62e58`（Task 1 App SDK 类型/上下文）、`bf9c81d`（Task 2 `core_config` apps-state 持久化）、`5538c96`（Task 3 Descriptor 校验/Registry）、`91a475a`（Task 4 生命周期与 `on_config` 派发）、`2240c2f`（Task 5 启用/排序/可见顺序与失败回滚）；Task 6 文档同步提交见分支最新提交。
-- **主机验证**：CTest **16/16**（新增 `test_app_sdk` 3、`test_core_config_apps_state` 7、`test_app_shell_registry` 3、`test_app_shell_lifecycle` 5、`test_app_shell_state` 4 个测试函数）；ASan/UBSan（`ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1`）**16/16**；Python 43；`scripts/checks/run_all.py` 5/5（base `d0fe8ef`）。每个任务先观察到缺少实现/断言失败的 RED，再实现到 GREEN。
+- **主机验证**：CTest **16/16**（新增 `test_app_sdk` 3、`test_core_config_apps_state` 8、`test_app_shell_registry` 3、`test_app_shell_lifecycle` 7、`test_app_shell_state` 4 个测试函数）；ASan/UBSan（`ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1`）**16/16**；Python 43；`scripts/checks/run_all.py` 5/5（base `d0fe8ef`）。每个任务先观察到缺少实现/断言失败的 RED，再实现到 GREEN。
 - **目标构建**：ESP-IDF 6.0.2 `idf.py -B build/target build` 成功；`nomi_display.bin` **0x41100 字节**，factory 0x600000，余量 0x5bef00（96%）；`components/app_sdk` 被目标构建编译，`main/app_shell` 未加入目标 `main/CMakeLists.txt`，目标仍运行 2d-a 自测入口；**不刷写/不擦除设备，无新增设备验证**。
 - **实现结果**：App SDK `app_sdk.h`（当前仅转出 errors/config/storage；root/post_ui/weather 待 core_ui/weather 计划）、Descriptor 校验/有效 Registry（无效排除、重复 id 保留先项）、生命周期状态机/切换/失败清理回退/启动恢复/启动器与系统页面保留 current、启用/排序/可见顺序、`nomi.apps-state` v1 严格解析/NVS 持久化（高版本只读、4 KiB、失败不递增）、`core_config` 成功非空 APP patch 到活动 APP `on_config` 同步派发；单线程同步、无 UI 任务/作用域队列。
 - **执行裁决**：`current` 仅在值变化且激活成功时保存（启动恢复同一 current、重复激活不写 NVS）；切换失败回启动器且不恢复上一 APP；激活失败调用 `deactivate` 清理并置 FAILED；禁用当前 APP 先停用再持久化并清 current，保存失败时尽力重新激活旧 APP 并返回保存错误；重新启用不自动切回；`show_system_page` 暂共用 launcher 前景语义；`set_order` 忽略未知 id、非法/重复 id 返回 `VALIDATION`；加载时清理未知 id、下次保存丢弃；尚无 `core_log` 日志、无并发锁。
 - **未完成/后续**：LVGL/`core_ui`/UI 任务/激活作用域队列/`app_ctx_root`/`app_post_ui`、天气/时间/网络、`action_work` 动作执行、控制面与管理中心、`main/app_registry.c` 与产品 APP、目标 App Shell 接线与设备上的 apps-state/生命周期回归、`core_log` 日志、并发锁、2d-b 物理断电注入。
 - **已知未处理**：2c 远端 `host-tests` Linux CI 构建失败按用户指示跳过、保持未处理；`design-guards` 通过；本地主机测试 16/16 通过。
+
+### Whole-Branch Review（2026-12-31）
+
+- 评审范围 `d0fe8ef..45fedc2`，fresh 只读评审员；评审复查：主机 CTest 16/16、ASan/UBSan 16/16、Python 43、`run_all` 5/5、目标构建 0x41100 字节/96% 余量。
+- 结论：**With fixes — 0 Critical / 2 Important**（另有 6 项 Minor，见下）。
+- **Important 1（已修复，`3982e78`）**：`app_shell_configure` 在 APP 活动时直接重置，未调用 `deactivate`；现在先 `deactivate_active()` 再移除 listener/重置，回归测试 `test_configure_while_active_and_repeat_start` 断言 deactivate 调用与重复 start/on_config 单次。
+- **Important 2（已修复，`3982e78`）**：`app_shell_start` 失败后重试或第二次 configure/start 因重复注册把所有 APP 静默排除且 listener 累积；现在注册返回 `VALIDATION` 时若 `core_config_get_app_schema_version` 等于 Descriptor 版本则接受复用，start 前/configure 时调用新增的 `core_config_remove_listener` 保持单 listener；回归测试 `test_start_failure_retry` 覆盖 NVS 失败导致 start 失败后重试成功与 `on_config` 单次，`test_listener_remove_api` 覆盖移除 API。
+- **Minor 处理（均已处理/记录）**：`set_order` 有效顺序未变化时不写 NVS（已实现并加断言）；`main/app_shell` PRIVATE include 边界改为“目标接入时须 PRIVATE include（尚未接线）”的真实表述；ARC-01 表补充 `app_sdk` 私有上下文头允许项；apps-state 超过 NVS 读取上限的 blob 保存返回 `SCHEMA_VERSION`/加载默认（不再可能被覆盖）；已记录 FAILED→ACTIVATING 与图 1 的差异（后续更新图）；修正 07 中 Registry 测试对 schema 重复字段覆盖的过度表述。无 Critical；保留的并发锁/日志/UI/目标接线仍为后续计划范围。
 
 ---
 

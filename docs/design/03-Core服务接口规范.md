@@ -364,6 +364,7 @@ typedef struct {
 } core_config_config_t;
 esp_err_t core_config_configure(const core_config_config_t *config);
 esp_err_t core_config_add_listener(core_config_listener_fn_t listener, void *ctx);
+esp_err_t core_config_remove_listener(core_config_listener_fn_t listener, void *ctx);
 
 esp_err_t core_config_register_app(const char *app_id, uint32_t settings_version,
                                    const core_config_setting_t *settings, size_t count);
@@ -398,7 +399,7 @@ esp_err_t core_config_core_patch(uint32_t schema_version,
 **实现口径（2026-12-31 主机层）**
 
 - `core_config_configure` 校验 NVS 后端（`get_blob`/`set_blob`/`commit`）后清空旧 APP/listener 并加载核心 blob；blob 缺失、JSON/外层格式无效、NVS 读取错误或缓冲不足均回默认值/generation=0 并返回 `ESP_OK`；`format_version > 1` 或 `schema_version > 1` 时有效值取可识别字段/默认、`read_only=true`，原 blob 保留；高版本识别先于后续 header 的严格校验：`format_version > 1` 时允许缺少/改变 `schema_version`/`generation`/`app_id`，只要 `format` 匹配即仍按只读保留；v1 的高 `schema_version` 可缺少 `generation`，但 APP `app_id` 仍需匹配。非法配置返回 `VALIDATION` 且不覆盖先前状态；内存分配失败返回 `ESP_ERR_NO_MEM`。
-- 核心 schema v1 为 9 字段（§5.2）；`core_config_core_schema` 返回静态表，可用 `core_config_validate_settings(..., 32, false)` 校验。`core_config_add_listener` 追加（重新 configure 清空），无 listener 槽位上限但分配失败返回 `ESP_ERR_NO_MEM`。
+- 核心 schema v1 为 9 字段（§5.2）；`core_config_core_schema` 返回静态表，可用 `core_config_validate_settings(..., 32, false)` 校验。`core_config_add_listener` 追加（重新 configure 清空），无 listener 槽位上限但分配失败返回 `ESP_ERR_NO_MEM`；`core_config_remove_listener(listener, ctx)` 移除首个匹配的 listener（未配置 `NOT_READY`、参数空 `VALIDATION`、不存在 `NOT_FOUND`、成功 `OK`），供 App Shell 在重复 configure/start 时避免 listener 累积。
 - 读取错误优先级：未配置 `NOT_READY` → 参数/类型/格式 `VALIDATION` → 未知 key/未注册 APP/核心可选未设置 `NOT_FOUND`；字符串/enum 容量不足 `BUFFER_TOO_SMALL` 写回所需长度。App schema 版本 getter 返回注册的 Descriptor 版本；旧文件 schema 版本只影响加载/迁移，不影响 getter。
 - APP 注册：`core_config` 未配置或 `core_storage` 未配置返回 `NOT_READY` 且不留下 APP 状态；非法 app_id/版本/APP schema（`require_defaults=true`）/重复注册返回 `VALIDATION`。注册通过 `core_storage` 内部受管文件辅助加载；缺失/损坏/旧 schema/高版本只读按 05 DATA-08；NVS/文件 I/O 错误（非 `NOT_READY`）回默认值并注册成功；高版本格式/schema 文件只读且后续 patch `SCHEMA_VERSION`。
 - patch 顺序：目标/版本/只读 → expected generation → 校验（重复 id、类型/范围/枚举/长度、跨字段最终状态）→ 复制当前值并应用 → 序列化（大小上限）→ 持久化 → 成功才替换快照/递增 generation/调用 listener。`result` 必须非 NULL；目标存在时失败也会返回当前 generation/schema_version；空 patch 按第 8 条返回当前值。
@@ -423,7 +424,7 @@ esp_err_t core_config_core_patch(uint32_t schema_version,
   void core_config_apps_state_free(core_config_apps_state_t *state);
   const core_storage_nvs_backend_t *core_config_internal_nvs(void);
   ```
-  `load` 从 NVS `nomi_cfg`/`apps` 读取并严格解析 `nomi.apps-state` v1（05 §4.3；复用 core_config 私有 cJSON/严格 JSON 规则）：缺失/JSON 或字段无效/超过 4 KiB → 默认状态（generation=0、current=NULL、enabled/order 空）并返回 `ESP_OK`（不写回原 blob）；`format_version > 1` 返回 `ESP_ERR_NOMI_SCHEMA_VERSION`，保留原 blob，调用方不得覆盖。`save` 校验 id 格式/重复、current、序列化 ≤4 KiB（超出 `QUOTA`）、generation 溢出（`CONFLICT`）；已有更高 `format_version` blob 时返回 `SCHEMA_VERSION` 且不覆盖；NVS 写失败返回底层错误且 `*out_generation` 不变；成功写入后 generation+1 并返回。本 API 与 getter 仅内部使用：通过 `main/app_shell` 的显式 PRIVATE include 访问，不进入公开 `INCLUDE_DIRS`、不暴露给 `app_sdk`/APP；`core_config_validate_settings` 同样由 Registry 通过该私有头复用。当前 `core_config` 未配置时返回 `NOT_READY`；尚未接入 `core_log` 记录回退/损坏日志。
+  `load` 从 NVS `nomi_cfg`/`apps` 读取并严格解析 `nomi.apps-state` v1（05 §4.3；复用 core_config 私有 cJSON/严格 JSON 规则）：缺失/JSON 或字段无效/超过 4 KiB → 默认状态（generation=0、current=NULL、enabled/order 空）并返回 `ESP_OK`（不写回原 blob）；`format_version > 1` 返回 `ESP_ERR_NOMI_SCHEMA_VERSION`，保留原 blob，调用方不得覆盖。`save` 校验 id 格式/重复、current、序列化 ≤4 KiB（超出 `QUOTA`）、generation 溢出（`CONFLICT`）；已有更高 `format_version` blob 或超过 NVS 读取上限（无法检查版本）的 blob 时返回 `SCHEMA_VERSION` 且不覆盖；`load` 对超大 blob 返回默认状态；NVS 写失败返回底层错误且 `*out_generation` 不变；成功写入后 generation+1 并返回。本 API 与 getter 仅内部使用：主机测试通过 include 路径访问，目标接入时须仅以显式 PRIVATE include 加入（尚未接线），不进入公开 `INCLUDE_DIRS`、不暴露给 `app_sdk`/APP；`core_config_validate_settings` 同样由 Registry 通过该私有头复用。当前 `core_config` 未配置时返回 `NOT_READY`；尚未接入 `core_log` 记录回退/损坏日志。
 
 ### 5.5 核心设置值生效
 
