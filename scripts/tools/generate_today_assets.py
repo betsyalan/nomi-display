@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Generate Today's private LVGL fonts and weather icon font.
+"""Generate Today's private LVGL text fonts.
 
-The source Noto Sans SC variable font and Weather Icons font are not
-committed. Download them from the URLs below, verify the expected SHA-256,
-and run this script. Noto Sans SC is instantiated as Regular (400) and
-SemiBold (600); lv_font_conv 1.5.3 is called through npx for every Today
-font. These fonts are private to components/apps/today and do not change the
-shared core_ui font table.
+The source Noto Sans SC variable font is not committed. Download it from the
+URL below, verify the expected SHA-256, and run this script. Noto Sans SC is
+instantiated as Regular (400) and SemiBold (600); lv_font_conv 1.5.3 is called
+through npx for every Today font. These fonts are private to
+components/apps/today and do not change the shared core_ui font table.
+
+Weather icons are drawn as LVGL vector shapes in src/today_view.c (following
+the legacy Dotii implementation) and no longer use a private icon font.
 """
 
 import argparse
@@ -25,13 +27,6 @@ NOTO_URL = (
 NOTO_SHA256 = (
     "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
 )
-WEATHER_URL = (
-    "https://raw.githubusercontent.com/erikflowers/weather-icons/master/"
-    "font/weathericons-regular-webfont.ttf"
-)
-WEATHER_SHA256 = (
-    "176bda6661f213dde47c2114d76e476ec8ca9aae07dd54f9550d2d28fe02b4fd"
-)
 LV_FONT_CONV = "lv_font_conv@1.5.3"
 
 VARIANTS = (
@@ -41,22 +36,15 @@ VARIANTS = (
 SYMBOL_FONTS = (
     ("today_clock_98", "SemiBold", 98, "0123456789:-"),
     ("today_seconds_26", "SemiBold", 26, "0123456789:"),
-    ("today_value_24", "SemiBold", 24, "0123456789\u00b0CF.-"),
-    ("today_value_19", "SemiBold", 19, "0123456789%.-"),
-    ("today_value_17", "SemiBold", 17, "0123456789\u00b0CFkmhp/ .-"),
+    ("today_value_40", "SemiBold", 40, "0123456789\u00b0CF.-"),
+    ("today_value_24", "SemiBold", 24, "0123456789%.-"),
+    ("today_value_21", "SemiBold", 21, "0123456789\u00b0CFkmhp/ .-"),
 )
 TEXT_FONTS = (
-    ("today_small_14", "Regular", 14),
-    ("today_small_12", "Regular", 12),
+    ("today_small_22", "Regular", 22),
+    ("today_small_20", "Regular", 20),
+    ("today_small_16", "Regular", 16),
 )
-ICON_FONT_NAME = "today_weather_28"
-ICON_SIZE = 28
-ICON_CODEPOINTS = (
-    0xF00D, 0xF002, 0xF013, 0xF041, 0xF019, 0xF01A, 0xF01B,
-    0xF0B5, 0xF014, 0xF0B6, 0xF021, 0xF01E, 0xF07B,
-)
-
-
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -102,8 +90,6 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--noto-font", required=True,
                         help="Path to NotoSansSC[wght].ttf variable font")
-    parser.add_argument("--weather-font", required=True,
-                        help="Path to weathericons-regular-webfont.ttf")
     parser.add_argument("--out", default=str(repo_root / "components" /
                                              "apps" / "today" / "fonts"))
     parser.add_argument("--glyphs", default=str(
@@ -112,25 +98,16 @@ def main() -> int:
     args = parser.parse_args()
 
     noto_path = Path(args.noto_font).expanduser()
-    weather_path = Path(args.weather_font).expanduser()
     glyphs_file = Path(args.glyphs)
     out_dir = Path(args.out)
     if not noto_path.is_file():
         raise SystemExit(f"source font not found: {noto_path}")
-    if not weather_path.is_file():
-        raise SystemExit(f"source font not found: {weather_path}")
     if not glyphs_file.is_file():
         raise SystemExit(f"glyph list not found: {glyphs_file}")
     actual_noto = sha256_file(noto_path)
     if actual_noto != NOTO_SHA256:
         raise SystemExit(
             f"Noto sha256 mismatch: expected {NOTO_SHA256}, got {actual_noto}"
-        )
-    actual_weather = sha256_file(weather_path)
-    if actual_weather != WEATHER_SHA256:
-        raise SystemExit(
-            f"Weather Icons sha256 mismatch: expected {WEATHER_SHA256}, "
-            f"got {actual_weather}"
         )
     symbols = load_glyphs(glyphs_file)
     if not symbols:
@@ -142,13 +119,6 @@ def main() -> int:
     if missing_symbols:
         raise SystemExit(
             "Noto Sans SC is missing glyphs: " + "".join(missing_symbols))
-    weather_cmap = TTFont(weather_path).getBestCmap()
-    missing_icons = [hex(code) for code in ICON_CODEPOINTS
-                     if code not in weather_cmap]
-    if missing_icons:
-        raise SystemExit(
-            "Weather Icons is missing codepoints: " + ", ".join(missing_icons))
-
     out_dir.mkdir(parents=True, exist_ok=True)
     variant_file = {name: filename for name, _weight, filename in VARIANTS}
     with tempfile.TemporaryDirectory(prefix="nomi-today-fonts-") as tmp:
@@ -177,13 +147,6 @@ def main() -> int:
                 generated.rstrip() + "\n", encoding="utf-8")
             print(f"generated {out_dir / (name + '.c')}")
 
-        icon_symbols = "".join(chr(code) for code in ICON_CODEPOINTS)
-        generated = convert(tmp_dir, ICON_FONT_NAME, ICON_SIZE,
-                            str(weather_path),
-                            ["--no-kerning", "--symbols", icon_symbols])
-        (out_dir / f"{ICON_FONT_NAME}.c").write_text(
-            generated.rstrip() + "\n", encoding="utf-8")
-        print(f"generated {out_dir / (ICON_FONT_NAME + '.c')}")
     return 0
 
 

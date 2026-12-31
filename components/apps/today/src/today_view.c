@@ -26,40 +26,44 @@
 #define TODAY_TICK_INNER_RADIUS 196
 #define TODAY_TICK_OUTER_RADIUS 203
 
-#define TODAY_BASELINE_DATE 90
-#define TODAY_BASELINE_LUNAR 110
+#define TODAY_BASELINE_DATE 88
+#define TODAY_BASELINE_LUNAR 114
 #define TODAY_BASELINE_CLOCK 198
-#define TODAY_BASELINE_CONDITION 262
-#define TODAY_BASELINE_RANGE 285
-#define TODAY_BASELINE_STATUS 304
-#define TODAY_BASELINE_LABEL 340
-#define TODAY_BASELINE_VALUE 366
+#define TODAY_BASELINE_CONDITION 252
+#define TODAY_BASELINE_RANGE 292
+#define TODAY_BASELINE_STATUS 316
+#define TODAY_BASELINE_LABEL 338
+#define TODAY_BASELINE_VALUE 374
 
 #define TODAY_COL_LEFT 128
 #define TODAY_COL_CENTER 233
 #define TODAY_COL_RIGHT 338
 
-#define TODAY_DATE_WIDTH 200
-#define TODAY_LUNAR_WIDTH 250
+#define TODAY_DATE_WIDTH 190
+#define TODAY_LUNAR_WIDTH 280
+#define TODAY_LUNAR_WIDTH_EN 264
 #define TODAY_CONDITION_MAX_WIDTH 300
 #define TODAY_RANGE_WIDTH 300
 #define TODAY_STATUS_WIDTH 320
-#define TODAY_COLUMN_LABEL_WIDTH 88
-#define TODAY_HUMIDITY_WIDTH 88
-#define TODAY_TEMPERATURE_WIDTH 96
-#define TODAY_WIND_WIDTH 84
-#define TODAY_ICON_GAP 6
+#define TODAY_COLUMN_LABEL_WIDTH 100
+#define TODAY_HUMIDITY_WIDTH 100
+#define TODAY_TEMPERATURE_WIDTH 110
+#define TODAY_WIND_WIDTH 100
+#define TODAY_ICON_GAP 8
+#define TODAY_WEATHER_ICON_SIZE 44
 #define TODAY_CLOCK_CENTER_WITH_SECONDS 210
 #define TODAY_CLOCK_CENTER_ONLY 233
+#define TODAY_SEPARATOR_Y 316
+#define TODAY_SEPARATOR_HEIGHT 62
 
 LV_FONT_DECLARE(today_clock_98)
 LV_FONT_DECLARE(today_seconds_26)
+LV_FONT_DECLARE(today_value_40)
 LV_FONT_DECLARE(today_value_24)
-LV_FONT_DECLARE(today_value_19)
-LV_FONT_DECLARE(today_value_17)
-LV_FONT_DECLARE(today_small_14)
-LV_FONT_DECLARE(today_small_12)
-LV_FONT_DECLARE(today_weather_28)
+LV_FONT_DECLARE(today_value_21)
+LV_FONT_DECLARE(today_small_22)
+LV_FONT_DECLARE(today_small_20)
+LV_FONT_DECLARE(today_small_16)
 
 typedef struct {
     char clock[8];
@@ -67,7 +71,6 @@ typedef struct {
     char date[64];
     char lunar[96];
     char condition_line[160];
-    char icon[8];
     char temperature[24];
     char range[64];
     char humidity[24];
@@ -260,10 +263,10 @@ static lv_obj_t *today_create_separator(today_view_t *view, lv_obj_t *parent,
     }
     view->object_count += 1;
     lv_obj_remove_style_all(separator);
-    lv_obj_set_pos(separator, x, 330);
-    lv_obj_set_size(separator, 1, 48);
+    lv_obj_set_pos(separator, x, TODAY_SEPARATOR_Y);
+    lv_obj_set_size(separator, 1, TODAY_SEPARATOR_HEIGHT);
     lv_obj_set_style_bg_color(separator, lv_color_hex(0x8798A6), 0);
-    lv_obj_set_style_bg_opa(separator, LV_OPA_40, 0);
+    lv_obj_set_style_bg_opa(separator, LV_OPA_50, 0);
     lv_obj_remove_flag(separator, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(separator, LV_OBJ_FLAG_SCROLLABLE);
     return separator;
@@ -331,62 +334,229 @@ static int today_parse_hour(const char *clock)
     return hour >= 0 && hour <= 23 ? hour : -1;
 }
 
-static uint32_t today_icon_codepoint(today_icon_t icon)
+typedef enum {
+    TODAY_ICON_ROLE_SUN = 0,
+    TODAY_ICON_ROLE_CLOUD,
+    TODAY_ICON_ROLE_ACCENT,
+    TODAY_ICON_ROLE_WARNING,
+    TODAY_ICON_ROLE_TEXT,
+    TODAY_ICON_ROLE_MUTED,
+} today_icon_role_t;
+
+#define TODAY_ICON_CIRCLE (-1)
+#define TODAY_ARRAY_LEN(array) (sizeof(array) / sizeof((array)[0]))
+
+typedef struct {
+    int16_t x;
+    int16_t y;
+    int16_t w;
+    int16_t h;
+    int16_t radius;
+    uint8_t role;
+} today_icon_shape_t;
+
+typedef struct {
+    int16_t x1;
+    int16_t y1;
+    int16_t x2;
+    int16_t y2;
+    uint8_t width;
+    uint8_t role;
+} today_icon_line_t;
+
+typedef struct {
+    const today_icon_shape_t *shapes;
+    size_t shape_count;
+    const today_icon_line_t *lines;
+    size_t line_count;
+} today_icon_art_t;
+
+#define TODAY_ICON_ART(shapes) \
+    { (shapes), TODAY_ARRAY_LEN(shapes), NULL, 0 }
+#define TODAY_ICON_ART_LINES(shapes, lines) \
+    { (shapes), TODAY_ARRAY_LEN(shapes), (lines), TODAY_ARRAY_LEN(lines) }
+
+/* Icon shapes live in a 44x44 slot. Cloud silhouettes follow the legacy
+   dotii-display Today icon proportions (34x17 body + 16px bump) so the
+   weather artwork stays crisp and multi-colored without an icon font. */
+static const today_icon_shape_t s_icon_cloud_shapes[] = {
+    {13, 9, 16, 16, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_CLOUD},
+    {5, 17, 34, 17, 8, TODAY_ICON_ROLE_CLOUD},
+};
+static const today_icon_shape_t s_icon_placeholder_shapes[] = {
+    {13, 9, 16, 16, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_MUTED},
+    {5, 17, 34, 17, 8, TODAY_ICON_ROLE_MUTED},
+};
+static const today_icon_line_t s_icon_placeholder_lines[] = {
+    {8, 8, 36, 36, 3, TODAY_ICON_ROLE_MUTED},
+};
+static const today_icon_shape_t s_icon_clear_shapes[] = {
+    {7, 7, 30, 30, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_SUN},
+};
+static const today_icon_shape_t s_icon_partly_shapes[] = {
+    {4, 2, 18, 18, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_SUN},
+    {15, 11, 14, 14, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_CLOUD},
+    {9, 18, 30, 15, 7, TODAY_ICON_ROLE_CLOUD},
+};
+static const today_icon_shape_t s_icon_overcast_shapes[] = {
+    {17, 4, 13, 13, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_MUTED},
+    {11, 11, 28, 14, 7, TODAY_ICON_ROLE_MUTED},
+    {11, 15, 14, 14, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_CLOUD},
+    {3, 22, 32, 15, 7, TODAY_ICON_ROLE_CLOUD},
+};
+static const today_icon_shape_t s_icon_rain_shapes[] = {
+    {13, 6, 15, 15, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_CLOUD},
+    {5, 13, 34, 16, 8, TODAY_ICON_ROLE_CLOUD},
+    {13, 29, 4, 10, 2, TODAY_ICON_ROLE_ACCENT},
+    {27, 29, 4, 10, 2, TODAY_ICON_ROLE_ACCENT},
+};
+static const today_icon_shape_t s_icon_shower_shapes[] = {
+    {13, 5, 15, 15, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_CLOUD},
+    {5, 12, 34, 16, 8, TODAY_ICON_ROLE_CLOUD},
+    {10, 29, 4, 8, 2, TODAY_ICON_ROLE_ACCENT},
+    {20, 30, 4, 8, 2, TODAY_ICON_ROLE_ACCENT},
+    {30, 29, 4, 8, 2, TODAY_ICON_ROLE_ACCENT},
+};
+static const today_icon_shape_t s_icon_snow_shapes[] = {
+    {13, 6, 15, 15, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_CLOUD},
+    {5, 13, 34, 16, 8, TODAY_ICON_ROLE_CLOUD},
+    {11, 29, 7, 7, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_TEXT},
+    {26, 29, 7, 7, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_TEXT},
+};
+static const today_icon_shape_t s_icon_sleet_shapes[] = {
+    {13, 6, 15, 15, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_CLOUD},
+    {5, 13, 34, 16, 8, TODAY_ICON_ROLE_CLOUD},
+    {13, 29, 4, 10, 2, TODAY_ICON_ROLE_ACCENT},
+    {26, 29, 7, 7, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_TEXT},
+};
+static const today_icon_shape_t s_icon_fog_shapes[] = {
+    {9, 9, 28, 5, 2, TODAY_ICON_ROLE_MUTED},
+    {13, 19, 28, 5, 2, TODAY_ICON_ROLE_MUTED},
+    {7, 29, 28, 5, 2, TODAY_ICON_ROLE_MUTED},
+};
+static const today_icon_shape_t s_icon_haze_shapes[] = {
+    {9, 11, 30, 5, 2, TODAY_ICON_ROLE_MUTED},
+    {13, 21, 24, 5, 2, TODAY_ICON_ROLE_MUTED},
+    {33, 28, 4, 4, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_CLOUD},
+    {28, 34, 4, 4, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_CLOUD},
+    {35, 35, 4, 4, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_CLOUD},
+};
+static const today_icon_shape_t s_icon_windy_shapes[] = {
+    {9, 11, 28, 4, 2, TODAY_ICON_ROLE_ACCENT},
+    {14, 19, 22, 4, 2, TODAY_ICON_ROLE_ACCENT},
+    {8, 27, 26, 4, 2, TODAY_ICON_ROLE_ACCENT},
+};
+static const today_icon_shape_t s_icon_storm_shapes[] = {
+    {13, 4, 15, 15, TODAY_ICON_CIRCLE, TODAY_ICON_ROLE_CLOUD},
+    {5, 11, 34, 16, 8, TODAY_ICON_ROLE_CLOUD},
+    {20, 26, 7, 14, 3, TODAY_ICON_ROLE_WARNING},
+};
+
+static const today_icon_art_t s_icon_art[] = {
+    [TODAY_ICON_PLACEHOLDER] =
+        TODAY_ICON_ART_LINES(s_icon_placeholder_shapes,
+                             s_icon_placeholder_lines),
+    [TODAY_ICON_CLEAR] = TODAY_ICON_ART(s_icon_clear_shapes),
+    [TODAY_ICON_PARTLY_CLOUDY] = TODAY_ICON_ART(s_icon_partly_shapes),
+    [TODAY_ICON_CLOUDY] = TODAY_ICON_ART(s_icon_cloud_shapes),
+    [TODAY_ICON_OVERCAST] = TODAY_ICON_ART(s_icon_overcast_shapes),
+    [TODAY_ICON_RAIN] = TODAY_ICON_ART(s_icon_rain_shapes),
+    [TODAY_ICON_SHOWER] = TODAY_ICON_ART(s_icon_shower_shapes),
+    [TODAY_ICON_SNOW] = TODAY_ICON_ART(s_icon_snow_shapes),
+    [TODAY_ICON_SLEET] = TODAY_ICON_ART(s_icon_sleet_shapes),
+    [TODAY_ICON_FOG] = TODAY_ICON_ART(s_icon_fog_shapes),
+    [TODAY_ICON_HAZE] = TODAY_ICON_ART(s_icon_haze_shapes),
+    [TODAY_ICON_WINDY] = TODAY_ICON_ART(s_icon_windy_shapes),
+    [TODAY_ICON_THUNDERSTORM] = TODAY_ICON_ART(s_icon_storm_shapes),
+    [TODAY_ICON_UNKNOWN] =
+        TODAY_ICON_ART_LINES(s_icon_placeholder_shapes,
+                             s_icon_placeholder_lines),
+};
+
+static lv_color_t today_icon_role_color(const today_style_palette_t *palette,
+                                        uint8_t role)
 {
-    switch (icon) {
-    case TODAY_ICON_CLEAR:
-        return 0xF00Du;
-    case TODAY_ICON_PARTLY_CLOUDY:
-        return 0xF002u;
-    case TODAY_ICON_CLOUDY:
-        return 0xF013u;
-    case TODAY_ICON_OVERCAST:
-        return 0xF041u;
-    case TODAY_ICON_RAIN:
-        return 0xF019u;
-    case TODAY_ICON_SHOWER:
-        return 0xF01Au;
-    case TODAY_ICON_SNOW:
-        return 0xF01Bu;
-    case TODAY_ICON_SLEET:
-        return 0xF0B5u;
-    case TODAY_ICON_FOG:
-        return 0xF014u;
-    case TODAY_ICON_HAZE:
-        return 0xF0B6u;
-    case TODAY_ICON_WINDY:
-        return 0xF021u;
-    case TODAY_ICON_THUNDERSTORM:
-        return 0xF01Eu;
-    case TODAY_ICON_PLACEHOLDER:
-    case TODAY_ICON_UNKNOWN:
+    switch ((today_icon_role_t)role) {
+    case TODAY_ICON_ROLE_SUN:
+        return lv_color_hex(palette->icon_sun);
+    case TODAY_ICON_ROLE_CLOUD:
+        return lv_color_hex(palette->icon_cloud);
+    case TODAY_ICON_ROLE_ACCENT:
+        return lv_color_hex(palette->accent);
+    case TODAY_ICON_ROLE_WARNING:
+        return lv_color_hex(palette->warning);
+    case TODAY_ICON_ROLE_TEXT:
+        return lv_color_hex(palette->text);
+    case TODAY_ICON_ROLE_MUTED:
     default:
-        return 0xF07Bu;
+        return lv_color_hex(palette->muted);
     }
 }
 
-static void today_icon_utf8(today_icon_t icon, char out[4])
+static void today_weather_icon_draw_cb(lv_event_t *event)
 {
-    uint32_t codepoint = today_icon_codepoint(icon);
-    out[0] = (char)(0xE0u | (codepoint >> 12));
-    out[1] = (char)(0x80u | ((codepoint >> 6) & 0x3Fu));
-    out[2] = (char)(0x80u | (codepoint & 0x3Fu));
-    out[3] = '\0';
+    today_view_t *view = lv_event_get_user_data(event);
+    lv_obj_t *obj = lv_event_get_target_obj(event);
+    lv_layer_t *layer = lv_event_get_layer(event);
+    if (view == NULL || obj == NULL || layer == NULL) {
+        return;
+    }
+    today_icon_t icon = view->cache.icon_id;
+    if (icon < TODAY_ICON_PLACEHOLDER || icon > TODAY_ICON_UNKNOWN) {
+        icon = TODAY_ICON_PLACEHOLDER;
+    }
+    const today_icon_art_t *art = &s_icon_art[icon];
+    const today_style_palette_t *palette =
+        today_style_palette(view->cache.style);
+    lv_area_t coords;
+    lv_obj_get_coords(obj, &coords);
+    for (size_t i = 0; i < art->shape_count; ++i) {
+        const today_icon_shape_t *shape = &art->shapes[i];
+        lv_area_t area = {
+            .x1 = coords.x1 + shape->x,
+            .y1 = coords.y1 + shape->y,
+            .x2 = coords.x1 + shape->x + shape->w - 1,
+            .y2 = coords.y1 + shape->y + shape->h - 1,
+        };
+        lv_draw_rect_dsc_t dsc;
+        lv_draw_rect_dsc_init(&dsc);
+        dsc.bg_color = today_icon_role_color(palette, shape->role);
+        dsc.bg_opa = LV_OPA_COVER;
+        dsc.radius = shape->radius < 0 ? LV_RADIUS_CIRCLE : shape->radius;
+        lv_draw_rect(layer, &dsc, &area);
+    }
+    for (size_t i = 0; i < art->line_count; ++i) {
+        const today_icon_line_t *line = &art->lines[i];
+        lv_draw_line_dsc_t dsc;
+        lv_draw_line_dsc_init(&dsc);
+        dsc.color = today_icon_role_color(palette, line->role);
+        dsc.width = line->width;
+        dsc.round_start = 1;
+        dsc.round_end = 1;
+        dsc.p1.x = coords.x1 + line->x1;
+        dsc.p1.y = coords.y1 + line->y1;
+        dsc.p2.x = coords.x1 + line->x2;
+        dsc.p2.y = coords.y1 + line->y2;
+        lv_draw_line(layer, &dsc);
+    }
 }
 
-static uint32_t today_icon_color(const today_style_palette_t *palette,
-                                 today_icon_t icon)
+static lv_obj_t *today_create_weather_icon(today_view_t *view,
+                                           lv_obj_t *parent)
 {
-    switch (icon) {
-    case TODAY_ICON_CLEAR:
-    case TODAY_ICON_PARTLY_CLOUDY:
-        return palette->icon_sun;
-    case TODAY_ICON_PLACEHOLDER:
-    case TODAY_ICON_UNKNOWN:
-        return palette->muted;
-    default:
-        return palette->icon_cloud;
+    lv_obj_t *canvas = lv_obj_create(parent);
+    if (canvas == NULL) {
+        return NULL;
     }
+    view->object_count += 1;
+    lv_obj_remove_style_all(canvas);
+    lv_obj_set_size(canvas, TODAY_WEATHER_ICON_SIZE,
+                    TODAY_WEATHER_ICON_SIZE);
+    lv_obj_remove_flag(canvas, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(canvas, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(canvas, today_weather_icon_draw_cb,
+                        LV_EVENT_DRAW_MAIN, view);
+    return canvas;
 }
 
 static void today_layout_clock(today_view_t *view,
@@ -413,7 +583,7 @@ static void today_layout_weather_row(today_view_t *view,
                                      const today_view_model_t *model)
 {
     lv_point_t condition_size = {0, 0};
-    lv_text_get_size(&condition_size, model->condition_line, &today_small_14,
+    lv_text_get_size(&condition_size, model->condition_line, &today_small_20,
                      0, 0, LV_COORD_MAX, LV_TEXT_FLAG_EXPAND);
     int32_t condition_width = condition_size.x;
     if (condition_width > TODAY_CONDITION_MAX_WIDTH) {
@@ -424,22 +594,16 @@ static void today_layout_weather_row(today_view_t *view,
         lv_label_set_long_mode(view->condition, LV_LABEL_LONG_MODE_WRAP);
         lv_obj_set_width(view->condition, LV_SIZE_CONTENT);
     }
-    lv_obj_set_height(view->condition, today_small_14.line_height);
+    lv_obj_set_height(view->condition, today_small_20.line_height);
 
-    char icon_text[4];
-    today_icon_utf8(model->icon, icon_text);
-    lv_point_t icon_size = {0, 0};
-    lv_text_get_size(&icon_size, icon_text, &today_weather_28, 0, 0,
-                     LV_COORD_MAX, LV_TEXT_FLAG_EXPAND);
-    int32_t icon_width = icon_size.x > 0 ? icon_size.x
-                                         : today_weather_28.line_height;
+    int32_t icon_width = TODAY_WEATHER_ICON_SIZE;
     int32_t total = icon_width + TODAY_ICON_GAP + condition_width;
     int32_t start_x = TODAY_CENTER_X - total / 2;
-    int32_t condition_top = today_baseline_top(&today_small_14,
+    int32_t condition_top = today_baseline_top(&today_small_20,
                                                TODAY_BASELINE_CONDITION);
     int32_t icon_top = condition_top
-                       + (today_small_14.line_height
-                          - today_weather_28.line_height) / 2;
+                       + (today_small_20.line_height
+                          - TODAY_WEATHER_ICON_SIZE) / 2;
     lv_obj_set_pos(view->weather_icon, start_x, icon_top);
     lv_obj_set_pos(view->condition, start_x + icon_width + TODAY_ICON_GAP,
                    condition_top);
@@ -461,6 +625,14 @@ void today_view_set_language(today_view_t *view, today_language_t language)
     }
     view->language = language;
     today_set_column_labels(view, language);
+    bool english = language == TODAY_LANG_EN_US;
+    const lv_font_t *lunar_font = english ? &today_small_16 : &today_small_20;
+    int32_t lunar_width = english ? TODAY_LUNAR_WIDTH_EN : TODAY_LUNAR_WIDTH;
+    lv_obj_set_style_text_font(view->lunar, lunar_font, 0);
+    lv_obj_set_width(view->lunar, lunar_width);
+    lv_obj_set_height(view->lunar, lunar_font->line_height);
+    lv_obj_set_pos(view->lunar, TODAY_CENTER_X - lunar_width / 2,
+                   today_baseline_top(lunar_font, TODAY_BASELINE_LUNAR));
 }
 
 void today_view_apply(today_view_t *view, const today_view_model_t *model)
@@ -523,20 +695,13 @@ void today_view_apply(today_view_t *view, const today_view_model_t *model)
         today_layout_clock(view, model);
     }
 
-    char icon_text[4];
-    today_icon_utf8(model->icon, icon_text);
-    bool icon_changed = today_update_text(view->weather_icon, view->cache.icon,
-                                          sizeof view->cache.icon, icon_text);
+    bool icon_changed = view->cache.icon_id != model->icon;
     bool condition_changed = today_update_text(
         view->condition, view->cache.condition_line,
         sizeof view->cache.condition_line, model->condition_line);
-    if (first || style_changed || view->cache.icon_id != model->icon) {
-        const today_style_palette_t *palette =
-            today_style_palette(model->style);
-        lv_obj_set_style_text_color(
-            view->weather_icon,
-            lv_color_hex(today_icon_color(palette, model->icon)), 0);
+    if (icon_changed || style_changed) {
         view->cache.icon_id = model->icon;
+        lv_obj_invalidate(view->weather_icon);
     }
     if (model->show_weather
         && (first || style_changed || icon_changed || condition_changed
@@ -598,44 +763,42 @@ today_view_t *today_view_create(lv_obj_t *root)
         goto fail;
     }
     view->date = today_create_fixed_label(
-        view, view->container, &today_small_14, palette->secondary,
+        view, view->container, &today_small_22, palette->secondary,
         TODAY_CENTER_X, TODAY_DATE_WIDTH, TODAY_BASELINE_DATE, "");
     view->lunar = today_create_fixed_label(
-        view, view->container, &today_small_12, palette->muted,
+        view, view->container, &today_small_20, palette->muted,
         TODAY_CENTER_X, TODAY_LUNAR_WIDTH, TODAY_BASELINE_LUNAR, "");
     view->clock = today_create_label(view, view->container, &today_clock_98,
                                      palette->text, "--:--");
     view->seconds = today_create_label(view, view->container, &today_seconds_26,
                                        palette->accent, "");
-    view->weather_icon = today_create_label(view, view->container,
-                                            &today_weather_28, palette->muted,
-                                            "");
+    view->weather_icon = today_create_weather_icon(view, view->container);
     view->condition = today_create_label(view, view->container,
-                                         &today_small_14, palette->text, "");
+                                         &today_small_20, palette->text, "");
     view->range = today_create_fixed_label(
-        view, view->container, &today_small_12, palette->secondary,
+        view, view->container, &today_small_20, palette->secondary,
         TODAY_CENTER_X, TODAY_RANGE_WIDTH, TODAY_BASELINE_RANGE, "");
     view->status = today_create_fixed_label(
-        view, view->container, &today_small_12, palette->warning,
+        view, view->container, &today_small_20, palette->warning,
         TODAY_CENTER_X, TODAY_STATUS_WIDTH, TODAY_BASELINE_STATUS, "");
     view->label_humidity = today_create_fixed_label(
-        view, view->container, &today_small_12, palette->muted,
+        view, view->container, &today_small_20, palette->muted,
         TODAY_COL_LEFT, TODAY_COLUMN_LABEL_WIDTH, TODAY_BASELINE_LABEL, "湿度");
     view->label_current = today_create_fixed_label(
-        view, view->container, &today_small_12, palette->muted,
+        view, view->container, &today_small_20, palette->muted,
         TODAY_COL_CENTER, TODAY_COLUMN_LABEL_WIDTH, TODAY_BASELINE_LABEL,
         "当前");
     view->label_wind = today_create_fixed_label(
-        view, view->container, &today_small_12, palette->muted,
+        view, view->container, &today_small_20, palette->muted,
         TODAY_COL_RIGHT, TODAY_COLUMN_LABEL_WIDTH, TODAY_BASELINE_LABEL, "风速");
     view->value_humidity = today_create_fixed_label(
-        view, view->container, &today_value_19, palette->text,
+        view, view->container, &today_value_24, palette->text,
         TODAY_COL_LEFT, TODAY_HUMIDITY_WIDTH, TODAY_BASELINE_VALUE, "--");
     view->value_temperature = today_create_fixed_label(
-        view, view->container, &today_value_24, palette->text,
+        view, view->container, &today_value_40, palette->text,
         TODAY_COL_CENTER, TODAY_TEMPERATURE_WIDTH, TODAY_BASELINE_VALUE, "--");
     view->value_wind = today_create_fixed_label(
-        view, view->container, &today_value_17, palette->text,
+        view, view->container, &today_value_21, palette->text,
         TODAY_COL_RIGHT, TODAY_WIND_WIDTH, TODAY_BASELINE_VALUE, "--");
     if (view->date == NULL || view->lunar == NULL || view->clock == NULL
         || view->seconds == NULL || view->weather_icon == NULL

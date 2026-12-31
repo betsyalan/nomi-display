@@ -9,26 +9,25 @@ GLYPH_FILE = FONT_DIR / "today_glyphs.txt"
 ASSET_SOURCES = tuple(sorted((TODAY / "src").glob("*.c")))
 
 NOTO_SHA = "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
-WEATHER_SHA = "176bda6661f213dde47c2114d76e476ec8ca9aae07dd54f9550d2d28fe02b4fd"
 
 FONT_SYMBOLS = {
     "today_clock_98": set("0123456789:-"),
     "today_seconds_26": set("0123456789:"),
-    "today_value_24": set("0123456789°CF.-"),
-    "today_value_19": set("0123456789%.-"),
-    "today_value_17": set("0123456789°CFkmhp/ .-"),
+    "today_value_40": set("0123456789°CF.-"),
+    "today_value_24": set("0123456789%.-"),
+    "today_value_21": set("0123456789°CFkmhp/ .-"),
 }
-SMALL_FONTS = ("today_small_14", "today_small_12")
+SMALL_FONTS = ("today_small_22", "today_small_20", "today_small_16")
 # Noto Sans SC has kerning pairs for these subsets (they contain Latin letters
 # such as "C"); lv_font_conv must keep them instead of emitting NULL.
 KERNED_FONTS = {
-    "today_value_24", "today_value_17", "today_small_14", "today_small_12",
+    "today_value_40", "today_value_21",
+    "today_small_22", "today_small_20", "today_small_16",
 }
-ICON_FONT = "today_weather_28"
-ICON_CODEPOINTS = {
-    0xF00D, 0xF002, 0xF013, 0xF041, 0xF019, 0xF01A, 0xF01B,
-    0xF0B5, 0xF014, 0xF0B6, 0xF021, 0xF01E, 0xF07B,
-}
+STALE_FONTS = (
+    "today_small_14", "today_small_12", "today_value_19", "today_value_17",
+    "today_value_32", "today_weather_28",
+)
 
 
 def load_glyphs():
@@ -61,30 +60,26 @@ class TodayAssetTests(unittest.TestCase):
                 f"today_glyphs.txt: {''.join(missing_chars)}")
 
         license_noto = FONT_DIR / "OFL-NotoSansSC.txt"
-        license_weather = FONT_DIR / "OFL-WeatherIcons.txt"
         readme = FONT_DIR / "README.md"
-        for path in (license_noto, license_weather, readme):
+        for path in (license_noto, readme):
             self.assertTrue(path.exists(), f"missing {path}")
         self.assertIn("SIL OPEN FONT LICENSE",
                       license_noto.read_text(encoding="utf-8"))
-        self.assertIn("SIL OPEN FONT LICENSE",
-                      license_weather.read_text(encoding="utf-8"))
+        self.assertFalse((FONT_DIR / "OFL-WeatherIcons.txt").exists(),
+                         "Weather Icons license should be removed with its font")
         readme_text = readme.read_text(encoding="utf-8")
         self.assertIn("Noto Sans SC", readme_text)
-        self.assertIn("Weather Icons", readme_text)
         self.assertIn("OFL", readme_text)
         self.assertIn(NOTO_SHA, readme_text)
-        self.assertIn(WEATHER_SHA, readme_text)
 
         generator = ROOT / "scripts" / "tools" / "generate_today_assets.py"
         self.assertTrue(generator.exists(), f"missing {generator}")
         generator_text = generator.read_text(encoding="utf-8")
         self.assertIn(NOTO_SHA, generator_text)
-        self.assertIn(WEATHER_SHA, generator_text)
         self.assertIn("lv_font_conv@1.5.3", generator_text)
         self.assertIn("--no-compress", generator_text)
 
-        for name in list(FONT_SYMBOLS) + list(SMALL_FONTS) + [ICON_FONT]:
+        for name in list(FONT_SYMBOLS) + list(SMALL_FONTS):
             path = FONT_DIR / f"{name}.c"
             self.assertTrue(path.exists(), f"missing font {path}")
             text = path.read_text(encoding="utf-8")
@@ -113,10 +108,10 @@ class TodayAssetTests(unittest.TestCase):
                                  f"{name} missing codepoints: {sorted(missing)}")
                 self.assertNotIn("--no-kerning", text)
                 self.assertNotIn(".kern_dsc = NULL", text)
-            else:
-                self.assertTrue(ICON_CODEPOINTS <= found,
-                                f"{name} missing {ICON_CODEPOINTS - found}")
-                self.assertIn(".kern_dsc = NULL", text)
+
+        for name in STALE_FONTS:
+            self.assertFalse((FONT_DIR / f"{name}.c").exists(),
+                             f"stale font file: {name}.c")
 
 
 if __name__ == "__main__":
