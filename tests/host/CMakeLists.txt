@@ -24,7 +24,9 @@ function(nomi_add_host_test name)
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_time/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_time/private_include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_net/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_net/private_include)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_net/private_include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_weather/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_weather/private_include)
   target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -UNDEBUG)
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
@@ -223,3 +225,8 @@ nomi_add_host_test(test_core_net_http
   ../../components/core_net/src/net_validate.c
   ../../components/core_net/src/net_service.c
   ../../components/core_net/src/net_http.c)
+nomi_add_host_test(test_core_weather_parse
+  test_core_weather_parse.c
+  ../../components/cjson/cJSON.c
+  ../../components/core_weather/src/weather_parse.c
+  ../../components/core_weather/src/weather_cache.c)

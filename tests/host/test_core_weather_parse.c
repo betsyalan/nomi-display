@@ -1,0 +1,277 @@
+#include <math.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "nomi/weather_cache.h"
+#include "nomi/weather_internal.h"
+#include "nomi/weather_parse.h"
+#include "nomi/storage_internal.h"
+#include "test_support.h"
+#include "weather_fixtures.h"
+
+static int test_condition_and_provider_strings(void)
+{
+    static const struct {
+        core_weather_cond_t value;
+        const char *text;
+    } conditions[] = {
+        {CORE_WEATHER_COND_UNKNOWN, "unknown"},
+        {CORE_WEATHER_COND_CLEAR, "clear"},
+        {CORE_WEATHER_COND_PARTLY_CLOUDY, "partly_cloudy"},
+        {CORE_WEATHER_COND_CLOUDY, "cloudy"},
+        {CORE_WEATHER_COND_OVERCAST, "overcast"},
+        {CORE_WEATHER_COND_RAIN, "rain"},
+        {CORE_WEATHER_COND_SHOWER, "shower"},
+        {CORE_WEATHER_COND_SNOW, "snow"},
+        {CORE_WEATHER_COND_SLEET, "sleet"},
+        {CORE_WEATHER_COND_FOG, "fog"},
+        {CORE_WEATHER_COND_HAZE, "haze"},
+        {CORE_WEATHER_COND_WINDY, "windy"},
+        {CORE_WEATHER_COND_THUNDERSTORM, "thunderstorm"},
+    };
+    for (size_t i = 0; i < sizeof conditions / sizeof conditions[0]; ++i) {
+        TEST_ASSERT(strcmp(weather_condition_to_string(conditions[i].value),
+                           conditions[i].text) == 0);
+        core_weather_cond_t parsed = CORE_WEATHER_COND_UNKNOWN;
+        TEST_ASSERT(weather_condition_from_string(conditions[i].text, &parsed));
+        TEST_ASSERT(parsed == conditions[i].value);
+    }
+    TEST_ASSERT(weather_condition_to_string((core_weather_cond_t)99) == NULL);
+    TEST_ASSERT(!weather_condition_from_string("bogus", NULL));
+    TEST_ASSERT(strcmp(weather_provider_to_string(CORE_WEATHER_PROVIDER_TENCENT),
+                       "tencent") == 0);
+    TEST_ASSERT(strcmp(weather_provider_to_string(CORE_WEATHER_PROVIDER_OPEN_METEO),
+                       "open_meteo") == 0);
+    TEST_ASSERT(weather_provider_to_string(CORE_WEATHER_PROVIDER_NONE) == NULL);
+    core_weather_provider_t provider = CORE_WEATHER_PROVIDER_NONE;
+    TEST_ASSERT(weather_provider_from_string("open_meteo", &provider));
+    TEST_ASSERT(provider == CORE_WEATHER_PROVIDER_OPEN_METEO);
+    TEST_ASSERT(!weather_provider_from_string("auto", &provider));
+    return 0;
+}
+
+static int test_wmo_and_tencent_description_mapping(void)
+{
+    TEST_ASSERT(weather_condition_from_wmo(0) == CORE_WEATHER_COND_CLEAR);
+    TEST_ASSERT(weather_condition_from_wmo(1) == CORE_WEATHER_COND_PARTLY_CLOUDY);
+    TEST_ASSERT(weather_condition_from_wmo(2) == CORE_WEATHER_COND_PARTLY_CLOUDY);
+    TEST_ASSERT(weather_condition_from_wmo(3) == CORE_WEATHER_COND_OVERCAST);
+    TEST_ASSERT(weather_condition_from_wmo(45) == CORE_WEATHER_COND_FOG);
+    TEST_ASSERT(weather_condition_from_wmo(48) == CORE_WEATHER_COND_FOG);
+    TEST_ASSERT(weather_condition_from_wmo(51) == CORE_WEATHER_COND_RAIN);
+    TEST_ASSERT(weather_condition_from_wmo(55) == CORE_WEATHER_COND_RAIN);
+    TEST_ASSERT(weather_condition_from_wmo(56) == CORE_WEATHER_COND_SLEET);
+    TEST_ASSERT(weather_condition_from_wmo(61) == CORE_WEATHER_COND_RAIN);
+    TEST_ASSERT(weather_condition_from_wmo(66) == CORE_WEATHER_COND_SLEET);
+    TEST_ASSERT(weather_condition_from_wmo(71) == CORE_WEATHER_COND_SNOW);
+    TEST_ASSERT(weather_condition_from_wmo(77) == CORE_WEATHER_COND_SNOW);
+    TEST_ASSERT(weather_condition_from_wmo(80) == CORE_WEATHER_COND_SHOWER);
+    TEST_ASSERT(weather_condition_from_wmo(85) == CORE_WEATHER_COND_SNOW);
+    TEST_ASSERT(weather_condition_from_wmo(95) == CORE_WEATHER_COND_THUNDERSTORM);
+    TEST_ASSERT(weather_condition_from_wmo(99) == CORE_WEATHER_COND_THUNDERSTORM);
+    TEST_ASSERT(weather_condition_from_wmo(42) == CORE_WEATHER_COND_UNKNOWN);
+    TEST_ASSERT(weather_condition_from_tencent("晴") == CORE_WEATHER_COND_CLEAR);
+    TEST_ASSERT(weather_condition_from_tencent("多云") == CORE_WEATHER_COND_PARTLY_CLOUDY);
+    TEST_ASSERT(weather_condition_from_tencent("晴间多云") == CORE_WEATHER_COND_PARTLY_CLOUDY);
+    TEST_ASSERT(weather_condition_from_tencent("阴") == CORE_WEATHER_COND_OVERCAST);
+    TEST_ASSERT(weather_condition_from_tencent("阵雨") == CORE_WEATHER_COND_SHOWER);
+    TEST_ASSERT(weather_condition_from_tencent("大雨") == CORE_WEATHER_COND_RAIN);
+    TEST_ASSERT(weather_condition_from_tencent("雨夹雪") == CORE_WEATHER_COND_SLEET);
+    TEST_ASSERT(weather_condition_from_tencent("大雪") == CORE_WEATHER_COND_SNOW);
+    TEST_ASSERT(weather_condition_from_tencent("浓雾") == CORE_WEATHER_COND_FOG);
+    TEST_ASSERT(weather_condition_from_tencent("扬沙") == CORE_WEATHER_COND_HAZE);
+    TEST_ASSERT(weather_condition_from_tencent("雷阵雨") == CORE_WEATHER_COND_THUNDERSTORM);
+    TEST_ASSERT(weather_condition_from_tencent("冰雹") == CORE_WEATHER_COND_THUNDERSTORM);
+    TEST_ASSERT(weather_condition_from_tencent("大风") == CORE_WEATHER_COND_WINDY);
+    TEST_ASSERT(weather_condition_from_tencent("未知") == CORE_WEATHER_COND_UNKNOWN);
+    return 0;
+}
+
+static int test_open_meteo_parse(void)
+{
+    weather_observation_t obs = {0};
+    TEST_ASSERT(weather_parse_open_meteo((const uint8_t *)WEATHER_OPEN_METEO_OK,
+                                         strlen(WEATHER_OPEN_METEO_OK), &obs)
+                == ESP_OK);
+    TEST_ASSERT(obs.condition == CORE_WEATHER_COND_OVERCAST);
+    TEST_ASSERT(obs.provider_condition_code == 3);
+    TEST_ASSERT(obs.temperature_c == 7.2f && obs.temp_min_c == 3.7f
+                && obs.temp_max_c == 12.2f);
+    TEST_ASSERT(obs.humidity_pct == 83 && obs.wind_speed_kmh == 17.8f
+                && obs.wind_direction_deg == 336);
+    TEST_ASSERT(obs.observed_at == EPOCH_2026_12_31_18_15_LOCAL);
+
+    obs = (weather_observation_t){0};
+    TEST_ASSERT(weather_parse_open_meteo((const uint8_t *)WEATHER_OPEN_METEO_MINIMAL,
+                                         strlen(WEATHER_OPEN_METEO_MINIMAL), &obs)
+                == ESP_OK);
+    TEST_ASSERT(isnan(obs.temp_min_c) && isnan(obs.temp_max_c));
+    TEST_ASSERT(!obs.has_humidity && obs.humidity_pct == 0);
+    TEST_ASSERT(!obs.has_wind_speed && obs.wind_speed_kmh == 0.0f);
+    TEST_ASSERT(!obs.has_wind_direction && obs.wind_direction_deg == 0xFFFF);
+    TEST_ASSERT(obs.observed_at == 0);
+
+    TEST_ASSERT(weather_parse_open_meteo(NULL, 0, &obs) == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(weather_parse_open_meteo((const uint8_t *)"{}", 2, &obs)
+                == ESP_ERR_NOMI_VALIDATION);
+    const char *bad = "{\"current\":{\"temperature_2m\":999,"
+                      "\"weather_code\":3}}";
+    TEST_ASSERT(weather_parse_open_meteo((const uint8_t *)bad, strlen(bad), &obs)
+                == ESP_ERR_NOMI_VALIDATION);
+    const char *unknown = "{\"current\":{\"temperature_2m\":7.2,"
+                          "\"weather_code\":42}}";
+    TEST_ASSERT(weather_parse_open_meteo((const uint8_t *)unknown, strlen(unknown), &obs)
+                == ESP_OK);
+    TEST_ASSERT(obs.condition == CORE_WEATHER_COND_UNKNOWN
+                && obs.provider_condition_code == 42);
+    return 0;
+}
+
+static int test_tencent_parse(void)
+{
+    weather_observation_t obs = {0};
+    TEST_ASSERT(weather_parse_tencent((const uint8_t *)WEATHER_TENCENT_OK,
+                                      strlen(WEATHER_TENCENT_OK), &obs) == ESP_OK);
+    TEST_ASSERT(obs.condition == CORE_WEATHER_COND_OVERCAST);
+    TEST_ASSERT(obs.provider_condition_code == 2);
+    TEST_ASSERT(obs.temperature_c == 7.0f && obs.temp_min_c == 6.0f
+                && obs.temp_max_c == 12.0f);
+    TEST_ASSERT(obs.humidity_pct == 75 && obs.wind_speed_kmh == 24.0f
+                && obs.wind_direction_deg == 180);
+    TEST_ASSERT(obs.observed_at == EPOCH_2026_12_31_18_00_LOCAL);
+    const char *bad_status = "{\"status\":500,\"data\":{}}";
+    TEST_ASSERT(weather_parse_tencent((const uint8_t *)bad_status, strlen(bad_status),
+                                      &obs) == ESP_ERR_NOMI_VALIDATION);
+    const char *missing = "{\"status\":200,\"data\":{\"observe\":{}}}";
+    TEST_ASSERT(weather_parse_tencent((const uint8_t *)missing, strlen(missing),
+                                      &obs) == ESP_ERR_NOMI_VALIDATION);
+    return 0;
+}
+
+static int test_geocode_parse(void)
+{
+    char province[32] = {0};
+    char city[32] = {0};
+    TEST_ASSERT(weather_parse_geocode((const uint8_t *)WEATHER_GEOCODE_OK,
+                                      strlen(WEATHER_GEOCODE_OK), province,
+                                      sizeof province, city, sizeof city) == ESP_OK);
+    TEST_ASSERT(strcmp(province, "测试省") == 0 && strcmp(city, "测试市") == 0);
+    TEST_ASSERT(weather_parse_geocode((const uint8_t *)WEATHER_GEOCODE_CITY_FALLBACK,
+                                      strlen(WEATHER_GEOCODE_CITY_FALLBACK), province,
+                                      sizeof province, city, sizeof city) == ESP_OK);
+    TEST_ASSERT(strcmp(city, "测试区") == 0);
+    TEST_ASSERT(weather_parse_geocode((const uint8_t *)WEATHER_GEOCODE_PROVINCE_FALLBACK,
+                                      strlen(WEATHER_GEOCODE_PROVINCE_FALLBACK), province,
+                                      sizeof province, city, sizeof city) == ESP_OK);
+    TEST_ASSERT(strcmp(province, "测试市") == 0 && strcmp(city, "测试市") == 0);
+    TEST_ASSERT(weather_parse_geocode((const uint8_t *)WEATHER_GEOCODE_EMPTY,
+                                      strlen(WEATHER_GEOCODE_EMPTY), province,
+                                      sizeof province, city, sizeof city)
+                == ESP_ERR_NOMI_VALIDATION);
+    return 0;
+}
+
+static int test_cache_codec(void)
+{
+    core_weather_cache_t cache = {0};
+    TEST_ASSERT(weather_cache_decode((const uint8_t *)WEATHER_CACHE_OK,
+                                     strlen(WEATHER_CACHE_OK), &cache) == ESP_OK);
+    TEST_ASSERT(cache.provider == CORE_WEATHER_PROVIDER_TENCENT);
+    TEST_ASSERT(cache.condition == CORE_WEATHER_COND_CLOUDY);
+    TEST_ASSERT(cache.provider_condition_code == 101);
+    TEST_ASSERT(cache.latitude == 31.2304 && cache.longitude == 121.4737);
+    TEST_ASSERT(strcmp(cache.location_name, "测试市") == 0);
+    TEST_ASSERT(cache.fetched_at == 1767225600 && cache.valid_until == 1767227400);
+    TEST_ASSERT(cache.has_temp_min && cache.temp_min_c == 18.0f);
+    TEST_ASSERT(cache.has_humidity && cache.humidity_pct == 65);
+    TEST_ASSERT(cache.has_wind_direction && cache.wind_direction_deg == 90);
+
+    uint8_t out[CORE_WEATHER_CACHE_MAX];
+    size_t len = 0;
+    TEST_ASSERT(weather_cache_encode(&cache, out, sizeof out, &len) == ESP_OK);
+    TEST_ASSERT(len > 0 && len <= CORE_STORAGE_WEATHER_CACHE_MAX);
+    TEST_ASSERT(weather_cache_validate(out, len, NULL) == ESP_OK);
+    core_weather_cache_t decoded = {0};
+    TEST_ASSERT(weather_cache_decode(out, len, &decoded) == ESP_OK);
+    TEST_ASSERT(decoded.provider == cache.provider
+                && decoded.condition == cache.condition
+                && strcmp(decoded.location_name, cache.location_name) == 0);
+    TEST_ASSERT(decoded.temperature_c == cache.temperature_c
+                && decoded.temp_max_c == cache.temp_max_c);
+
+    core_weather_cache_t minimal = {0};
+    minimal.provider = CORE_WEATHER_PROVIDER_OPEN_METEO;
+    minimal.condition = CORE_WEATHER_COND_CLEAR;
+    minimal.provider_condition_code = -1;
+    minimal.latitude = -1.0;
+    minimal.longitude = 2.0;
+    minimal.fetched_at = 10;
+    minimal.valid_until = 20;
+    minimal.temperature_c = 0.0f;
+    TEST_ASSERT(weather_cache_encode(&minimal, out, sizeof out, &len) == ESP_OK);
+    TEST_ASSERT(strstr((const char *)out, "\"humidity_pct\"") == NULL);
+    TEST_ASSERT(strstr((const char *)out, "\"wind_direction_deg\"") == NULL);
+    TEST_ASSERT(strstr((const char *)out, "\"provider_condition_code\":-1") != NULL);
+    TEST_ASSERT(weather_cache_decode(out, len, &decoded) == ESP_OK);
+    TEST_ASSERT(!decoded.has_humidity && !decoded.has_wind_direction
+                && decoded.provider_condition_code == -1);
+
+    const char *bad_version =
+        "{\"format\":\"nomi.weather-cache\",\"format_version\":2}";
+    TEST_ASSERT(weather_cache_decode((const uint8_t *)bad_version,
+                                     strlen(bad_version), &cache)
+                == ESP_ERR_NOMI_VALIDATION);
+    const char *bad_condition =
+        "{\"format\":\"nomi.weather-cache\",\"format_version\":1,"
+        "\"provider\":\"tencent\",\"location\":{\"latitude\":0,\"longitude\":0},"
+        "\"fetched_at\":1,\"valid_until\":2,\"condition\":\"bogus\","
+        "\"provider_condition_code\":1,\"temperature_c\":1}";
+    TEST_ASSERT(weather_cache_decode((const uint8_t *)bad_condition,
+                                     strlen(bad_condition), &cache)
+                == ESP_ERR_NOMI_VALIDATION);
+    char long_name[512];
+    (void)snprintf(long_name, sizeof long_name,
+                   "{\"format\":\"nomi.weather-cache\",\"format_version\":1,"
+                   "\"provider\":\"tencent\",\"location\":{\"latitude\":0,"
+                   "\"longitude\":0,\"name\":\"");
+    size_t base = strlen(long_name);
+    memset(long_name + base, 'a', 64);
+    (void)snprintf(long_name + base + 64, sizeof long_name - base - 64,
+                   "\"},\"fetched_at\":1,\"valid_until\":2,"
+                   "\"condition\":\"clear\",\"provider_condition_code\":1,"
+                   "\"temperature_c\":1}");
+    TEST_ASSERT(weather_cache_decode((const uint8_t *)long_name, strlen(long_name),
+                                     &cache) == ESP_ERR_NOMI_VALIDATION);
+    return 0;
+}
+
+int main(void)
+{
+    struct {
+        const char *name;
+        int (*run)(void);
+    } tests[] = {
+        {"test_condition_and_provider_strings",
+         test_condition_and_provider_strings},
+        {"test_wmo_and_tencent_description_mapping",
+         test_wmo_and_tencent_description_mapping},
+        {"test_open_meteo_parse", test_open_meteo_parse},
+        {"test_tencent_parse", test_tencent_parse},
+        {"test_geocode_parse", test_geocode_parse},
+        {"test_cache_codec", test_cache_codec},
+    };
+    size_t failed = 0;
+    for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {
+        if (tests[i].run() != 0) {
+            fprintf(stderr, "FAIL: %s\n", tests[i].name);
+            failed += 1;
+        }
+    }
+    if (failed != 0) {
+        return 1;
+    }
+    printf("OK: test_core_weather_parse\n");
+    return 0;
+}
