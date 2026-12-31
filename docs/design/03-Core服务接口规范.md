@@ -397,12 +397,13 @@ esp_err_t core_config_core_patch(uint32_t schema_version,
 
 **实现口径（2026-12-31 主机层）**
 
-- `core_config_configure` 校验 NVS 后端（`get_blob`/`set_blob`/`commit`）后清空旧 APP/listener 并加载核心 blob；blob 缺失、JSON/外层格式无效、NVS 读取错误或缓冲不足均回默认值/generation=0 并返回 `ESP_OK`；`format_version > 1` 或 `schema_version > 1` 时有效值取可识别字段/默认、`read_only=true`，原 blob 保留；非法配置返回 `VALIDATION` 且不覆盖先前状态；内存分配失败返回 `ESP_ERR_NO_MEM`。
+- `core_config_configure` 校验 NVS 后端（`get_blob`/`set_blob`/`commit`）后清空旧 APP/listener 并加载核心 blob；blob 缺失、JSON/外层格式无效、NVS 读取错误或缓冲不足均回默认值/generation=0 并返回 `ESP_OK`；`format_version > 1` 或 `schema_version > 1` 时有效值取可识别字段/默认、`read_only=true`，原 blob 保留；高版本识别先于后续 header 的严格校验：`format_version > 1` 时允许缺少/改变 `schema_version`/`generation`/`app_id`，只要 `format` 匹配即仍按只读保留；v1 的高 `schema_version` 可缺少 `generation`，但 APP `app_id` 仍需匹配。非法配置返回 `VALIDATION` 且不覆盖先前状态；内存分配失败返回 `ESP_ERR_NO_MEM`。
 - 核心 schema v1 为 9 字段（§5.2）；`core_config_core_schema` 返回静态表，可用 `core_config_validate_settings(..., 32, false)` 校验。`core_config_add_listener` 追加（重新 configure 清空），无 listener 槽位上限但分配失败返回 `ESP_ERR_NO_MEM`。
 - 读取错误优先级：未配置 `NOT_READY` → 参数/类型/格式 `VALIDATION` → 未知 key/未注册 APP/核心可选未设置 `NOT_FOUND`；字符串/enum 容量不足 `BUFFER_TOO_SMALL` 写回所需长度。App schema 版本 getter 返回注册的 Descriptor 版本；旧文件 schema 版本只影响加载/迁移，不影响 getter。
 - APP 注册：`core_config` 未配置或 `core_storage` 未配置返回 `NOT_READY` 且不留下 APP 状态；非法 app_id/版本/APP schema（`require_defaults=true`）/重复注册返回 `VALIDATION`。注册通过 `core_storage` 内部受管文件辅助加载；缺失/损坏/旧 schema/高版本只读按 05 DATA-08；NVS/文件 I/O 错误（非 `NOT_READY`）回默认值并注册成功；高版本格式/schema 文件只读且后续 patch `SCHEMA_VERSION`。
 - patch 顺序：目标/版本/只读 → expected generation → 校验（重复 id、类型/范围/枚举/长度、跨字段最终状态）→ 复制当前值并应用 → 序列化（大小上限）→ 持久化 → 成功才替换快照/递增 generation/调用 listener。`result` 必须非 NULL；目标存在时失败也会返回当前 generation/schema_version；空 patch 按第 8 条返回当前值。
 - 主机层不实现锁/并发保护；配置引擎使用堆内存保存快照、APP 表和字符串（受上面大小/数量上限约束），FreeRTOS 串行化、真实 NVS/FATFS 与目标断电测试归 2d/后续计划。
+- 高版本识别只覆盖读取上限内的数据（核心 blob ≤8 KiB、APP 文件 ≤16 KiB）；超过上限的 blob/文件按大小限制回退为默认且可写。2d 目标后端/更高层必须在写入前识别超限的高版本文件，禁止覆盖（记录为 2026-12-31 计划评审裁决）。
 
 ### 5.5 核心设置值生效
 

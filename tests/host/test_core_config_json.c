@@ -429,6 +429,63 @@ static int test_empty_schema_encodes_empty_values(void)
     return 0;
 }
 
+static int test_decode_future_version_minimal_headers(void)
+{
+    core_config_setting_t settings[5];
+    make_settings(settings);
+    core_config_doc_t doc;
+    const char *core_future =
+        "{\"format\":\"nomi.core-config\",\"format_version\":2}";
+    TEST_ASSERT(core_config_json_decode_core((const uint8_t *)core_future,
+                                             strlen(core_future), settings, 5, 1,
+                                             &doc) == ESP_OK);
+    TEST_ASSERT(doc.read_only && doc.generation == 0);
+    TEST_ASSERT(strcmp(doc.values[4].s, "zh-CN") == 0);
+    core_config_doc_free(&doc);
+    const char *core_future_values =
+        "{\"format\":\"nomi.core-config\",\"format_version\":2,"
+        "\"values\":{\"language\":\"en-US\"}}";
+    TEST_ASSERT(core_config_json_decode_core((const uint8_t *)core_future_values,
+                                             strlen(core_future_values), settings, 5, 1,
+                                             &doc) == ESP_OK);
+    TEST_ASSERT(doc.read_only && strcmp(doc.values[4].s, "en-US") == 0);
+    core_config_doc_free(&doc);
+    const char *core_future_schema =
+        "{\"format\":\"nomi.core-config\",\"format_version\":1,"
+        "\"schema_version\":2}";
+    TEST_ASSERT(core_config_json_decode_core((const uint8_t *)core_future_schema,
+                                             strlen(core_future_schema), settings, 5, 1,
+                                             &doc) == ESP_OK);
+    TEST_ASSERT(doc.read_only && doc.generation == 0);
+    core_config_doc_free(&doc);
+
+    const char *app_future =
+        "{\"format\":\"nomi.app-config\",\"format_version\":2}";
+    TEST_ASSERT(core_config_json_decode_app((const uint8_t *)app_future,
+                                            strlen(app_future), "today", settings, 5, 2,
+                                            &doc) == ESP_OK);
+    TEST_ASSERT(doc.read_only && doc.generation == 0);
+    TEST_ASSERT(strcmp(doc.values[4].s, "zh-CN") == 0);
+    core_config_doc_free(&doc);
+    const char *app_future_values =
+        "{\"format\":\"nomi.app-config\",\"format_version\":2,"
+        "\"values\":{\"language\":\"en-US\"}}";
+    TEST_ASSERT(core_config_json_decode_app((const uint8_t *)app_future_values,
+                                            strlen(app_future_values), "today", settings,
+                                            5, 2, &doc) == ESP_OK);
+    TEST_ASSERT(doc.read_only && strcmp(doc.values[4].s, "en-US") == 0);
+    core_config_doc_free(&doc);
+    const char *app_future_schema =
+        "{\"format\":\"nomi.app-config\",\"format_version\":1,\"app_id\":\"today\","
+        "\"schema_version\":3}";
+    TEST_ASSERT(core_config_json_decode_app((const uint8_t *)app_future_schema,
+                                            strlen(app_future_schema), "today", settings,
+                                            5, 2, &doc) == ESP_OK);
+    TEST_ASSERT(doc.read_only && doc.generation == 0);
+    core_config_doc_free(&doc);
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -451,6 +508,8 @@ int main(void)
          test_size_limits_buffer_and_oversized_documents},
         {"test_empty_schema_encodes_empty_values",
          test_empty_schema_encodes_empty_values},
+        {"test_decode_future_version_minimal_headers",
+         test_decode_future_version_minimal_headers},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof tests / sizeof tests[0]; ++i) {

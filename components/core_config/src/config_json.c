@@ -415,16 +415,35 @@ static esp_err_t decode_document(const uint8_t *data, size_t len, const char *fo
     uint32_t generation = 0;
     if (!cJSON_IsString(format_item) || format_item->valuestring == NULL
         || strcmp(format_item->valuestring, format) != 0
-        || !json_u32(format_version_item, 1, &format_version)
-        || !json_u32(schema_version_item, 1, &schema_version)
-        || !json_u32(generation_item, 0, &generation)
-        || (app_id != NULL
-            && (!cJSON_IsString(app_id_item) || app_id_item->valuestring == NULL
-                || strcmp(app_id_item->valuestring, app_id) != 0))) {
+        || !json_u32(format_version_item, 1, &format_version)) {
         cJSON_Delete(root);
         return ESP_ERR_NOMI_VALIDATION;
     }
-    bool read_only = format_version > 1 || schema_version > supported_schema_version;
+    bool future_format = format_version > 1;
+    bool future_schema = false;
+    if (!json_u32(schema_version_item, 1, &schema_version)) {
+        if (!future_format) {
+            cJSON_Delete(root);
+            return ESP_ERR_NOMI_VALIDATION;
+        }
+        schema_version = 0;
+    } else if (!future_format && schema_version > supported_schema_version) {
+        future_schema = true;
+    }
+    bool read_only = future_format || future_schema;
+    if (!json_u32(generation_item, 0, &generation)) {
+        if (!read_only) {
+            cJSON_Delete(root);
+            return ESP_ERR_NOMI_VALIDATION;
+        }
+        generation = 0;
+    }
+    if (app_id != NULL && !future_format
+        && (!cJSON_IsString(app_id_item) || app_id_item->valuestring == NULL
+            || strcmp(app_id_item->valuestring, app_id) != 0)) {
+        cJSON_Delete(root);
+        return ESP_ERR_NOMI_VALIDATION;
+    }
     if (!read_only && !cJSON_IsObject(values_item)) {
         cJSON_Delete(root);
         return ESP_ERR_NOMI_VALIDATION;

@@ -988,6 +988,53 @@ static int test_app_getter_buffers_and_generation_overflow(void)
     return 0;
 }
 
+static int test_future_version_minimal_headers_are_read_only(void)
+{
+    const char *core_future =
+        "{\"format\":\"nomi.core-config\",\"format_version\":2}";
+    TEST_ASSERT(fixture_seed_and_configure(core_future) == 0);
+    core_config_value_t en_us = {.id = "language", .type = CORE_CFG_TYPE_ENUM,
+                                 .s = "en-US"};
+    core_config_patch_result_t result = {0};
+    TEST_ASSERT(core_config_core_patch(1, false, 0, &en_us, 1, &result)
+                == ESP_ERR_NOMI_SCHEMA_VERSION);
+    TEST_ASSERT(fake_nvs_equal(&nvs, "nomi_cfg", "core", core_future,
+                               strlen(core_future)));
+    const char *core_future_schema =
+        "{\"format\":\"nomi.core-config\",\"format_version\":1,"
+        "\"schema_version\":2}";
+    TEST_ASSERT(fixture_seed_and_configure(core_future_schema) == 0);
+    TEST_ASSERT(core_config_core_patch(1, false, 0, &en_us, 1, &result)
+                == ESP_ERR_NOMI_SCHEMA_VERSION);
+    TEST_ASSERT(fake_nvs_equal(&nvs, "nomi_cfg", "core", core_future_schema,
+                               strlen(core_future_schema)));
+
+    TEST_ASSERT(fixture_reset() == 0);
+    make_app_settings();
+    const char *path = "/data/apps/today/config.json";
+    const char *app_future =
+        "{\"format\":\"nomi.app-config\",\"format_version\":2}";
+    TEST_ASSERT(fake_storage_seed(&fake, path, app_future, strlen(app_future)));
+    TEST_ASSERT(core_config_register_app("today", 2, app_settings, 5) == ESP_OK);
+    TEST_ASSERT(core_config_app_patch("today", 2, false, 0, &en_us, 1, &result)
+                == ESP_ERR_NOMI_SCHEMA_VERSION);
+    TEST_ASSERT(fake_storage_equal(&fake, path, app_future, strlen(app_future)));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.corrupt"));
+    const char *app_future_schema =
+        "{\"format\":\"nomi.app-config\",\"format_version\":1,\"app_id\":\"today\","
+        "\"schema_version\":3}";
+    TEST_ASSERT(fixture_reset() == 0);
+    TEST_ASSERT(fake_storage_seed(&fake, path, app_future_schema,
+                                  strlen(app_future_schema)));
+    TEST_ASSERT(core_config_register_app("today", 2, app_settings, 5) == ESP_OK);
+    TEST_ASSERT(core_config_app_patch("today", 2, false, 0, &en_us, 1, &result)
+                == ESP_ERR_NOMI_SCHEMA_VERSION);
+    TEST_ASSERT(fake_storage_equal(&fake, path, app_future_schema,
+                                   strlen(app_future_schema)));
+    TEST_ASSERT(fake_storage_absent(&fake, "/data/apps/today/config.json.corrupt"));
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -1024,6 +1071,8 @@ int main(void)
          test_app_values_quota_and_empty_schema},
         {"test_app_getter_buffers_and_generation_overflow",
          test_app_getter_buffers_and_generation_overflow},
+        {"test_future_version_minimal_headers_are_read_only",
+         test_future_version_minimal_headers_are_read_only},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof tests / sizeof tests[0]; ++i) {

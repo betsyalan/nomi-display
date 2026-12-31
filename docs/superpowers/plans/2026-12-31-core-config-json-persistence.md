@@ -1,6 +1,7 @@
 # core_config 注册、读取、patch 与 JSON/NVS 持久化 Implementation Plan
 
 > 评审/执行状态：已获用户确认（2026-12-31），按 `executing-plans` 本地内联执行并完成实现与主机验证（2026-12-31）；最终 whole-branch review 与合并结果见提交历史/最终验证报告。
+> 最终评审（2026-12-31）：With fixes — 0 Critical / 1 Important / 8 Minor。Important 已修复：读取时先识别 `format_version`/`schema_version`，高版本即使后续 header 缺省或形状改变仍按只读保留，绝不落入可写默认状态后被 patch 覆盖；新增核心/APP/codec RED→GREEN 回归。8 项 Minor 延后并记录于最终报告；主机层高版本识别受 8 KiB/16 KiB 读取上限限制，2d 目标后端/更高层须在写入前识别超限高版本文件，禁止覆盖。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；计划确认后才执行。
 
 **Goal:** 在主机可测层实现 03 §5 的 `core_config` 核心/APP 配置读取、APP schema 注册、带版本与 generation 的 patch、Core listener、JSON 编解码与 NVS/受管文件持久化；JSON 库采用用户于 2026-12-31 确认的 cJSON。
