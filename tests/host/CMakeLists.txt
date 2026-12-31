@@ -209,3 +209,9 @@ nomi_add_host_test(test_core_net_service
   fake_net_port.c
   ../../components/core_net/src/net_validate.c
   ../../components/core_net/src/net_service.c)
+nomi_add_host_test(test_core_net_http
+  test_core_net_http.c
+  fake_net_port.c
+  ../../components/core_net/src/net_validate.c
+  ../../components/core_net/src/net_service.c
+  ../../components/core_net/src/net_http.c)

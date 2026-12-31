@@ -56,7 +56,8 @@ esp_err_t core_net_service_init(const core_net_port_t *port,
     if (port == NULL || port->set_credentials == NULL
         || port->clear_credentials == NULL || port->connect == NULL
         || port->schedule_retry == NULL || port->cancel_retry == NULL
-        || port->lock == NULL || port->unlock == NULL) {
+        || port->lock == NULL || port->unlock == NULL
+        || port->http_get == NULL) {
         return ESP_ERR_NOMI_VALIDATION;
     }
     if (s_net.initialized) {
@@ -304,4 +305,24 @@ esp_err_t core_net_get_status(core_net_status_t *out)
                    s_net.ip_address);
     s_net.port.unlock(s_net.port.ctx);
     return ESP_OK;
+}
+
+esp_err_t core_net_service_http_get(core_net_http_get_t *io)
+{
+    if (io == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    if (!s_net.initialized) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    s_net.port.lock(s_net.port.ctx);
+    bool ready = s_net.ip_ready && s_net.state == CORE_NET_WIFI_GOT_IP;
+    core_net_port_t port = s_net.port;
+    s_net.port.unlock(s_net.port.ctx);
+    if (!ready) {
+        return ESP_ERR_NOMI_UNAVAILABLE;
+    }
+    io->response_len = 0;
+    io->http_status = 0;
+    return port.http_get(port.ctx, io);
 }

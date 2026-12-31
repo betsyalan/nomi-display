@@ -37,6 +37,7 @@ typedef struct {
     void (*cancel_retry)(void *ctx);
     void (*lock)(void *ctx);
     void (*unlock)(void *ctx);
+    esp_err_t (*http_get)(void *ctx, core_net_http_get_t *io);
 } core_net_port_t;
 
 esp_err_t net_validate_credentials(const char *ssid, const char *password);
@@ -53,5 +54,6 @@ esp_err_t core_net_clear_credentials(void);
 esp_err_t core_net_service_on_event(core_net_wifi_event_t event,
                                     const char *ip_address, int8_t rssi);
 void core_net_service_on_retry_timer(void);
+esp_err_t core_net_service_http_get(core_net_http_get_t *io);
 
 #endif

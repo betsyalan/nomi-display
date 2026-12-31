@@ -16,6 +16,17 @@ typedef struct {
     esp_err_t set_result;
     esp_err_t clear_result;
     esp_err_t connect_result;
+    esp_err_t http_result;
+    int http_calls;
+    int http_status;
+    const char *http_body;
+    size_t http_body_len;
+    bool http_overflow;
+    bool http_called_under_lock;
+    char last_url[513];
+    char last_accept[65];
+    uint32_t last_timeout_ms;
+    bool last_accept_null;
     uint32_t last_retry_delay_ms;
     int lock_depth;
     int lock_calls;
