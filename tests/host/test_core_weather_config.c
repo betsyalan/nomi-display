@@ -36,7 +36,7 @@ static int configure_weather(void)
 static int patch_values(const core_config_value_t *values, size_t count)
 {
     core_config_patch_result_t result = {0};
-    return core_config_core_patch(1, false, 0, values, count, &result) == ESP_OK
+    return core_config_core_patch(2, false, 0, values, count, &result) == ESP_OK
                ? 0
                : 1;
 }

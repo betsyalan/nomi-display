@@ -18,6 +18,11 @@ static const core_cfg_option_t provider_options[] = {
     {.value = "open_meteo", .label_zh = "Open-Meteo", .label_en = "Open-Meteo"},
 };
 
+static const core_cfg_option_t location_mode_options[] = {
+    {.value = "auto_ip", .label_zh = "自动（公网 IP）", .label_en = "Auto (public IP)"},
+    {.value = "manual", .label_zh = "手动", .label_en = "Manual"},
+};
+
 static const core_cfg_option_t units_options[] = {
     {.value = "metric", .label_zh = "公制", .label_en = "Metric"},
     {.value = "imperial", .label_zh = "英制", .label_en = "Imperial"},
@@ -87,6 +92,18 @@ static const core_config_setting_t core_settings[] = {
         .max_length = 64,
         .label_zh = "位置名称",
         .label_en = "Location name",
+    },
+    {
+        .id = "weather_location_mode",
+        .type = CORE_CFG_TYPE_ENUM,
+        .has_default = true,
+        .default_string = "auto_ip",
+        .options = location_mode_options,
+        .option_count = 2,
+        .label_zh = "位置来源",
+        .label_en = "Location source",
+        .help_zh = "自动定位时手动经纬度优先；未设置时使用公网 IP。手动模式只使用手动坐标。",
+        .help_en = "Manual coordinates override auto; otherwise locate by public IP. Manual mode uses manual coordinates only.",
     },
     {
         .id = "weather_units",

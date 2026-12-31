@@ -8,7 +8,7 @@
 #include "nomi/config.h"
 #include "nomi/storage_internal.h"
 
-#define CORE_CONFIG_CORE_SCHEMA_VERSION 1u
+#define CORE_CONFIG_CORE_SCHEMA_VERSION 2u
 #define CORE_CONFIG_APPS_STATE_MAX (4u * 1024u)
 #define CORE_CONFIG_APP_ID_MAX_LEN 24u
 

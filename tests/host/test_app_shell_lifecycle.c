@@ -506,7 +506,7 @@ static int test_on_config_dispatch(void)
 
     core_config_value_t core_value = {
         .id = "language", .type = CORE_CFG_TYPE_ENUM, .s = "en-US"};
-    TEST_ASSERT(core_config_core_patch(1, false, 0, &core_value, 1, &result)
+    TEST_ASSERT(core_config_core_patch(2, false, 0, &core_value, 1, &result)
                 == ESP_OK);
     TEST_ASSERT(app_shell_process_ui() == ESP_OK);
     TEST_ASSERT(alpha->on_config_calls == 1);

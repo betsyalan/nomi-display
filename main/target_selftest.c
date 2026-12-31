@@ -215,7 +215,7 @@ static bool test_core_config_persistence(void)
         {.id = "weather_refresh_minutes", .type = CORE_CFG_TYPE_INT, .i = 60},
     };
     core_config_patch_result_t result = {0};
-    TARGET_CHECK(core_config_core_patch(1, false, 0, patch, 2, &result) == ESP_OK);
+    TARGET_CHECK(core_config_core_patch(2, false, 0, patch, 2, &result) == ESP_OK);
     TARGET_CHECK(result.generation == 1);
     char text[32];
     size_t len = sizeof text;

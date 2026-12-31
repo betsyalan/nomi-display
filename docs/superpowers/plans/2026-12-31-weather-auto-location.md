@@ -98,7 +98,7 @@
 - `core_config` 默认值 `weather_location_mode=auto_ip`；schema 1 旧核心配置缺失该字段加载为 `auto_ip`；已有有效手动经纬度继续被 `core_weather` 作为覆盖值使用。
 - 当前版本 patch 使用 schema 2；schema 1 patch 返回 `ESP_ERR_NOMI_SCHEMA_VERSION`；不改变 `format`/`format_version` 与其他核心字段。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
   在 `tests/host/test_core_config_engine.c` 增加 `test_schema_v2_location_mode`：
   - `core_config_core_schema` 中存在 `weather_location_mode`，类型 ENUM、默认 `auto_ip`、选项恰为 `auto_ip`/`manual`；
   - 配置默认读取 `core_config_get_core_enum("weather_location_mode", buf, &len)` 得到 `auto_ip`；
@@ -107,18 +107,18 @@
   - 加载一段 schema 1 核心 blob（含手动 `weather_latitude`/`weather_longitude`）后读取 mode 为 `auto_ip`，坐标仍存在。
   同时更新现有核心配置测试中表示当前 schema 的硬编码 1/期望值，确保兼容旧/未来版本测试仍明确使用其目标版本。
 
-- [ ] **Step 2: RED**
+- [x] **Step 2: RED**
   Run: `cmake --build build/host && ctest --test-dir build/host --output-on-failure`
   Expected: 新 schema/版本断言失败（字段/版本尚不存在）。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
   修改 schema 版本常量、增加 `location_mode_options` 与字段；迁移/加载逻辑沿用现有默认值填充，不添加猜测城市逻辑。更新测试中当前核心 schema 的调用/期望。
 
-- [ ] **Step 4: GREEN**
+- [x] **Step 4: GREEN**
   Run: `cmake --build build/host && ctest --test-dir build/host --output-on-failure`
   Expected: CTest **31/31**；ASan/UBSan **31/31**。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   `git commit -m "feat: add weather location mode to core schema"`
 
 ### Task 2: 公网 IP 定位解析与 HTTPS 请求
