@@ -104,3 +104,7 @@ nomi_add_host_test(test_core_config_apps_state
   ../../components/core_storage/src/storage_managed_file.c
   ../../components/core_storage/src/storage_path.c
   ../../components/core_storage/src/storage_app_api.c)
+nomi_add_host_test(test_app_shell_registry
+  test_app_shell_registry.c
+  ../../main/app_shell/src/app_registry.c
+  ../../components/core_config/src/config_schema.c)
