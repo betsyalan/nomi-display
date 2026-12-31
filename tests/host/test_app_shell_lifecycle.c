@@ -259,6 +259,9 @@ static int test_activation_failure_and_switch_failure(void)
     TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_FAILED);
     TEST_ASSERT(app_shell_active() == NULL);
     TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_LAUNCHER);
+    TEST_ASSERT(alpha->ctx != NULL && alpha->ctx->scope == NULL);
+    TEST_ASSERT(alpha->scope != NULL);
+    TEST_ASSERT(core_ui_scope_process(alpha->scope) == ESP_ERR_NOMI_NOT_READY);
     core_config_apps_state_t saved;
     TEST_ASSERT(read_saved_state(&saved) == 0);
     TEST_ASSERT(saved.current == NULL);
@@ -529,6 +532,11 @@ static int test_scope_lifecycle_and_post_ui(void)
     TEST_ASSERT(app_post_ui(alpha->ctx, count_ui_callback, &counter) == ESP_OK);
     TEST_ASSERT(app_shell_process_ui() == ESP_OK);
     TEST_ASSERT(counter.calls == 2);
+    TEST_ASSERT(app_post_ui(&stale_ctx, count_ui_callback, &counter)
+                == ESP_ERR_NOMI_NOT_READY);
+    TEST_ASSERT(core_ui_scope_process(old_scope) == ESP_ERR_NOMI_NOT_READY);
+    TEST_ASSERT(app_shell_process_ui() == ESP_OK);
+    TEST_ASSERT(counter.calls == 2);
     TEST_ASSERT(app_shell_activate("alpha") == ESP_OK);
     TEST_ASSERT(alpha->ctx->scope == new_scope);
     return 0;
@@ -548,8 +556,10 @@ static int test_on_config_scope_pending_and_coalesce(void)
     core_config_value_t value = {
         .id = "weather_enabled", .type = CORE_CFG_TYPE_BOOL, .b = false};
     core_config_patch_result_t result = {0};
+    fake_ui_port_set_ui_task(false);
     TEST_ASSERT(core_config_app_patch("alpha", 1, false, 0, &value, 1, &result)
                 == ESP_OK);
+    fake_ui_port_set_ui_task(true);
     TEST_ASSERT(alpha->on_config_calls == 0);
     TEST_ASSERT(app_shell_process_ui() == ESP_OK);
     TEST_ASSERT(dummy.calls == (int)CORE_UI_SCOPE_QUEUE_DEPTH);

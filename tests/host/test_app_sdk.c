@@ -86,6 +86,59 @@ static int test_app_post_ui(void)
     return 0;
 }
 
+static app_ctx_t *g_sdk_ctx;
+static int g_sdk_log[8];
+static size_t g_sdk_log_count;
+
+static void sdk_log_callback(void *arg)
+{
+    int value = *(int *)arg;
+    if (g_sdk_log_count < sizeof(g_sdk_log) / sizeof(g_sdk_log[0])) {
+        g_sdk_log[g_sdk_log_count] = value;
+    }
+    g_sdk_log_count += 1;
+}
+
+static void sdk_reentrant_callback(void *arg)
+{
+    int value = *(int *)arg;
+    if (g_sdk_log_count < sizeof(g_sdk_log) / sizeof(g_sdk_log[0])) {
+        g_sdk_log[g_sdk_log_count] = value;
+    }
+    g_sdk_log_count += 1;
+    if (value == 1) {
+        static int nested = 3;
+        (void)app_post_ui(g_sdk_ctx, sdk_reentrant_callback, &nested);
+    }
+}
+
+static int test_app_post_ui_fifo_and_reentrant(void)
+{
+    fake_ui_port_reset();
+    fake_ui_port_set_ui_task(true);
+    core_ui_scope_t *scope = core_ui_scope_create();
+    TEST_ASSERT(scope != NULL);
+    app_ctx_t ctx = {.app_id = "today", .scope = scope};
+    g_sdk_ctx = &ctx;
+    static int first = 1;
+    static int second = 2;
+    g_sdk_log_count = 0;
+    TEST_ASSERT(app_post_ui(&ctx, sdk_reentrant_callback, &first) == ESP_OK);
+    TEST_ASSERT(app_post_ui(&ctx, sdk_reentrant_callback, &second) == ESP_OK);
+    TEST_ASSERT(core_ui_scope_process(scope) == ESP_OK);
+    TEST_ASSERT(g_sdk_log_count == 3);
+    TEST_ASSERT(g_sdk_log[0] == 1 && g_sdk_log[1] == 2 && g_sdk_log[2] == 3);
+    g_sdk_log_count = 0;
+    TEST_ASSERT(app_post_ui(&ctx, sdk_log_callback, &first) == ESP_OK);
+    TEST_ASSERT(app_post_ui(&ctx, sdk_log_callback, &second) == ESP_OK);
+    TEST_ASSERT(core_ui_scope_process(scope) == ESP_OK);
+    TEST_ASSERT(g_sdk_log_count == 2);
+    TEST_ASSERT(g_sdk_log[0] == 1 && g_sdk_log[1] == 2);
+    core_ui_scope_destroy(scope);
+    g_sdk_ctx = NULL;
+    return 0;
+}
+
 static int test_ctx_app_id(void)
 {
     app_ctx_t ctx = {.app_id = "today", .scope = NULL};
@@ -223,6 +276,8 @@ int main(void)
     } tests[] = {
         {"test_ctx_app_id", test_ctx_app_id},
         {"test_app_post_ui", test_app_post_ui},
+        {"test_app_post_ui_fifo_and_reentrant",
+         test_app_post_ui_fifo_and_reentrant},
         {"test_config_wrappers", test_config_wrappers},
         {"test_storage_wrappers", test_storage_wrappers},
     };

@@ -63,6 +63,7 @@ static int test_create_post_process_fifo(void)
 {
     reset_log();
     fake_ui_port_reset();
+    fake_ui_port_set_ui_task(true);
     core_ui_scope_t *scope = core_ui_scope_create();
     TEST_ASSERT(scope != NULL);
     static callback_arg_t args[3] = {{.value = 1}, {.value = 2}, {.value = 3}};
@@ -180,6 +181,33 @@ static void *poster_main(void *arg)
     return poster;
 }
 
+static int test_destroyed_handle_not_revived_by_reuse(void)
+{
+    reset_log();
+    fake_ui_port_reset();
+    fake_ui_port_set_ui_task(true);
+    core_ui_scope_t *old_handle = core_ui_scope_create();
+    TEST_ASSERT(old_handle != NULL);
+    core_ui_scope_destroy(old_handle);
+
+    for (int i = 0; i < 16; ++i) {
+        core_ui_scope_t *fresh = core_ui_scope_create();
+        TEST_ASSERT(fresh != NULL);
+        TEST_ASSERT(fresh != old_handle);
+        _Atomic int executed = 0;
+        TEST_ASSERT(core_ui_scope_post(old_handle, increment_callback, &executed)
+                    == ESP_ERR_NOMI_NOT_READY);
+        TEST_ASSERT(core_ui_scope_process(old_handle) == ESP_ERR_NOMI_NOT_READY);
+        TEST_ASSERT(atomic_load(&executed) == 0);
+        TEST_ASSERT(core_ui_scope_post(fresh, increment_callback, &executed)
+                    == ESP_OK);
+        TEST_ASSERT(core_ui_scope_process(fresh) == ESP_OK);
+        TEST_ASSERT(atomic_load(&executed) == 1);
+        core_ui_scope_destroy(fresh);
+    }
+    return 0;
+}
+
 static int test_concurrent_posts(void)
 {
     reset_log();
@@ -228,6 +256,8 @@ int main(void)
         {"test_destroy_from_callback_stops_processing",
          test_destroy_from_callback_stops_processing},
         {"test_concurrent_posts", test_concurrent_posts},
+        {"test_destroyed_handle_not_revived_by_reuse",
+         test_destroyed_handle_not_revived_by_reuse},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

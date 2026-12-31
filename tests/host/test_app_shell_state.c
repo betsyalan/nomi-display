@@ -12,6 +12,8 @@
 #include "nomi/app_shell.h"
 #include "nomi/config_internal.h"
 #include "nomi/storage_internal.h"
+#include "nomi/ui.h"
+#include "nomi/ui_internal.h"
 #include "test_support.h"
 
 static fake_nvs_backend_t nvs;
@@ -25,7 +27,10 @@ typedef struct {
     int activate_calls;
     int deactivate_calls;
     int last_deactivate_state;
+    int on_config_calls;
     esp_err_t activate_result;
+    app_ctx_t *ctx;
+    core_ui_scope_t *scope;
 } test_app_t;
 
 static test_app_t test_apps[4];
@@ -47,7 +52,17 @@ static esp_err_t test_activate(app_ctx_t *ctx)
         return ESP_ERR_NOMI_VALIDATION;
     }
     app->activate_calls += 1;
+    app->ctx = ctx;
+    app->scope = ctx->scope;
     return app->activate_result;
+}
+
+static void test_on_config(app_ctx_t *ctx)
+{
+    test_app_t *app = state_for_id(app_ctx_app_id(ctx));
+    if (app != NULL) {
+        app->on_config_calls += 1;
+    }
 }
 
 static void test_deactivate(app_ctx_t *ctx)
@@ -103,6 +118,7 @@ static void setup_descriptors(void)
         descriptors[i].settings_count = 2;
         descriptors[i].activate = test_activate;
         descriptors[i].deactivate = test_deactivate;
+        descriptors[i].on_config = test_on_config;
     }
 }
 
@@ -207,6 +223,9 @@ static int test_effective_order_visible_and_validation(void)
     TEST_ASSERT(app_shell_active() == &descriptors[0]);
     TEST_ASSERT(alpha->activate_calls == alpha_activations);
     TEST_ASSERT(alpha->deactivate_calls == 0);
+    TEST_ASSERT(alpha->ctx != NULL && alpha->ctx->scope == alpha->scope);
+    TEST_ASSERT(alpha->scope != NULL);
+    TEST_ASSERT(alpha->on_config_calls == 0);
     TEST_ASSERT(visible_id_is(0, "alpha"));
     TEST_ASSERT(visible_id_is(1, "gamma"));
     TEST_ASSERT(visible_id_is(2, "delta"));
@@ -340,6 +359,10 @@ static int test_restart_restores_state_and_prunes_unknown(void)
     TEST_ASSERT(app_shell_app_state("beta") == APP_STATE_DISABLED);
     TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_ACTIVE);
     TEST_ASSERT(app_shell_active() == &descriptors[0]);
+    test_app_t *alpha = state_for_id("alpha");
+    TEST_ASSERT(alpha->ctx != NULL && alpha->scope != NULL);
+    TEST_ASSERT(alpha->ctx->scope == alpha->scope);
+    TEST_ASSERT(alpha->on_config_calls == 0);
     TEST_ASSERT(app_shell_visible_count() == 3);
     TEST_ASSERT(visible_id_is(0, "gamma"));
     TEST_ASSERT(visible_id_is(1, "delta"));
