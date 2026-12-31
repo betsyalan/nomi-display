@@ -59,6 +59,8 @@ typedef struct {
     float wind_speed_kmh;
     uint16_t wind_direction_deg;
     char location_name[64];
+    bool has_humidity;
+    bool has_wind_speed;
 } core_weather_snapshot_t;
 
 /* Caller-provided subscription storage. The fields are private to core_weather. */

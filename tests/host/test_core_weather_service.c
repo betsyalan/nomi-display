@@ -131,6 +131,9 @@ static int test_cache_load_and_freshness(void)
     TEST_ASSERT(snapshot.provider == CORE_WEATHER_PROVIDER_TENCENT);
     TEST_ASSERT(snapshot.condition == CORE_WEATHER_COND_CLOUDY);
     TEST_ASSERT(snapshot.temperature_c == 20.5f);
+    TEST_ASSERT(snapshot.has_humidity && snapshot.has_wind_speed);
+    TEST_ASSERT(snapshot.humidity_pct == 65);
+    TEST_ASSERT(snapshot.wind_speed_kmh == 12.0f);
     TEST_ASSERT(strcmp(snapshot.location_name, "测试市") == 0);
     TEST_ASSERT(snapshot.fetched_at == 1767225600
                 && snapshot.valid_until == 1767227400);
@@ -204,6 +207,9 @@ static int test_fetch_success_and_schedule(void)
     TEST_ASSERT(snapshot.available && snapshot.fresh);
     TEST_ASSERT(snapshot.provider == CORE_WEATHER_PROVIDER_OPEN_METEO);
     TEST_ASSERT(snapshot.temperature_c == 7.2f);
+    TEST_ASSERT(snapshot.has_humidity && snapshot.has_wind_speed);
+    TEST_ASSERT(snapshot.humidity_pct == 83);
+    TEST_ASSERT(snapshot.wind_speed_kmh == 17.8f);
     TEST_ASSERT(strcmp(snapshot.location_name, "测试市") == 0);
     TEST_ASSERT(snapshot.fetched_at == TEST_EPOCH);
     TEST_ASSERT(snapshot.valid_until == TEST_EPOCH + 1800);
@@ -385,6 +391,11 @@ static int test_zero_optional_fields_roundtrip(void)
     TEST_ASSERT(core_weather_service_start() == ESP_OK);
     TEST_ASSERT(core_weather_service_step() == ESP_OK);
     TEST_ASSERT(fake.cache_written);
+    core_weather_snapshot_t snapshot = {0};
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.has_humidity && snapshot.has_wind_speed);
+    TEST_ASSERT(snapshot.humidity_pct == 0);
+    TEST_ASSERT(snapshot.wind_speed_kmh == 0.0f);
     core_weather_cache_t decoded = {0};
     TEST_ASSERT(weather_cache_decode(fake.cache_buf, fake.cache_len, &decoded)
                 == ESP_OK);

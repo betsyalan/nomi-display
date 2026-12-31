@@ -19,8 +19,6 @@ static uint8_t s_backoff_step;
 static bool s_manual_refresh;
 static bool s_next_attempt_valid;
 static uint64_t s_next_attempt_ms;
-static bool s_has_humidity;
-static bool s_has_wind_speed;
 static uint8_t s_response_buf[CORE_WEATHER_RESPONSE_MAX];
 
 typedef struct {
@@ -71,8 +69,6 @@ static void snapshot_defaults(bool preserve_fetching)
     s_snapshot.temp_min_c = NAN;
     s_snapshot.temp_max_c = NAN;
     s_snapshot.wind_direction_deg = 0xFFFF;
-    s_has_humidity = false;
-    s_has_wind_speed = false;
 }
 
 static void release_node_if_idle_locked(weather_sub_node_t *node)
@@ -270,8 +266,8 @@ static void apply_snapshot_from_observation(const weather_provider_result_t *res
     s_snapshot.wind_direction_deg = obs->has_wind_direction
                                        ? obs->wind_direction_deg
                                        : 0xFFFF;
-    s_has_humidity = obs->has_humidity;
-    s_has_wind_speed = obs->has_wind_speed;
+    s_snapshot.has_humidity = obs->has_humidity;
+    s_snapshot.has_wind_speed = obs->has_wind_speed;
     s_snapshot.observed_at = obs->observed_at;
     s_snapshot.fetched_at = fetched_at;
     s_snapshot.valid_until = fetched_at
@@ -301,9 +297,9 @@ static void cache_from_snapshot(const core_weather_settings_t *settings,
     cache->temp_min_c = s_snapshot.temp_min_c;
     cache->has_temp_max = !isnan(s_snapshot.temp_max_c);
     cache->temp_max_c = s_snapshot.temp_max_c;
-    cache->has_humidity = s_has_humidity;
+    cache->has_humidity = s_snapshot.has_humidity;
     cache->humidity_pct = s_snapshot.humidity_pct;
-    cache->has_wind_speed = s_has_wind_speed;
+    cache->has_wind_speed = s_snapshot.has_wind_speed;
     cache->wind_speed_kmh = s_snapshot.wind_speed_kmh;
     cache->has_wind_direction = s_snapshot.wind_direction_deg != 0xFFFF;
     cache->wind_direction_deg = s_snapshot.wind_direction_deg;
@@ -458,8 +454,8 @@ esp_err_t core_weather_service_start(void)
         s_snapshot.wind_direction_deg = cache.has_wind_direction
                                             ? cache.wind_direction_deg
                                             : 0xFFFF;
-        s_has_humidity = cache.has_humidity;
-        s_has_wind_speed = cache.has_wind_speed;
+        s_snapshot.has_humidity = cache.has_humidity;
+        s_snapshot.has_wind_speed = cache.has_wind_speed;
         if (s_settings.location_name[0] != '\0') {
             copy_name(s_snapshot.location_name, sizeof s_snapshot.location_name,
                       s_settings.location_name);

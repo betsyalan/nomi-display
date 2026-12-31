@@ -504,10 +504,12 @@ typedef struct {
     float temperature_c;
     float temp_min_c;             /* 当天最低；未知用 NAN */
     float temp_max_c;             /* 当天最高；未知用 NAN */
-    uint8_t humidity_pct;         /* 0..100；未知用 0 且 available 语义下以数据为准 */
-    float wind_speed_kmh;
+    uint8_t humidity_pct;         /* 0..100；has_humidity=false 时未知（值为 0） */
+    float wind_speed_kmh;         /* km/h；has_wind_speed=false 时未知（值为 0） */
     uint16_t wind_direction_deg;  /* 0..359；未知 0xFFFF */
     char location_name[64];       /* UTF-8，空串表示未知 */
+    bool has_humidity;            /* 湿度值有效；0% 是合法值 */
+    bool has_wind_speed;          /* 风速值有效；0 km/h 是合法值 */
 } core_weather_snapshot_t;
 
 typedef struct core_weather_sub core_weather_sub_t;
@@ -552,7 +554,7 @@ https://wis.qq.com/weather/common?source=pc&weather_type=observe%7Cforecast_24h&
 
 **缓存、刷新与订阅（4c）**：
 
-- `/data/weather/cache.json` 由 `weather_cache_encode/decode` 编解码，≤8 KiB；经 `core_storage_weather_cache_load/write` 受管原子路径读写，使用独立 8 KiB verify 缓冲，写入前要求 `/data` 空闲 ≥ 缓存长度 + 64 KiB；不直接访问 FATFS。缓存位置与当前配置经纬度差 ≤1e-6 度才加载（运行时位置变更使用同一容差）；provider 不同但位置匹配可作为最后有效数据；损坏/版本不支持/位置失配丢弃；`available=true` 且 `fresh` 由 `time_valid && now < valid_until` 动态计算（get_snapshot 与订阅回调均按当前时间计算）；缺失可选字段写为省略，不写 NaN/Infinity/null；`humidity_pct=0`/`wind_speed_kmh=0` 的显式值与未知值通过私有 has 标志区分；位置名 UTF-8 安全截断到 63 字节（不产生半个码点）；缓存解码对时间戳上界 253402300799（9999-12-31 UTC）与 JSON 嵌套深度 8 做拒绝。设备验证已确认腾讯缓存跨重启加载；Open-Meteo 缓存写入未单独回读验证。
+- `/data/weather/cache.json` 由 `weather_cache_encode/decode` 编解码，≤8 KiB；经 `core_storage_weather_cache_load/write` 受管原子路径读写，使用独立 8 KiB verify 缓冲，写入前要求 `/data` 空闲 ≥ 缓存长度 + 64 KiB；不直接访问 FATFS。缓存位置与当前配置经纬度差 ≤1e-6 度才加载（运行时位置变更使用同一容差）；provider 不同但位置匹配可作为最后有效数据；损坏/版本不支持/位置失配丢弃；`available=true` 且 `fresh` 由 `time_valid && now < valid_until` 动态计算（get_snapshot 与订阅回调均按当前时间计算）；缺失可选字段写为省略，不写 NaN/Infinity/null；`humidity_pct=0`/`wind_speed_kmh=0` 的显式值与未知值通过快照/缓存的 `has_humidity`/`has_wind_speed` 区分（0 是合法值）；位置名 UTF-8 安全截断到 63 字节（不产生半个码点）；缓存解码对时间戳上界 253402300799（9999-12-31 UTC）与 JSON 嵌套深度 8 做拒绝。设备验证已确认腾讯缓存跨重启加载；Open-Meteo 缓存写入未单独回读验证。
 - 刷新条件：`weather_enabled=true`、位置已设置、`core_net` 为 `GOT_IP && ip_ready`、系统时间有效；不满足分别报告 `LOCATION_UNSET`/`WAITING_NETWORK`/`WAITING_TIME`（同一错误状态不重复发布相同快照），不发起 HTTP。周期取 `weather_refresh_minutes`（10..180，默认 30）；失败退避 1/5/15 分钟封顶，成功后重置；手动刷新合并进行中的请求；provider/refresh/enabled/仅位置名变化都会递增 generation，使在途旧响应丢弃（仅位置名变化保留刷新计时），缓存写入前再次检查 generation；成功先更新内存和 `valid_until`，再写缓存，缓存失败保留快照并置 `STORAGE`；失败保留最后有效快照及缓存并置相应错误。若配置在缓存编码/写入的锁外窄窗口内变化，旧位置缓存可能被短暂写入，下次启动按位置失配丢弃；不把该窗口描述为完全消除。
 - `core_weather_get_snapshot` 非阻塞复制快照，`request_refresh` 非阻塞；订阅仅 UI 任务，最多 8 个，绑定 scope cleanup/cancel，回调在 UI 任务且不在服务锁内执行，可合并中间快照；scope 销毁自动终止订阅；`unsubscribe` 返回后不再启动新回调。`weather_units` 目前不参与 4c 计算/缓存，快照与缓存统一 °C/km/h。
 - 目标 `weather` 任务的 TWDT 校准：4c 真机 Open-Meteo TLS 证书校验约 8.6 s，超过原 5 s 基线；按 ARC-29 将全局 TWDT 校准为 15 s，并在 HTTP、缓存 load/write 前后与主循环前后喂狗；未禁用 TWDT。当前 `sdkconfig.defaults` 未启用 `CONFIG_ESP_TASK_WDT_PANIC`，TWDT 触发时仍输出任务/回溯日志而非自动 panic；panic/复位行为待后续 Phase 0 校准。
