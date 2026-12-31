@@ -1,12 +1,12 @@
 # Today APP 设计
 
-> 状态：**v0.1 设计草案（待评审）**  
+> 状态：**v1.0 已确认（2026-12-31，随 Today 实施计划确认）**  
 > 日期：2026-12-30  
 > app_id：`today` · 名称：Today（中/英相同）  
 > 阶段：首期框架完成后第一个实现的原生 APP，用于验证框架与独立运行；Custom、Nomi APP、AI 后续。  
 > 管理中心：**按当前方案保持为宿主机本地管理中心**（不是内置到设备），配置由管理中心按 Descriptor schema 动态编辑。
 
-本目录是 Today 的功能与 UI 设计；**不是已实现代码**。在用户明确批准实现前不做固件/管理中心产品代码。工程契约以 [docs/design](../../design/README.md) 为准。
+本目录是 Today 的功能与 UI 设计；设计已确认并冻结，按 [Today 实施计划](../../superpowers/plans/2026-12-31-today-app.md) 实施；**仍不是已实现代码**。工程契约以 [docs/design](../../design/README.md) 为准。
 
 ## 文档地图
 
@@ -62,20 +62,18 @@
 - UI 只在 UI 任务更新；来自 Core 的回调通过激活作用域投递到 UI 任务。
 - 运行时不依赖管理中心/USB；不承诺 APP 间运行期隔离（原生共享地址空间）。
 
-## 待确认（请评审重点看）
+## 已确认决策（2026-12-31）
 
-以下为设计草案中需要产品或视觉确认的点（不阻塞先看整体方案，但实现前应冻结）：
+以下 8 项已随 [Today 实施计划](../../superpowers/plans/2026-12-31-today-app.md) 确认：
 
-1. **秒的视觉**：采用 `HH:MM` 大号 + 右侧小号 `:SS`（默认显示秒，`show_seconds=true`），不采用 `HH:MM:SS` 全大号；是否符合圆屏可读性？
-2. **旧行为差异**：旧 Today 时钟为分钟级；新设计增加秒与 `show_seconds` 开关（框架计划要求“时钟含秒”）。是否接受作为新项目行为？
-3. **英文界面的农历/干支**：建议保留农历/干支的中文专名（如 `Lunar · 丙午年冬月初十 · 壬辰日`），避免在 v1 维护完整拼音/术语本地化表；若要求全英文，需要新增本地化表并评审。
-4. **时钟样式**：保留旧名称 `classic/minimal/sunset/mint`（默认 `classic`）；Minimal 隐藏外圈进度环与 24h 刻度（旧行为的无环语义）；是否保留这四个以及配色？
-5. **交互**：Today 只读，不响应页面内容点击；系统手势/切换/返回由 App Shell 负责（旧页面的滑动切页由 Shell 接管）。是否接受？
-6. **配置字段收敛**：首期仅 `clock_style`、`show_seconds`、`show_lunar`；暂不提供 `time_format`（固定 24 小时制）、`font_scale`（固定字号）、`show_progress_ring` 独立开关；是否需要增加？
-7. **字体/图标归属**：Today 需要大号数字时钟/温度专用字体与天气线性图标；建议先由 Today 私有资源提供（或待 Phase 0 决定是否上收 `core_ui`），需确认资源预算。
-8. **状态文案**：如“天气未配置”“等待时间同步”“离线 · 更新于 09:30”“数据已过期 · 09:30”，是否符合产品语气/翻译要求？
-
-上述确认后再把相应设计从“草案”冻结为可实现规格；未确认前不按默认实现。
+1. **秒的呈现**：`HH:MM` 大号 + 右侧小号 `:SS`，`show_seconds` 默认 true。
+2. **旧行为差异**：接受新增秒与 `show_seconds` 开关（框架计划要求时钟含秒）。
+3. **英文界面农历/干支**：保留农历/干支中文专名：`Lunar · 丙午年冬月初十 · 壬辰日`，不维护完整拼音/术语表。
+4. **时钟样式**：保留 `classic`（默认）/`minimal`/`sunset`/`mint` 与 UI 设计的四套配色；Minimal 隐藏外圈进度环与 24h 刻度。
+5. **交互**：Today 只读，不响应内容点击/长按，不做自有翻页/页面点；系统手势、切换、返回由 App Shell 负责（启动器/系统页面 UI 本计划不实现）。
+6. **配置字段**：首期仅 `clock_style`、`show_seconds`、`show_lunar`；固定 24 小时制，不增加 `time_format`/`font_scale`/`show_progress_ring`。
+7. **字体/图标归属**：大号数字、辅助文本与天气图标先由 Today 私有资源提供（Noto Sans SC 私有子集 + Weather Icons 2.0.10 图标字体）；不修改 `core_ui` 共享字体。
+8. **状态文案**：采用功能设计 T-FN-14 的中文文案；英文固定为 `Weather not configured`/`Waiting for network`/`Waiting for time sync`/`Fetching weather…`/`Weather unavailable`/`Offline`/`Data stale`/`Updated`，实现细节见实施计划 Scope and Decisions。
 
 ## 相关文档
 
