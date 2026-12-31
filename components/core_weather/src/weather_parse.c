@@ -11,6 +11,40 @@
 #include "cJSON.h"
 #include "nomi/weather_parse.h"
 
+bool weather_json_depth_ok(const uint8_t *json, size_t len, size_t max_depth)
+{
+    if (json == NULL) {
+        return false;
+    }
+    size_t depth = 0;
+    bool in_string = false;
+    bool escaped = false;
+    for (size_t i = 0; i < len; ++i) {
+        unsigned char ch = json[i];
+        if (in_string) {
+            if (escaped) {
+                escaped = false;
+            } else if (ch == '\\') {
+                escaped = true;
+            } else if (ch == '"') {
+                in_string = false;
+            }
+            continue;
+        }
+        if (ch == '"') {
+            in_string = true;
+        } else if (ch == '{' || ch == '[') {
+            depth += 1;
+            if (depth > max_depth) {
+                return false;
+            }
+        } else if ((ch == '}' || ch == ']') && depth > 0) {
+            depth -= 1;
+        }
+    }
+    return true;
+}
+
 static const char *condition_strings[] = {
     [CORE_WEATHER_COND_UNKNOWN] = "unknown",
     [CORE_WEATHER_COND_CLEAR] = "clear",
@@ -375,7 +409,7 @@ static int64_t parse_open_meteo_observed(const cJSON *root)
     }
     double offset = 0;
     int offset_state = number_state(root, "utc_offset_seconds", &offset);
-    if (offset_state == 0 || !isfinite(offset) || offset < -86400
+    if (offset_state != 1 || !isfinite(offset) || offset < -86400
         || offset > 86400) {
         return 0;
     }
@@ -405,6 +439,9 @@ esp_err_t weather_parse_open_meteo(const uint8_t *json, size_t len,
                                    weather_observation_t *out)
 {
     if (json == NULL || len == 0 || out == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    if (!weather_json_depth_ok(json, len, CORE_WEATHER_JSON_MAX_DEPTH)) {
         return ESP_ERR_NOMI_VALIDATION;
     }
     memset(out, 0, sizeof *out);
@@ -481,12 +518,15 @@ esp_err_t weather_parse_open_meteo(const uint8_t *json, size_t len,
                 return ESP_ERR_NOMI_VALIDATION;
             }
             const cJSON *item = cJSON_GetArrayItem(max, 0);
-            if (!cJSON_IsNumber(item) || !temp_valid(item->valuedouble)) {
+            if (cJSON_IsNull(item)) {
+                /* Optional daily field explicitly unknown. */
+            } else if (!cJSON_IsNumber(item) || !temp_valid(item->valuedouble)) {
                 cJSON_Delete(root);
                 return ESP_ERR_NOMI_VALIDATION;
+            } else {
+                out->has_temp_max = true;
+                out->temp_max_c = (float)item->valuedouble;
             }
-            out->has_temp_max = true;
-            out->temp_max_c = (float)item->valuedouble;
         }
         const cJSON *min = member(daily, "temperature_2m_min");
         if (min != NULL && !cJSON_IsNull(min)) {
@@ -495,12 +535,15 @@ esp_err_t weather_parse_open_meteo(const uint8_t *json, size_t len,
                 return ESP_ERR_NOMI_VALIDATION;
             }
             const cJSON *item = cJSON_GetArrayItem(min, 0);
-            if (!cJSON_IsNumber(item) || !temp_valid(item->valuedouble)) {
+            if (cJSON_IsNull(item)) {
+                /* Optional daily field explicitly unknown. */
+            } else if (!cJSON_IsNumber(item) || !temp_valid(item->valuedouble)) {
                 cJSON_Delete(root);
                 return ESP_ERR_NOMI_VALIDATION;
+            } else {
+                out->has_temp_min = true;
+                out->temp_min_c = (float)item->valuedouble;
             }
-            out->has_temp_min = true;
-            out->temp_min_c = (float)item->valuedouble;
         }
     }
     out->observed_at = parse_open_meteo_observed(root);
@@ -512,6 +555,9 @@ esp_err_t weather_parse_tencent(const uint8_t *json, size_t len,
                                 weather_observation_t *out)
 {
     if (json == NULL || len == 0 || out == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    if (!weather_json_depth_ok(json, len, CORE_WEATHER_JSON_MAX_DEPTH)) {
         return ESP_ERR_NOMI_VALIDATION;
     }
     memset(out, 0, sizeof *out);
@@ -672,6 +718,9 @@ esp_err_t weather_parse_geocode(const uint8_t *json, size_t len,
 {
     if (json == NULL || len == 0 || province == NULL || province_cap == 0
         || city == NULL || city_cap == 0) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    if (!weather_json_depth_ok(json, len, CORE_WEATHER_JSON_MAX_DEPTH)) {
         return ESP_ERR_NOMI_VALIDATION;
     }
     cJSON *root = cJSON_ParseWithLength((const char *)json, len);

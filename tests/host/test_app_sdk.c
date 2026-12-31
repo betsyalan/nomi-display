@@ -325,6 +325,9 @@ static int test_weather_wrappers(void)
                 == ESP_OK);
     TEST_ASSERT(fake_weather_scope_process(&weather_fake));
     TEST_ASSERT(g_app_weather_calls == 1);
+    weather_fake.ui_task = false;
+    TEST_ASSERT(app_weather_unsubscribe(&sub) == ESP_ERR_NOMI_NOT_READY);
+    weather_fake.ui_task = true;
     TEST_ASSERT(app_weather_unsubscribe(&sub) == ESP_OK);
     TEST_ASSERT(app_weather_unsubscribe(NULL) == ESP_ERR_NOMI_VALIDATION);
     core_weather_service_shutdown();

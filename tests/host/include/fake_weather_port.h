@@ -41,6 +41,8 @@ typedef struct {
         void *arg;
     } posts[32];
     int cleanup_count;
+    esp_err_t scope_cancel_result;
+    esp_err_t scope_cleanup_remove_result;
     struct {
         core_ui_scope_t *scope;
         weather_scope_cleanup_fn_t fn;

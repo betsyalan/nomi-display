@@ -17,6 +17,12 @@
 #define WEATHER_OPEN_METEO_MINIMAL \
     "{\"current\":{\"temperature_2m\":7.2,\"weather_code\":3}}"
 
+#define WEATHER_OPEN_METEO_ZERO \
+    "{\"utc_offset_seconds\":28800,\"current\":{" \
+    "\"time\":\"2026-12-31T18:15\",\"temperature_2m\":7.2," \
+    "\"relative_humidity_2m\":0,\"weather_code\":3," \
+    "\"wind_speed_10m\":0,\"wind_direction_10m\":0}}"
+
 #define WEATHER_TENCENT_OK \
     "{\"status\":200,\"message\":\"OK\",\"data\":{" \
     "\"observe\":{\"degree\":\"7\",\"humidity\":\"75\"," \

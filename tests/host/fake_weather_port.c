@@ -146,6 +146,9 @@ static esp_err_t fake_scope_cleanup_remove(void *ctx, core_ui_scope_t *scope,
                                            void *arg)
 {
     fake_weather_port_t *fake = ctx;
+    if (fake->scope_cleanup_remove_result != ESP_OK) {
+        return fake->scope_cleanup_remove_result;
+    }
     for (int i = 0; i < fake->cleanup_count; ++i) {
         if (fake->cleanups[i].scope == scope && fake->cleanups[i].fn == fn
             && fake->cleanups[i].arg == arg) {
@@ -163,6 +166,9 @@ static esp_err_t fake_scope_cancel(void *ctx, core_ui_scope_t *scope,
                                    core_ui_cb_t cb, void *arg)
 {
     fake_weather_port_t *fake = ctx;
+    if (fake->scope_cancel_result != ESP_OK) {
+        return fake->scope_cancel_result;
+    }
     int kept = 0;
     for (int i = 0; i < fake->post_count; ++i) {
         if (fake->posts[i].scope == scope && fake->posts[i].cb == cb
@@ -223,6 +229,8 @@ void fake_weather_port_init(fake_weather_port_t *fake)
 {
     memset(fake, 0, sizeof *fake);
     fake->cache_write_result = ESP_OK;
+    fake->scope_cancel_result = ESP_OK;
+    fake->scope_cleanup_remove_result = ESP_OK;
     fake->ui_task = true;
     for (int i = 0; i < 8; ++i) {
         fake->http_results[i] = ESP_ERR_NOMI_UNAVAILABLE;

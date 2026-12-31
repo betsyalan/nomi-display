@@ -1,6 +1,6 @@
 # core_weather：设备直连天气、缓存、刷新与订阅（4c） Implementation Plan
 
-> 评审/执行状态：**已获用户确认（2026-12-31，含 BigDataCloud 反查省市与天气启动前移）**；按 `executing-plans` 在独立 worktree 本地内联执行并逐步 TDD；**实现、目标构建与真机验证已完成（2026-12-31；代码提交至 `bc99b11`）**；Task 7 文档同步进行中，Task 8 的 fresh whole-branch review、合并、推送与 CI 待执行。
+> 评审/执行状态：**已获用户确认（2026-12-31，含 BigDataCloud 反查省市与天气启动前移）**；按 `executing-plans` 在独立 worktree 本地内联执行并逐步 TDD；**实现、目标构建与真机验证已完成（2026-12-31；代码提交至 `bc99b11`）**；Task 7 文档已同步；Task 8 首次 fresh review 为 0 Critical / 5 Important / 8 Minor（With fixes），Important 修复与回归已落地，待复核、合并、推送与 CI。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 实现 [03-Core服务接口规范](../../design/03-Core服务接口规范.md) §6 的 `core_weather`：读取 `core_config` 天气设置、加载 `/data/weather/cache.json`、按位置/网络/时间条件刷新腾讯天气或 Open-Meteo、失败有界退避并保留最后有效快照、提供 `core_weather_get_snapshot/request_refresh/subscribe/unsubscribe` 与 `app_weather_subscribe/unsubscribe`，并为后续 Today 提供设备直连天气数据。不实现 Today UI、控制面或管理中心。
@@ -414,7 +414,7 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
 
 **Files:** 无新增；按评审修复修改相关文件。
 
-- [ ] **Step 1: 分支最终验证**
+- [x] **Step 1: 分支最终验证**
   Host CTest **30/30**、ASan/UBSan **30/30**、Python 45、`run_all.py` 5/5；目标构建无 warning/error；`git diff --check`；扫描凭据/临时自测/构建产物/真实位置不入库；记录设备最终固件/日志/资源。
 - [ ] **Step 2: Fresh whole-branch review**
   审查范围 `a4e6ffd..HEAD`，重点：provider 回退/字段/fixture、缓存/位置匹配、刷新状态机/退避/generation、订阅/scope 生命周期/UAF/锁顺序、目标任务/TWDT/启动顺序/边界、文档是否夸大真机/失败覆盖。Critical/Important 修复并回归；review 结论写入计划。
@@ -426,14 +426,14 @@ esp_err_t app_weather_unsubscribe(core_weather_sub_t *sub);
 ## Execution Results（2026-12-31）
 
 - **提交**：Task 1–6 代码提交为 `1a65e6d`（缓存 helper）、`9ee8f01`（模型/解析/缓存 codec）、`2b9d0f5`（提供方）、`d481d0c`（服务状态机）、`5643888`（配置/订阅/SDK）、`9c36e1b`（目标天气任务）；真机 TWDT 校准 `c9fdccc`；天气栈/内存统计日志 `bc99b11`。基线 `7d9734c`，工作分支 `core-weather`。
-- **主机与门禁**：CTest **30/30**（新增 `test_core_weather_parse` 6 个、`test_core_weather_provider` 4 个、`test_core_weather_service` 10 个、`test_core_weather_config` 2 个；`test_core_ui_scope` 9 个、`test_app_sdk` 7 个）；ASan/UBSan **30/30**（`ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1`）；Python **45**；`check_links.py`/`check_traceability.py` 通过；`run_all.py --base a4e6ffd --head HEAD` 在 Task 7 提交后复跑并在 Task 8 最终复跑；`git diff --check`（排除 vendored cJSON）无输出。
+- **主机与门禁**：CTest **30/30**（新增 `test_core_weather_parse` 6 个、`test_core_weather_provider` 4 个、`test_core_weather_service` 16 个、`test_core_weather_config` 3 个；`test_core_ui_scope` 9 个、`test_app_sdk` 7 个）；ASan/UBSan **30/30**（`ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1`）；Python **45**；`check_links.py`/`check_traceability.py` 通过；`run_all.py --base a4e6ffd --head HEAD` 在 Task 7 提交后复跑并在 Task 8 最终复跑；`git diff --check`（排除 vendored cJSON）无输出。评审修复后的测试计数与 ASan 结果以该修复提交后的复跑为准。
 - **目标构建**：`idf.py -B build/target build` 成功且无 warning/error；最终干净代码镜像 **1,789,088 字节 / 0x1b4ca0**，factory 余量 **0x44b360 / 约 72%**，DIRAM **260,897/341,760（76.34%）**；`sdkconfig.defaults` 设置 `CONFIG_ESP_TASK_WDT_TIMEOUT_S=15`，未启用 `CONFIG_ESP_TASK_WDT_PANIC`。
 - **真机（ESP32-S3，`/dev/cu.usbmodem1101`，未擦除 NVS/data）**：临时未提交自测（第二个版本不含 WiFi 凭据；只使用公开测试坐标 `31.2304,121.4737`）验证真实 Open-Meteo（`available=1 fresh=1 provider=2 temp=6.9 min=3.7 max=12.2 hum=82 wind=17.9 dir=334 err=0`）与腾讯（BigDataCloud+`wis.qq.com`，`available=1 fresh=1 provider=1 temp=7.0 min=6.0 max=12.0 hum=74 wind=16.0 dir=180 err=0`）；缓存重启 `cache_reboot_verified=1`（provider=1 腾讯），临时测试配置随后恢复默认（`after_reset available=0`）；最终干净固件 `bc99b11` 启动/重启 `nomi.weather: started`、默认配置 generation=10 不请求、`SNTP sync ok`、无 panic/WDT/错误。自测源文件与 `main` 接线已删除，NVS/data 保留。
 - **TWDT 裁决与证据**：首次 5 s TWDT 在 Open-Meteo HTTPS/证书包校验约 8.6 s 时触发 `weather` 任务日志（当时仅日志/回溯，未 panic）；按 ARC-29 Phase 0 校准全局超时为 **15 s**，保持订阅并在 HTTP、缓存 load/write 前后和主循环前后喂狗；修复后全量复验无 WDT/panic/错误。此校准同时影响 UI/未来任务，已在 01 ARC-29/ARC-30 与 07 §4 记录。
 - **资源**：`weather` 任务栈高水位真实抓取后剩余 **2772 字节/8192**（默认不抓取 6952）；`ui` 1196–1236；默认 `heap_free≈6300724`、`psram_free≈6241472`，抓取期间 `heap_free≈6295436`、`psram_free≈6241056`；`flushes=1`。日志保存在本机 `/tmp`（`/tmp/nomi-4c-bc99-boot1.log`/`-boot2.log`、`/tmp/nomi-4c-wselftest-bootA/B/C.log`、`/tmp/nomi-4c-stats-boot.log`），不提交仓库。
 - **实现裁决/偏差**：内部 `weather_provider_setting_t`（AUTO/TENCENT/OPEN_METEO）与公共 `core_weather_provider_t`（NONE/TENCENT/OPEN_METEO）分离；增加 `weather stats stack_hwm/heap_free/psram_free` 周期日志；缓存读取/写入使用独立 8 KiB verify 缓冲；`weather_units` 未实现；panic 行为未改。上述已在 03 §6.2/01/05/07 同步。
 - **未验证/限制**：auto 的真实腾讯失败回退、强制 provider 失败、TLS 证书/时间无效拒绝、错误密码、断网/AP 不可达、手动刷新合并、定时刷新/1-5-15 分钟退避与 stale/error 展示、长跑/写入中物理断电、Today UI、控制面、`core_log`、启动器/系统页面与动作线程均未覆盖；`T-INT-WEATHER-01` 保持 `planned`/部分，不能作为 Phase 1 完成证据。
-- **Review**：fresh whole-branch review（范围 `a4e6ffd..HEAD`）待 Task 8 执行；本计划不预写 review 结论。
+- **Review（2026-12-31）**：fresh whole-branch reviewer 结论 **With fixes，0 Critical / 5 Important / 8 Minor**。Important：订阅最新快照与队列满重试、回调 `fresh`、scope/退订后写已释放调用方存储、unsubscribe 的 UI 校验与 scope 错误传播、JSON 嵌套深度（8 KiB 栈）。均以先失败测试后修复处理；新增 `test_core_weather_service` 的 coalescing/queue-full/非 UI 退订/scope 错误/释放后清理、`test_core_weather_config` UTF-8 截断等回归；Minor 处理见 03 §6.2/07 §4。待 reviewer 复核；未预写“Ready to merge”结论。
 
 ---
 

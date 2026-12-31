@@ -7,6 +7,10 @@
 
 #include "nomi/weather_internal.h"
 
+#define CORE_WEATHER_JSON_MAX_DEPTH 8u
+
+bool weather_json_depth_ok(const uint8_t *json, size_t len, size_t max_depth);
+
 esp_err_t weather_parse_open_meteo(const uint8_t *json, size_t len,
                                    weather_observation_t *out);
 esp_err_t weather_parse_tencent(const uint8_t *json, size_t len,

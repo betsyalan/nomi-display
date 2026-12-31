@@ -126,6 +126,18 @@ static int test_open_meteo_parse(void)
                 == ESP_OK);
     TEST_ASSERT(obs.condition == CORE_WEATHER_COND_UNKNOWN
                 && obs.provider_condition_code == 42);
+    const char *no_offset =
+        "{\"current\":{\"time\":\"2026-12-31T18:15\","
+        "\"temperature_2m\":7.2,\"weather_code\":3}}";
+    TEST_ASSERT(weather_parse_open_meteo((const uint8_t *)no_offset,
+                                         strlen(no_offset), &obs)
+                == ESP_OK);
+    TEST_ASSERT(obs.observed_at == 0);
+    const char *deep =
+        "{\"current\":{\"temperature_2m\":7.2,\"weather_code\":3,"
+        "\"extra\":[[[[[[[[[1]]]]]]]]]}}";
+    TEST_ASSERT(weather_parse_open_meteo((const uint8_t *)deep, strlen(deep), &obs)
+                == ESP_ERR_NOMI_VALIDATION);
     return 0;
 }
 
@@ -244,6 +256,24 @@ static int test_cache_codec(void)
                    "\"temperature_c\":1}");
     TEST_ASSERT(weather_cache_decode((const uint8_t *)long_name, strlen(long_name),
                                      &cache) == ESP_ERR_NOMI_VALIDATION);
+    const char *deep_cache =
+        "{\"format\":\"nomi.weather-cache\",\"format_version\":1,"
+        "\"provider\":\"tencent\",\"location\":{\"latitude\":0,\"longitude\":0},"
+        "\"fetched_at\":1,\"valid_until\":2,\"condition\":\"clear\","
+        "\"provider_condition_code\":1,\"temperature_c\":1,"
+        "\"extra\":[[[[[[[[[1]]]]]]]]]}";
+    TEST_ASSERT(weather_cache_decode((const uint8_t *)deep_cache,
+                                     strlen(deep_cache), &cache)
+                == ESP_ERR_NOMI_VALIDATION);
+    const char *bad_time =
+        "{\"format\":\"nomi.weather-cache\",\"format_version\":1,"
+        "\"provider\":\"tencent\",\"location\":{\"latitude\":0,\"longitude\":0},"
+        "\"fetched_at\":9223372036854775808,"
+        "\"valid_until\":9223372036854775808,\"condition\":\"clear\","
+        "\"provider_condition_code\":1,\"temperature_c\":1}";
+    TEST_ASSERT(weather_cache_decode((const uint8_t *)bad_time,
+                                     strlen(bad_time), &cache)
+                == ESP_ERR_NOMI_VALIDATION);
     return 0;
 }
 

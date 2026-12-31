@@ -19,6 +19,8 @@ static uint8_t s_backoff_step;
 static bool s_manual_refresh;
 static bool s_next_attempt_valid;
 static uint64_t s_next_attempt_ms;
+static bool s_has_humidity;
+static bool s_has_wind_speed;
 static uint8_t s_response_buf[CORE_WEATHER_RESPONSE_MAX];
 
 typedef struct {
@@ -69,21 +71,27 @@ static void snapshot_defaults(bool preserve_fetching)
     s_snapshot.temp_min_c = NAN;
     s_snapshot.temp_max_c = NAN;
     s_snapshot.wind_direction_deg = 0xFFFF;
+    s_has_humidity = false;
+    s_has_wind_speed = false;
 }
 
 static void release_node_if_idle_locked(weather_sub_node_t *node)
 {
     if (node->used && !node->active && !node->scheduled && !node->posting) {
-        if (node->owner != NULL) {
-            node->owner->node = NULL;
-            node->owner->token = 0;
-        }
         node->used = false;
         node->owner = NULL;
         node->cb = NULL;
         node->user_ctx = NULL;
         node->scope = NULL;
     }
+}
+
+static void update_snapshot_fresh(core_weather_snapshot_t *snapshot)
+{
+    bool time_valid = s_port.time_valid(s_port.ctx);
+    int64_t now_epoch = time_valid ? s_port.now_epoch(s_port.ctx) : 0;
+    snapshot->fresh = snapshot->available && time_valid
+                      && now_epoch < snapshot->valid_until;
 }
 
 static void weather_dispatch(void *arg)
@@ -108,6 +116,7 @@ static void weather_dispatch(void *arg)
     release_node_if_idle_locked(node);
     s_port.unlock(s_port.ctx);
     if (deliver && cb != NULL) {
+        update_snapshot_fresh(&snapshot);
         cb(&snapshot, user_ctx);
     }
 }
@@ -123,12 +132,12 @@ static esp_err_t weather_post_node(weather_sub_node_t *node)
         s_port.unlock(s_port.ctx);
         return ESP_OK;
     }
+    node->pending_snapshot = s_snapshot;
+    node->pending = true;
     if (node->scheduled) {
         s_port.unlock(s_port.ctx);
         return ESP_OK;
     }
-    node->pending_snapshot = s_snapshot;
-    node->pending = true;
     node->scheduled = true;
     node->posting = true;
     core_ui_scope_t *scope = node->scope;
@@ -150,7 +159,22 @@ static esp_err_t weather_post_node(weather_sub_node_t *node)
 static void weather_publish(void)
 {
     for (size_t i = 0; i < CORE_WEATHER_SUB_MAX; ++i) {
-        if (s_nodes[i].used && s_nodes[i].active) {
+        (void)weather_post_node(&s_nodes[i]);
+    }
+}
+
+static void weather_retry_pending(void)
+{
+    if (!s_initialized || s_port.lock == NULL) {
+        return;
+    }
+    for (size_t i = 0; i < CORE_WEATHER_SUB_MAX; ++i) {
+        bool retry = false;
+        s_port.lock(s_port.ctx);
+        retry = s_nodes[i].used && s_nodes[i].active && s_nodes[i].pending
+                && !s_nodes[i].scheduled;
+        s_port.unlock(s_port.ctx);
+        if (retry) {
             (void)weather_post_node(&s_nodes[i]);
         }
     }
@@ -167,13 +191,11 @@ static void weather_scope_cleanup(void *arg)
     node->pending = false;
     node->scheduled = false;
     node->scope = NULL;
-    if (node->owner != NULL) {
-        node->owner->node = NULL;
-        node->owner->token = 0;
-    }
+    node->owner = NULL;
     if (!node->posting) {
         node->used = false;
-        node->owner = NULL;
+        node->cb = NULL;
+        node->user_ctx = NULL;
     }
     s_port.unlock(s_port.ctx);
 }
@@ -212,10 +234,22 @@ static uint32_t next_backoff_ms(void)
 
 static bool location_changed(const core_weather_settings_t *settings)
 {
-    return s_settings.has_location != settings->has_location
-           || (settings->has_location
-               && (s_settings.latitude != settings->latitude
-                   || s_settings.longitude != settings->longitude));
+    if (s_settings.has_location != settings->has_location) {
+        return true;
+    }
+    if (!settings->has_location) {
+        return false;
+    }
+    return fabs(s_settings.latitude - settings->latitude) > 1e-6
+           || fabs(s_settings.longitude - settings->longitude) > 1e-6;
+}
+
+static bool coordinates_match(const core_weather_settings_t *settings,
+                              double latitude, double longitude)
+{
+    return settings->has_location
+           && fabs(settings->latitude - latitude) <= 1e-6
+           && fabs(settings->longitude - longitude) <= 1e-6;
 }
 
 static void apply_snapshot_from_observation(const weather_provider_result_t *result,
@@ -236,6 +270,8 @@ static void apply_snapshot_from_observation(const weather_provider_result_t *res
     s_snapshot.wind_direction_deg = obs->has_wind_direction
                                        ? obs->wind_direction_deg
                                        : 0xFFFF;
+    s_has_humidity = obs->has_humidity;
+    s_has_wind_speed = obs->has_wind_speed;
     s_snapshot.observed_at = obs->observed_at;
     s_snapshot.fetched_at = fetched_at;
     s_snapshot.valid_until = fetched_at
@@ -265,9 +301,9 @@ static void cache_from_snapshot(const core_weather_settings_t *settings,
     cache->temp_min_c = s_snapshot.temp_min_c;
     cache->has_temp_max = !isnan(s_snapshot.temp_max_c);
     cache->temp_max_c = s_snapshot.temp_max_c;
-    cache->has_humidity = s_snapshot.humidity_pct != 0;
+    cache->has_humidity = s_has_humidity;
     cache->humidity_pct = s_snapshot.humidity_pct;
-    cache->has_wind_speed = s_snapshot.wind_speed_kmh != 0.0f;
+    cache->has_wind_speed = s_has_wind_speed;
     cache->wind_speed_kmh = s_snapshot.wind_speed_kmh;
     cache->has_wind_direction = s_snapshot.wind_direction_deg != 0xFFFF;
     cache->wind_direction_deg = s_snapshot.wind_direction_deg;
@@ -353,6 +389,7 @@ void core_weather_service_apply_settings(const core_weather_settings_t *settings
     if (name_changed && !moved) {
         copy_name(s_snapshot.location_name, sizeof s_snapshot.location_name,
                   s_settings.location_name);
+        s_generation += 1;
     }
     if (!settings->enabled) {
         s_manual_refresh = false;
@@ -401,9 +438,8 @@ esp_err_t core_weather_service_start(void)
     uint64_t now_ms = s_port.now_ms(s_port.ctx);
     s_port.lock(s_port.ctx);
     s_started = true;
-    if (cache_valid && s_settings.has_location
-        && fabs(cache.latitude - s_settings.latitude) <= 1e-6
-        && fabs(cache.longitude - s_settings.longitude) <= 1e-6) {
+    if (cache_valid
+        && coordinates_match(&s_settings, cache.latitude, cache.longitude)) {
         s_snapshot.available = true;
         s_snapshot.fresh = false;
         s_snapshot.fetching = false;
@@ -422,6 +458,8 @@ esp_err_t core_weather_service_start(void)
         s_snapshot.wind_direction_deg = cache.has_wind_direction
                                             ? cache.wind_direction_deg
                                             : 0xFFFF;
+        s_has_humidity = cache.has_humidity;
+        s_has_wind_speed = cache.has_wind_speed;
         if (s_settings.location_name[0] != '\0') {
             copy_name(s_snapshot.location_name, sizeof s_snapshot.location_name,
                       s_settings.location_name);
@@ -449,6 +487,7 @@ esp_err_t core_weather_service_step(void)
     if (!s_initialized) {
         return ESP_ERR_NOMI_NOT_READY;
     }
+    weather_retry_pending();
     uint64_t now_ms = s_port.now_ms(s_port.ctx);
     bool time_valid = s_port.time_valid(s_port.ctx);
     int64_t now_epoch = time_valid ? s_port.now_epoch(s_port.ctx) : 0;
@@ -465,21 +504,32 @@ esp_err_t core_weather_service_step(void)
     bool due = s_manual_refresh || !s_next_attempt_valid
                || now_ms >= s_next_attempt_ms;
     if (!s_settings.enabled) {
+        bool changed = s_manual_refresh
+                       || s_snapshot.last_error != CORE_WEATHER_ERROR_NONE
+                       || s_snapshot.fetching || s_next_attempt_valid;
         s_manual_refresh = false;
         s_snapshot.fetching = false;
         s_next_attempt_valid = false;
         s_snapshot.last_error = CORE_WEATHER_ERROR_NONE;
         s_port.unlock(s_port.ctx);
-        weather_publish();
+        if (changed) {
+            weather_publish();
+        }
         return ESP_OK;
     }
     if (!s_settings.has_location) {
+        bool changed = s_manual_refresh
+                       || s_snapshot.last_error
+                              != CORE_WEATHER_ERROR_LOCATION_UNSET
+                       || s_snapshot.fetching || s_next_attempt_valid;
         s_manual_refresh = false;
         s_next_attempt_valid = false;
         s_snapshot.fetching = false;
         s_snapshot.last_error = CORE_WEATHER_ERROR_LOCATION_UNSET;
         s_port.unlock(s_port.ctx);
-        weather_publish();
+        if (changed) {
+            weather_publish();
+        }
         return ESP_OK;
     }
     if (!due) {
@@ -487,19 +537,31 @@ esp_err_t core_weather_service_step(void)
         return ESP_OK;
     }
     if (!network_ready) {
+        bool changed = s_manual_refresh
+                       || s_snapshot.last_error
+                              != CORE_WEATHER_ERROR_WAITING_NETWORK
+                       || s_snapshot.fetching || s_next_attempt_valid;
         s_manual_refresh = false;
         s_next_attempt_valid = false;
         s_snapshot.last_error = CORE_WEATHER_ERROR_WAITING_NETWORK;
         s_port.unlock(s_port.ctx);
-        weather_publish();
+        if (changed) {
+            weather_publish();
+        }
         return ESP_OK;
     }
     if (!time_valid) {
+        bool changed = s_manual_refresh
+                       || s_snapshot.last_error
+                              != CORE_WEATHER_ERROR_WAITING_TIME
+                       || s_snapshot.fetching || s_next_attempt_valid;
         s_manual_refresh = false;
         s_next_attempt_valid = false;
         s_snapshot.last_error = CORE_WEATHER_ERROR_WAITING_TIME;
         s_port.unlock(s_port.ctx);
-        weather_publish();
+        if (changed) {
+            weather_publish();
+        }
         return ESP_OK;
     }
     core_weather_settings_t settings = s_settings;
@@ -540,7 +602,10 @@ esp_err_t core_weather_service_step(void)
         esp_err_t cache_error = weather_cache_encode(&cache, s_response_buf,
                                                      sizeof s_response_buf,
                                                      &cache_len);
-        if (cache_error == ESP_OK) {
+        s_port.lock(s_port.ctx);
+        bool write_allowed = s_initialized && generation == s_generation;
+        s_port.unlock(s_port.ctx);
+        if (cache_error == ESP_OK && write_allowed) {
             cache_error = s_port.cache_write(s_port.ctx, s_response_buf,
                                              cache_len);
         }
@@ -573,9 +638,7 @@ esp_err_t core_weather_get_snapshot(core_weather_snapshot_t *out)
     s_port.lock(s_port.ctx);
     *out = s_snapshot;
     s_port.unlock(s_port.ctx);
-    bool time_valid = s_port.time_valid(s_port.ctx);
-    int64_t now_epoch = time_valid ? s_port.now_epoch(s_port.ctx) : 0;
-    out->fresh = out->available && time_valid && now_epoch < out->valid_until;
+    update_snapshot_fresh(out);
     return ESP_OK;
 }
 
@@ -675,6 +738,9 @@ esp_err_t core_weather_unsubscribe(core_weather_sub_t *sub)
     if (!s_initialized) {
         return ESP_ERR_NOMI_NOT_READY;
     }
+    if (s_port.is_ui_task == NULL || !s_port.is_ui_task(s_port.ctx)) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
     s_port.lock(s_port.ctx);
     weather_sub_node_t *node = NULL;
     for (size_t i = 0; i < CORE_WEATHER_SUB_MAX; ++i) {
@@ -692,19 +758,37 @@ esp_err_t core_weather_unsubscribe(core_weather_sub_t *sub)
     core_ui_scope_t *scope = node->scope;
     node->active = false;
     node->pending = false;
+    node->owner = NULL;
+    sub->node = NULL;
+    sub->token = 0;
     s_port.unlock(s_port.ctx);
+    esp_err_t cancel_error = ESP_OK;
     if (scope != NULL && s_port.scope_cancel != NULL) {
-        (void)s_port.scope_cancel(s_port.ctx, scope, weather_dispatch, node);
+        cancel_error = s_port.scope_cancel(s_port.ctx, scope, weather_dispatch,
+                                           node);
     }
+    bool cancel_ok = cancel_error == ESP_OK
+                     || cancel_error == ESP_ERR_NOMI_NOT_FOUND
+                     || cancel_error == ESP_ERR_NOMI_NOT_READY;
+    if (!cancel_ok) {
+        /* Leave cleanup registration and node reserved until scope cleanup. */
+        return cancel_error;
+    }
+    esp_err_t remove_error = ESP_OK;
     if (scope != NULL && s_port.scope_cleanup_remove != NULL) {
-        (void)s_port.scope_cleanup_remove(s_port.ctx, scope,
-                                          weather_scope_cleanup, node);
+        remove_error = s_port.scope_cleanup_remove(s_port.ctx, scope,
+                                                   weather_scope_cleanup, node);
+    }
+    bool remove_ok = remove_error == ESP_OK
+                     || remove_error == ESP_ERR_NOMI_NOT_FOUND
+                     || remove_error == ESP_ERR_NOMI_NOT_READY;
+    if (!remove_ok) {
+        /* Keep the node reserved until the scope cleanup can release it. */
+        return remove_error;
     }
     s_port.lock(s_port.ctx);
     node->scheduled = false;
     release_node_if_idle_locked(node);
-    sub->node = NULL;
-    sub->token = 0;
     s_port.unlock(s_port.ctx);
     return ESP_OK;
 }

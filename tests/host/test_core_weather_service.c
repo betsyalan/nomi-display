@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "fake_weather_port.h"
@@ -139,6 +140,10 @@ static int test_cache_load_and_freshness(void)
     TEST_ASSERT(snapshot.available && snapshot.fresh
                 && snapshot.last_error == CORE_WEATHER_ERROR_NONE);
     TEST_ASSERT(fake.http_calls == 0);
+    settings.latitude += 5e-7;
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh);
     fake.now_epoch = 1767227400;
     TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
     TEST_ASSERT(!snapshot.fresh && snapshot.available);
@@ -336,6 +341,59 @@ static int test_config_change_discards_inflight(void)
     return 0;
 }
 
+static int test_name_change_discards_inflight(void)
+{
+    core_weather_service_shutdown();
+    core_weather_settings_t settings = make_settings();
+    g_new_settings = settings;
+    (void)snprintf(g_new_settings.location_name,
+                   sizeof g_new_settings.location_name, "%s", "新名");
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.now_epoch = TEST_EPOCH;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 1, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    fake.http_hook = apply_settings_hook;
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    core_weather_snapshot_t snapshot = {0};
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(!snapshot.available && !fake.cache_written);
+    fake.http_hook = NULL;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(core_weather_get_snapshot(&snapshot) == ESP_OK);
+    TEST_ASSERT(snapshot.available && snapshot.fresh);
+    TEST_ASSERT(strcmp(snapshot.location_name, "新名") == 0);
+    TEST_ASSERT(fake.http_calls == 2);
+    return 0;
+}
+
+static int test_zero_optional_fields_roundtrip(void)
+{
+    core_weather_service_shutdown();
+    core_weather_settings_t settings = make_settings();
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.now_epoch = TEST_EPOCH;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_OPEN_METEO_ZERO, 200, ESP_OK);
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.cache_written);
+    core_weather_cache_t decoded = {0};
+    TEST_ASSERT(weather_cache_decode(fake.cache_buf, fake.cache_len, &decoded)
+                == ESP_OK);
+    TEST_ASSERT(decoded.has_humidity && decoded.humidity_pct == 0);
+    TEST_ASSERT(decoded.has_wind_speed && decoded.wind_speed_kmh == 0.0f);
+    TEST_ASSERT(decoded.has_wind_direction && decoded.wind_direction_deg == 0);
+    return 0;
+}
+
 static int test_cache_write_failure_keeps_snapshot(void)
 {
     core_weather_service_shutdown();
@@ -408,6 +466,140 @@ static int test_subscriptions_and_scope_cleanup(void)
     return 0;
 }
 
+static int test_subscription_latest_snapshot_and_fresh(void)
+{
+    core_weather_service_shutdown();
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.now_epoch = TEST_EPOCH;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    core_weather_settings_t settings = make_settings();
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    core_ui_scope_t *scope = (core_ui_scope_t *)0x1234;
+    core_weather_sub_t sub = {0};
+    g_weather_cb_calls = 0;
+    TEST_ASSERT(core_weather_subscribe(scope, weather_callback, &fake, &sub)
+                == ESP_OK);
+    TEST_ASSERT(fake.post_count == 1);
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.post_count == 1);
+    TEST_ASSERT(g_weather_cb_calls == 0);
+    TEST_ASSERT(fake_weather_scope_process(&fake));
+    TEST_ASSERT(g_weather_cb_calls == 1);
+    TEST_ASSERT(g_weather_last.available && g_weather_last.fresh);
+    TEST_ASSERT(g_weather_last.provider == CORE_WEATHER_PROVIDER_OPEN_METEO);
+    TEST_ASSERT(core_weather_unsubscribe(&sub) == ESP_OK);
+    return 0;
+}
+
+static int test_subscription_queue_full_retries(void)
+{
+    core_weather_service_shutdown();
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.now_epoch = TEST_EPOCH;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    core_weather_settings_t settings = make_settings();
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    core_ui_scope_t *scope = (core_ui_scope_t *)0x1234;
+    core_weather_sub_t sub = {0};
+    g_weather_cb_calls = 0;
+    TEST_ASSERT(core_weather_subscribe(scope, weather_callback, &fake, &sub)
+                == ESP_OK);
+    TEST_ASSERT(fake_weather_scope_process(&fake));
+    TEST_ASSERT(g_weather_cb_calls == 1);
+    g_weather_cb_calls = 0;
+    for (int i = 0; i < 32; ++i) {
+        fake.posts[i].scope = NULL;
+        fake.posts[i].cb = NULL;
+        fake.posts[i].arg = NULL;
+    }
+    fake.post_count = 32;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.post_count == 32);
+    TEST_ASSERT(g_weather_cb_calls == 0);
+    fake.post_count = 0;
+    TEST_ASSERT(core_weather_service_step() == ESP_OK);
+    TEST_ASSERT(fake.post_count == 1);
+    TEST_ASSERT(fake_weather_scope_process(&fake));
+    TEST_ASSERT(g_weather_cb_calls == 1);
+    TEST_ASSERT(g_weather_last.available && g_weather_last.fresh);
+    TEST_ASSERT(core_weather_unsubscribe(&sub) == ESP_OK);
+    return 0;
+}
+
+static int test_unsubscribe_requires_ui_and_propagates_errors(void)
+{
+    core_weather_service_shutdown();
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.network_ready = true;
+    core_weather_settings_t settings = make_settings();
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    core_ui_scope_t *scope = (core_ui_scope_t *)0x1234;
+    core_weather_sub_t sub = {0};
+    g_weather_cb_calls = 0;
+    TEST_ASSERT(core_weather_subscribe(scope, weather_callback, &fake, &sub)
+                == ESP_OK);
+    fake.ui_task = false;
+    TEST_ASSERT(core_weather_unsubscribe(&sub) == ESP_ERR_NOMI_NOT_READY);
+    TEST_ASSERT(fake.cleanup_count == 1);
+    TEST_ASSERT(sub.node != NULL && sub.token != 0);
+    fake.ui_task = true;
+    fake.scope_cleanup_remove_result = ESP_ERR_NOMI_UNAVAILABLE;
+    TEST_ASSERT(core_weather_unsubscribe(&sub) == ESP_ERR_NOMI_UNAVAILABLE);
+    TEST_ASSERT(fake.cleanup_count == 1);
+    TEST_ASSERT(sub.node == NULL && sub.token == 0);
+    fake.scope_cleanup_remove_result = ESP_OK;
+    fake_weather_scope_destroy(&fake, scope);
+    TEST_ASSERT(fake.cleanup_count == 0);
+    TEST_ASSERT(fake_weather_scope_process(&fake));
+    TEST_ASSERT(g_weather_cb_calls == 0);
+
+    core_ui_scope_t *scope2 = (core_ui_scope_t *)0x5678;
+    core_weather_sub_t sub2 = {0};
+    TEST_ASSERT(core_weather_subscribe(scope2, weather_callback, &fake, &sub2)
+                == ESP_OK);
+    fake.scope_cancel_result = ESP_ERR_NOMI_UNAVAILABLE;
+    TEST_ASSERT(core_weather_unsubscribe(&sub2) == ESP_ERR_NOMI_UNAVAILABLE);
+    TEST_ASSERT(fake.cleanup_count == 1);
+    fake.scope_cancel_result = ESP_OK;
+    fake_weather_scope_destroy(&fake, scope2);
+    TEST_ASSERT(fake.cleanup_count == 0);
+    return 0;
+}
+
+static int test_scope_cleanup_does_not_write_freed_sub(void)
+{
+    core_weather_service_shutdown();
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.network_ready = true;
+    core_weather_settings_t settings = make_settings();
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    core_ui_scope_t *scope = (core_ui_scope_t *)0x1234;
+    core_weather_sub_t *sub = malloc(sizeof *sub);
+    TEST_ASSERT(sub != NULL);
+    memset(sub, 0, sizeof *sub);
+    TEST_ASSERT(core_weather_subscribe(scope, weather_callback, &fake, sub)
+                == ESP_OK);
+    free(sub);
+    fake_weather_scope_destroy(&fake, scope);
+    TEST_ASSERT(fake.cleanup_count == 0);
+    TEST_ASSERT(fake_weather_scope_process(&fake));
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -424,10 +616,22 @@ int main(void)
          test_manual_refresh_and_inflight_merge},
         {"test_config_change_discards_inflight",
          test_config_change_discards_inflight},
+        {"test_name_change_discards_inflight",
+         test_name_change_discards_inflight},
         {"test_cache_write_failure_keeps_snapshot",
          test_cache_write_failure_keeps_snapshot},
+        {"test_zero_optional_fields_roundtrip",
+         test_zero_optional_fields_roundtrip},
         {"test_subscriptions_and_scope_cleanup",
          test_subscriptions_and_scope_cleanup},
+        {"test_subscription_latest_snapshot_and_fresh",
+         test_subscription_latest_snapshot_and_fresh},
+        {"test_subscription_queue_full_retries",
+         test_subscription_queue_full_retries},
+        {"test_unsubscribe_requires_ui_and_propagates_errors",
+         test_unsubscribe_requires_ui_and_propagates_errors},
+        {"test_scope_cleanup_does_not_write_freed_sub",
+         test_scope_cleanup_does_not_write_freed_sub},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

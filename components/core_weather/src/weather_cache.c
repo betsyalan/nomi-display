@@ -10,6 +10,8 @@
 #include "nomi/weather_cache.h"
 #include "nomi/weather_parse.h"
 
+#define WEATHER_CACHE_TIMESTAMP_MAX 253402300799LL
+
 static const cJSON *member(const cJSON *object, const char *key)
 {
     if (!cJSON_IsObject(object)) {
@@ -118,6 +120,9 @@ esp_err_t weather_cache_decode(const uint8_t *json, size_t len,
         || out == NULL) {
         return ESP_ERR_NOMI_VALIDATION;
     }
+    if (!weather_json_depth_ok(json, len, CORE_WEATHER_JSON_MAX_DEPTH)) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
     memset(out, 0, sizeof *out);
     cJSON *root = cJSON_ParseWithLength((const char *)json, len);
     if (!cJSON_IsObject(root)) {
@@ -156,16 +161,18 @@ esp_err_t weather_cache_decode(const uint8_t *json, size_t len,
         return ESP_ERR_NOMI_VALIDATION;
     }
     (void)snprintf(out->location_name, sizeof out->location_name, "%s", name);
-    if (!integer_value(root, "fetched_at", 0, INT64_MAX, &out->fetched_at)
-        || !integer_value(root, "valid_until", 0, INT64_MAX, &out->valid_until)
+    if (!integer_value(root, "fetched_at", 0, WEATHER_CACHE_TIMESTAMP_MAX,
+                       &out->fetched_at)
+        || !integer_value(root, "valid_until", 0, WEATHER_CACHE_TIMESTAMP_MAX,
+                          &out->valid_until)
         || out->valid_until < out->fetched_at) {
         cJSON_Delete(root);
         return ESP_ERR_NOMI_VALIDATION;
     }
     bool observed_present = false;
     int64_t observed = 0;
-    if (!optional_integer(root, "observed_at", 0, INT64_MAX, &observed_present,
-                          &observed)) {
+    if (!optional_integer(root, "observed_at", 0, WEATHER_CACHE_TIMESTAMP_MAX,
+                          &observed_present, &observed)) {
         cJSON_Delete(root);
         return ESP_ERR_NOMI_VALIDATION;
     }

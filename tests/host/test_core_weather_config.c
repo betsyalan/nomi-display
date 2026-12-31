@@ -107,6 +107,29 @@ static int test_bind_defaults_patch_and_location_clear(void)
     return 0;
 }
 
+static int test_location_name_utf8_truncation(void)
+{
+    TEST_ASSERT(configure_core() == 0);
+    char long_name[65] = {0};
+    const char *unit = "\xC3\xA9";
+    for (int i = 0; i < 32; ++i) {
+        memcpy(long_name + i * 2, unit, 2);
+    }
+    core_config_value_t values[] = {
+        {.id = "weather_location_name", .type = CORE_CFG_TYPE_STRING,
+         .s = long_name},
+    };
+    TEST_ASSERT(patch_values(values, 1) == 0);
+    TEST_ASSERT(configure_weather() == 0);
+    TEST_ASSERT(core_weather_config_bind() == ESP_OK);
+    core_weather_settings_t settings = {0};
+    core_weather_service_get_settings(&settings);
+    TEST_ASSERT(strlen(settings.location_name) == 62);
+    TEST_ASSERT(memcmp(settings.location_name, long_name, 62) == 0);
+    core_weather_config_unbind();
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -116,6 +139,8 @@ int main(void)
         {"test_bind_requires_config", test_bind_requires_config},
         {"test_bind_defaults_patch_and_location_clear",
          test_bind_defaults_patch_and_location_clear},
+        {"test_location_name_utf8_truncation",
+         test_location_name_utf8_truncation},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {
