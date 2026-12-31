@@ -179,6 +179,8 @@ static const char *unavailable_text(core_weather_error_t error,
     switch (error) {
     case CORE_WEATHER_ERROR_LOCATION_UNSET:
         return en ? "Weather not configured" : "天气未配置";
+    case CORE_WEATHER_ERROR_LOCATION_FAILED:
+        return en ? "Location unavailable" : "定位失败";
     case CORE_WEATHER_ERROR_WAITING_NETWORK:
         return en ? "Waiting for network" : "等待网络";
     case CORE_WEATHER_ERROR_WAITING_TIME:
@@ -352,6 +354,12 @@ static void format_weather(today_inputs_t const *in, today_view_model_t *out)
     }
 
     out->status[0] = '\0';
+    if (in->weather.last_error == CORE_WEATHER_ERROR_LOCATION_FAILED) {
+        (void)snprintf(out->status, sizeof out->status, "%s",
+                       language == TODAY_LANG_EN_US ? "Location unavailable"
+                                                    : "定位失败");
+        return;
+    }
     if (!in->time_valid) {
         (void)snprintf(out->status, sizeof out->status, "%s",
                        language == TODAY_LANG_EN_US ? "Offline" : "离线");

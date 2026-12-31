@@ -246,24 +246,24 @@ bool auto_location;
 - `core_weather_error_t` 末尾追加 `CORE_WEATHER_ERROR_LOCATION_FAILED`（不改变既有值）。
 - Today `unavailable_text`：`LOCATION_FAILED` → 中文 `定位失败` / 英文 `Location unavailable`；已可用但 `last_error=LOCATION_FAILED` 时状态行同样使用该文案（不是 `离线`）。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
   在 `tests/host/test_today_model.c` 增加/扩展状态断言：
   - `available=false`、`last_error=LOCATION_FAILED`，zh 为 `定位失败`，en 为 `Location unavailable`；图标/数值保持占位 `--`；
   - `available=true`、`last_error=LOCATION_FAILED` 保留数据并显示定位失败状态行（zh/en）。
   在 `today_glyphs.txt` 加入 `定位失败` 中缺失字符（`定位失败` 均必须由源字符扫描覆盖），重新生成字体；`test_today_assets` 的既有用户字符覆盖检查必须通过。
 
-- [ ] **Step 2: RED**
+- [x] **Step 2: RED**
   Run: `cmake --build build/host && ctest --test-dir build/host --output-on-failure`
   Expected: 新状态断言失败，字体缺字/测试失败。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
   追加公共错误枚举；更新 Today 错误映射与状态分支；运行 `python3 scripts/tools/generate_today_assets.py --noto-font /tmp/NotoSansSC-var.ttf`（源 TTF 不入库），只提交生成字体/头文件及清单变更。
 
-- [ ] **Step 4: GREEN**
+- [x] **Step 4: GREEN**
   Run: `cmake --build build/host && ctest --test-dir build/host --output-on-failure && python3 -m unittest discover -s scripts/tests`
   Expected: CTest **31/31**、Python **46**；ASan/UBSan **31/31**。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   `git commit -m "feat: surface auto-location failure in Today"`
 
 ### Task 5: 目标构建与真机自动定位验证

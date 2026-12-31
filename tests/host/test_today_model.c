@@ -285,6 +285,16 @@ static int test_weather_states(void)
     TEST_ASSERT(strcmp(out.wind, "--") == 0);
     TEST_ASSERT(strcmp(out.status, "") == 0);
 
+    in.weather.last_error = CORE_WEATHER_ERROR_LOCATION_FAILED;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.condition_line, "定位失败") == 0);
+    TEST_ASSERT(out.icon == TODAY_ICON_PLACEHOLDER);
+    TEST_ASSERT(strcmp(out.temperature, "--") == 0);
+    TEST_ASSERT(strcmp(out.range, "高 -- · 低 --") == 0);
+    TEST_ASSERT(strcmp(out.humidity, "--") == 0);
+    TEST_ASSERT(strcmp(out.wind, "--") == 0);
+    TEST_ASSERT(strcmp(out.status, "") == 0);
+
     in.weather.last_error = CORE_WEATHER_ERROR_WAITING_NETWORK;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
     TEST_ASSERT(strcmp(out.condition_line, "等待网络") == 0);
@@ -323,6 +333,15 @@ static int test_weather_states(void)
     in.weather.last_error = CORE_WEATHER_ERROR_LOCATION_UNSET;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
     TEST_ASSERT(strcmp(out.condition_line, "Weather not configured") == 0);
+    in.weather.last_error = CORE_WEATHER_ERROR_LOCATION_FAILED;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.condition_line, "Location unavailable") == 0);
+    TEST_ASSERT(out.icon == TODAY_ICON_PLACEHOLDER);
+    TEST_ASSERT(strcmp(out.temperature, "--") == 0);
+    TEST_ASSERT(strcmp(out.range, "H -- · L --") == 0);
+    TEST_ASSERT(strcmp(out.humidity, "--") == 0);
+    TEST_ASSERT(strcmp(out.wind, "--") == 0);
+    TEST_ASSERT(strcmp(out.status, "") == 0);
     in.weather.last_error = CORE_WEATHER_ERROR_WAITING_NETWORK;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
     TEST_ASSERT(strcmp(out.condition_line, "Waiting for network") == 0);
@@ -343,6 +362,32 @@ static int test_weather_states(void)
     in.weather.last_error = CORE_WEATHER_ERROR_PROVIDER;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
     TEST_ASSERT(strcmp(out.status, "离线 · 更新于 08:00") == 0);
+
+    in.weather = make_weather();
+    in.weather.last_error = CORE_WEATHER_ERROR_LOCATION_FAILED;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.status, "定位失败") == 0);
+    TEST_ASSERT(out.icon == TODAY_ICON_PARTLY_CLOUDY);
+    TEST_ASSERT(strcmp(out.condition_line, "多云 · 上海") == 0);
+    TEST_ASSERT(strcmp(out.temperature, "9°C") == 0);
+    TEST_ASSERT(strcmp(out.range, "高 16° · 低 9°") == 0);
+    TEST_ASSERT(strcmp(out.humidity, "62%") == 0);
+    TEST_ASSERT(strcmp(out.wind, "9 km/h") == 0);
+    in.language = TODAY_LANG_EN_US;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.status, "Location unavailable") == 0);
+    TEST_ASSERT(strcmp(out.condition_line, "Partly cloudy · 上海") == 0);
+    TEST_ASSERT(strcmp(out.temperature, "9°C") == 0);
+    TEST_ASSERT(strcmp(out.humidity, "62%") == 0);
+    TEST_ASSERT(strcmp(out.wind, "9 km/h") == 0);
+    in.language = TODAY_LANG_ZH_CN;
+    in.time_valid = false;
+    in.local = (core_time_local_t){0};
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.status, "定位失败") == 0);
+    in.time_valid = true;
+    in.local = make_local();
+    in.weather = make_weather();
     in.weather.last_error = CORE_WEATHER_ERROR_NONE;
     in.weather.valid_until = in.now_epoch - 1;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
