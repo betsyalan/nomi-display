@@ -22,7 +22,9 @@ function(nomi_add_host_test name)
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_ui/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_ui/private_include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_time/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_time/private_include)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_time/private_include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_net/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_net/private_include)
   target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -UNDEBUG)
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
@@ -199,3 +201,6 @@ nomi_add_host_test(test_core_time_config
   ../../components/core_time/src/time_lunar.c
   ../../components/core_time/src/time_service.c
   ../../components/core_time/src/time_config.c)
+nomi_add_host_test(test_core_net_validate
+  test_core_net_validate.c
+  ../../components/core_net/src/net_validate.c)
