@@ -7,13 +7,17 @@
 static int test_color_roles(void)
 {
     TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_BG) == 0x000000u);
-    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_TEXT) == 0xF2F7FAu);
-    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_TEXT_MUTED) == 0x97A9B8u);
-    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_ACCENT) == 0x5DA9FFu);
-    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_SURFACE) == 0x0E2233u);
-    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_DANGER) == 0xFF6B6Bu);
-    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_SUCCESS) == 0x7EE787u);
-    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_WARNING) == 0xFFB86Bu);
+    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_TEXT) == 0xF2F6FAu);
+    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_TEXT_MUTED) == 0x7F8C9Au);
+    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_ACCENT) == 0x8FC7F5u);
+    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_SURFACE) == 0x0A1016u);
+    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_DANGER) == 0xE88A8Au);
+    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_SUCCESS) == 0x86CFA8u);
+    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_WARNING) == 0xE8BE82u);
+    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_SURFACE_RAISED) == 0x111A23u);
+    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_BORDER) == 0x1D2A36u);
+    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_TEXT_SECONDARY) == 0xB8C4D0u);
+    TEST_ASSERT(core_ui_theme_rgb(CORE_UI_COLOR_ACCENT_SOFT) == 0x2E4457u);
     TEST_ASSERT(core_ui_theme_rgb((core_ui_color_role_t)99) == 0u);
     return 0;
 }

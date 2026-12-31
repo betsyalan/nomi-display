@@ -37,6 +37,10 @@ typedef enum {
     CORE_UI_COLOR_DANGER,
     CORE_UI_COLOR_SUCCESS,
     CORE_UI_COLOR_WARNING,
+    CORE_UI_COLOR_SURFACE_RAISED,
+    CORE_UI_COLOR_BORDER,
+    CORE_UI_COLOR_TEXT_SECONDARY,
+    CORE_UI_COLOR_ACCENT_SOFT,
 } core_ui_color_role_t;
 
 bool core_ui_is_ui_task(void);

@@ -6,19 +6,27 @@ uint32_t core_ui_theme_rgb(core_ui_color_role_t role)
     case CORE_UI_COLOR_BG:
         return 0x000000u;
     case CORE_UI_COLOR_TEXT:
-        return 0xF2F7FAu;
+        return 0xF2F6FAu;
     case CORE_UI_COLOR_TEXT_MUTED:
-        return 0x97A9B8u;
+        return 0x7F8C9Au;
     case CORE_UI_COLOR_ACCENT:
-        return 0x5DA9FFu;
+        return 0x8FC7F5u;
     case CORE_UI_COLOR_SURFACE:
-        return 0x0E2233u;
+        return 0x0A1016u;
     case CORE_UI_COLOR_DANGER:
-        return 0xFF6B6Bu;
+        return 0xE88A8Au;
     case CORE_UI_COLOR_SUCCESS:
-        return 0x7EE787u;
+        return 0x86CFA8u;
     case CORE_UI_COLOR_WARNING:
-        return 0xFFB86Bu;
+        return 0xE8BE82u;
+    case CORE_UI_COLOR_SURFACE_RAISED:
+        return 0x111A23u;
+    case CORE_UI_COLOR_BORDER:
+        return 0x1D2A36u;
+    case CORE_UI_COLOR_TEXT_SECONDARY:
+        return 0xB8C4D0u;
+    case CORE_UI_COLOR_ACCENT_SOFT:
+        return 0x2E4457u;
     default:
         return 0u;
     }

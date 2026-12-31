@@ -32,7 +32,7 @@ const lv_font_t *core_ui_font(core_ui_font_role_t role)
 lv_color_t core_ui_color(core_ui_color_role_t role)
 {
     assert(core_ui_is_ui_task());
-    if (role < CORE_UI_COLOR_BG || role > CORE_UI_COLOR_WARNING) {
+    if (role < CORE_UI_COLOR_BG || role > CORE_UI_COLOR_ACCENT_SOFT) {
         role = CORE_UI_COLOR_TEXT;
     }
     return lv_color_hex(core_ui_theme_rgb(role));
