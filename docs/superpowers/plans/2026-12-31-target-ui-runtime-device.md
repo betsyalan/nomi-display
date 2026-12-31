@@ -1,6 +1,6 @@
 # 目标 UI 运行时、App Shell 接线与设备首次运行验证（3c） Implementation Plan
 
-> 评审/执行状态：**待用户评审确认（2026-12-31）**；确认前不开始实现。
+> 评审/执行状态：已获用户确认（2026-12-31），按 `executing-plans` 本地内联执行；结果见提交历史与最终验证报告。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 用户已指定本地内联执行；计划确认后才执行。
 
 **Goal:** 在真实 ESP32-S3 设备（Waveshare ESP32-S3-Touch-AMOLED-1.75）上首次运行 Nomi 框架：真实 UI 任务 + LVGL 9.4 + CO5300 QSPI 显示 + CST9217 I²C 触摸 + App Shell/激活作用域 + 最小 `smoke` 测试 APP；把固件刷写到设备并验证启动、显示、触摸、配置 `on_config` 投递、当前 APP 重启恢复与资源基线。
