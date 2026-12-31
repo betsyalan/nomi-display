@@ -1,0 +1,4 @@
+# Nomi UI base glyph set (non-ASCII). ASCII 0x20-0x7E is always included.
+# Add characters here and regenerate fonts when UI strings change.
+诺米框架自检点我点击次数加载中暂无内容出错了成功警告错误在线离线进度主题字体卡片按钮状态正常欢迎组件演示中文英文设置返回确认取消开始完成空列表页面颜色背景表面危险信息就绪未就绪重试失败网络连接时钟日期星期天气温度湿度风速今天年月日时分秒农历问候语首页
+，。！？：；、（）【】《》“”‘’…—·
