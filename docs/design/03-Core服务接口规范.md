@@ -4,6 +4,7 @@
 > 相关：[01-系统架构与线程模型](01-系统架构与线程模型.md)、[02-App框架与SDK规范](02-App框架与SDK规范.md)、[04-控制面协议规范](04-控制面协议规范.md)、[05-数据与存储格式规范](05-数据与存储格式规范.md)
 > 修订（2026-12-30）：枚举选项值允许大小写 ASCII；STRING max_length 为 1..1024；补充内部 schema/单值校验辅助函数。
 > 修订（2026-12-30）：补充 `core_storage` 公共 APP 文件 API 的错误/配额/读写删语义、内部运行时配置与后端扩展。
+> 修订（2026-12-31）：实现 core_config 注册/读取/patch/listener、cJSON 编解码与 NVS/受管 `config.json` 持久化主机层；枚举选项值允许 `/`（时区）；补充版本只读/回退、错误优先级与内部 NVS/文件辅助口径。
 
 本文中的结构体/函数签名是**接口契约草案**，最终签名在 Phase 0 冻结。任何破坏兼容的修改必须升 API/协议/数据版本并更新测试。
 
@@ -244,7 +245,7 @@ typedef enum {
 } core_cfg_type_t;
 
 typedef struct {
-    const char *value;      /* 稳定 ASCII 值；[A-Za-z][A-Za-z0-9_.-]{0,31} */
+    const char *value;      /* 稳定 ASCII 值；[A-Za-z][A-Za-z0-9_./-]{0,31} */
     const char *label_zh;   /* 非空；<=64 字节 */
     const char *label_en;   /* 非空；<=64 字节 */
 } core_cfg_option_t;
@@ -305,7 +306,7 @@ esp_err_t core_config_validate_value(const core_config_setting_t *settings,
                                      const core_config_value_t *value);
 ```
 
-- `core_config_validate_settings`：按 API-20 校验；`settings == NULL && count == 0` 合法；`count > max_count` 或 `settings == NULL && count > 0` 返回 `ESP_ERR_NOMI_VALIDATION`；`require_defaults` 为真时每个字段的 `has_default` 必须为真；只返回 `ESP_OK` 或 `ESP_ERR_NOMI_VALIDATION`，无状态、不修改输入。字段规则以本节类型/注释与 API-20 为准；其中 STRING `max_length` 为 1..1024，ENUM 选项 `value` 为 `[A-Za-z][A-Za-z0-9_.-]{0,31}` 且标签非空、各 ≤64 字节；`has_default=false` 时忽略默认值字段。
+- `core_config_validate_settings`：按 API-20 校验；`settings == NULL && count == 0` 合法；`count > max_count` 或 `settings == NULL && count > 0` 返回 `ESP_ERR_NOMI_VALIDATION`；`require_defaults` 为真时每个字段的 `has_default` 必须为真；只返回 `ESP_OK` 或 `ESP_ERR_NOMI_VALIDATION`，无状态、不修改输入。字段规则以本节类型/注释与 API-20 为准；其中 STRING `max_length` 为 1..1024，ENUM 选项 `value` 为 `[A-Za-z][A-Za-z0-9_./-]{0,31}`（允许 `/`，用于 `Asia/Shanghai` 等时区值）且标签非空、各 ≤64 字节；`has_default=false` 时忽略默认值字段。
 - `core_config_validate_value`：在已校验 schema 中按 `value->id` 查找并校验单值；空/未知 id、type 不匹配、非重置值的范围/长度/枚举/有限数失败均返回 `ESP_ERR_NOMI_VALIDATION`；`reset_to_default=true` 仍先校验 type，匹配后直接成功。它不检查重复项、跨字段约束、generation 或持久化；这些由后续 `core_config` patch 计划实现。
 
 ### 5.2 核心配置 schema（v1 初始集合）
@@ -349,13 +350,21 @@ esp_err_t core_config_get_app_generation(const char *app_id, uint32_t *generatio
 esp_err_t core_config_get_app_schema_version(const char *app_id, uint32_t *version);
 ```
 
-- **API-21** 读取只返回当前有效值（已校验/已提交）；未知 key 返回 `ESP_ERR_NOMI_NOT_FOUND`；类型用错返回 `ESP_ERR_NOMI_VALIDATION`。APP 必须通过 `app_sdk` 的 `app_config_get_*` 读取自身配置（由 `app_ctx_t` 取得自身 app_id）；`core_config_get_app_*` 传入的 app_id 必须先注册，APP 代码不得传入其他 APP 的 id。归属隔离由 SDK/API 约定、代码评审和测试保证，不是运行期沙箱（`NFR-04`）。
+- **API-21** 读取只返回当前有效值（已校验/已提交）；未知 key 返回 `ESP_ERR_NOMI_NOT_FOUND`；类型用错返回 `ESP_ERR_NOMI_VALIDATION`。每个 getter 只接受对应类型：`core_config_get_core_string` 仅 STRING、`core_config_get_core_enum` 仅 ENUM，APP 同理。字符串/enum 输出 `*inout_len` 是容量/输出实际字节数（含 NUL）；容量不足返回 `ESP_ERR_NOMI_BUFFER_TOO_SMALL` 并写回所需长度且不写 `out`。APP 必须通过 `app_sdk` 的 `app_config_get_*` 读取自身配置（由 `app_ctx_t` 取得自身 app_id）；`core_config_get_app_*` 传入的 app_id 必须先注册且格式合法，APP 代码不得传入其他 APP 的 id。归属隔离由 SDK/API 约定、代码评审和测试保证，不是运行期沙箱（`NFR-04`）。
 - **API-22** 核心可选字段未设置时，读取返回 `ESP_ERR_NOMI_NOT_FOUND`；APP 配置因默认值必填，不会出现未设置（除非加载失败时回退默认并记录）。
 
 ### 5.4 内部写 API（仅 `app_shell`/`core_control` 使用）
 
 ```c
 /* nomi/config_internal.h */
+const core_config_setting_t *core_config_core_schema(size_t *out_count);
+typedef void (*core_config_listener_fn_t)(const char *app_id, void *ctx);
+typedef struct {
+    const core_storage_nvs_backend_t *nvs;
+} core_config_config_t;
+esp_err_t core_config_configure(const core_config_config_t *config);
+esp_err_t core_config_add_listener(core_config_listener_fn_t listener, void *ctx);
+
 esp_err_t core_config_register_app(const char *app_id, uint32_t settings_version,
                                    const core_config_setting_t *settings, size_t count);
 esp_err_t core_config_app_patch(const char *app_id, uint32_t schema_version,
@@ -375,11 +384,25 @@ esp_err_t core_config_core_patch(uint32_t schema_version,
 3. 持久化成功（NVS/原子文件）后，更新内存有效值与 generation（递增 1；0 保留给“尚无持久化配置”）；失败保持旧值/旧 generation。
 4. 成功后按注册顺序调用 Core listener（不含 APP 回调）；由 App Shell 负责对活动 APP 投递 `on_config`（02 SDK-11..13）。
 5. 同一配置写入必须串行化；`expected_generation` 冲突返回 `ESP_ERR_NOMI_CONFLICT` 并在结果中返回当前 generation（控制面层组装当前值/冲突详情）。
-6. 版本不匹配/加载到更高版本文件返回 `ESP_ERR_NOMI_SCHEMA_VERSION`，不修改文件。
+6. patch 的 `schema_version` 与当前注册版本不匹配、或对已加载到更高版本而处于只读的配置发起 patch，返回 `ESP_ERR_NOMI_SCHEMA_VERSION` 且不修改文件；加载更高版本文件本身成功但只读（使用默认/可识别值）。
+7. 同一 patch 数组出现重复 id 返回 `ESP_ERR_NOMI_VALIDATION`；所有值/重复项校验通过后才应用并写入。核心经纬度等跨字段约束按**应用补丁后的最终状态**检查（仅一项存在即 `VALIDATION`）。
+8. 空 patch 仍校验 `schema_version`/`expected_generation`；成功后返回当前 generation，不写入/不递增/不调用 listener。
+9. generation 达到 `UINT32_MAX` 后再进行非空 patch 返回 `ESP_ERR_NOMI_CONFLICT` 并返回当前 generation，不写入。
+10. 持久化前的序列化超过核心 blob 8 KiB、APP 文件 16 KiB 或 APP `values` 8 KiB 时返回 `ESP_ERR_NOMI_QUOTA`，不写存储；JSON/值校验失败也不得留下部分更新。
+11. 只有成功且非空的 patch 才按注册顺序调用 listener；任何失败（含持久化失败）不改变内存有效值/generation，不调用 listener。
 
-**API-24** 核心配置变更 listener：内部 API，注册的 listener 在提交成功的调用任务上下文被调用；listener 不得阻塞、不得访问 LVGL、不得重入 patch。用于 `core_time` 重新应用时区、`core_weather` 重新读取天气设置等。
+**API-24** 配置变更 listener：内部 API。listener 在提交成功的调用任务上下文被按注册顺序调用；成功且非空的 Core patch 传 `app_id = NULL`，成功且非空的 APP patch 传对应 app_id；不触发 APP `on_config`（由 App Shell 消费 listener/APP 状态后投递）。listener 不得阻塞、不得访问 LVGL、不得重入 patch。用于 `core_time` 重新应用时区、`core_weather` 重新读取天气设置等。
 
-**API-25** `core_config` 负责调用 `core_storage` 完成文件/NVS 原子写与恢复（格式见 05）；不在 API 层暴露裸文件路径。核心配置在 NVS 的 blob 超过上限或校验失败时按 05 回退默认并记录；不得扩大 NVS 用途到 APP 大配置。
+**API-25** `core_config` 负责调用 `core_storage` 完成文件/NVS 原子写与恢复（格式见 05）；不在 API 层暴露裸文件路径。核心配置写 NVS `nomi_cfg`/`core`，APP 配置经内部辅助写 `/data/apps/<app_id>/config.json`；核心 blob 超过上限或校验失败时按 05 回退默认并记录；不得扩大 NVS 用途到 APP 大配置。JSON 编解码使用 vendored cJSON v1.7.19（MIT），由 `core_config` 私有封装，cJSON 类型不暴露到公共头。
+
+**实现口径（2026-12-31 主机层）**
+
+- `core_config_configure` 校验 NVS 后端（`get_blob`/`set_blob`/`commit`）后清空旧 APP/listener 并加载核心 blob；blob 缺失、JSON/外层格式无效、NVS 读取错误或缓冲不足均回默认值/generation=0 并返回 `ESP_OK`；`format_version > 1` 或 `schema_version > 1` 时有效值取可识别字段/默认、`read_only=true`，原 blob 保留；非法配置返回 `VALIDATION` 且不覆盖先前状态；内存分配失败返回 `ESP_ERR_NO_MEM`。
+- 核心 schema v1 为 9 字段（§5.2）；`core_config_core_schema` 返回静态表，可用 `core_config_validate_settings(..., 32, false)` 校验。`core_config_add_listener` 追加（重新 configure 清空），无 listener 槽位上限但分配失败返回 `ESP_ERR_NO_MEM`。
+- 读取错误优先级：未配置 `NOT_READY` → 参数/类型/格式 `VALIDATION` → 未知 key/未注册 APP/核心可选未设置 `NOT_FOUND`；字符串/enum 容量不足 `BUFFER_TOO_SMALL` 写回所需长度。App schema 版本 getter 返回注册的 Descriptor 版本；旧文件 schema 版本只影响加载/迁移，不影响 getter。
+- APP 注册：`core_config` 未配置或 `core_storage` 未配置返回 `NOT_READY` 且不留下 APP 状态；非法 app_id/版本/APP schema（`require_defaults=true`）/重复注册返回 `VALIDATION`。注册通过 `core_storage` 内部受管文件辅助加载；缺失/损坏/旧 schema/高版本只读按 05 DATA-08；NVS/文件 I/O 错误（非 `NOT_READY`）回默认值并注册成功；高版本格式/schema 文件只读且后续 patch `SCHEMA_VERSION`。
+- patch 顺序：目标/版本/只读 → expected generation → 校验（重复 id、类型/范围/枚举/长度、跨字段最终状态）→ 复制当前值并应用 → 序列化（大小上限）→ 持久化 → 成功才替换快照/递增 generation/调用 listener。`result` 必须非 NULL；目标存在时失败也会返回当前 generation/schema_version；空 patch 按第 8 条返回当前值。
+- 主机层不实现锁/并发保护；配置引擎使用堆内存保存快照、APP 表和字符串（受上面大小/数量上限约束），FreeRTOS 串行化、真实 NVS/FATFS 与目标断电测试归 2d/后续计划。
 
 ### 5.5 核心设置值生效
 
@@ -494,8 +517,8 @@ esp_err_t core_storage_delete_file(const char *app_id, core_storage_area_t area,
 
 ### 7.2 核心内部存储 API（不对 APP 公开）
 
-- `core_storage_nvs_*`（打开/读/写/擦除，带命名空间/长度校验）：只允许 `core_config`、`core_net`、`core_control` 等核心服务在内部头中使用；命名空间和键见 05。
-- 受管文件原子写/恢复（`/data/apps/<id>/config.json`、`/data/weather/cache.json`）由 `core_storage` 内部接口提供；`core_config`/`core_weather` 不得自己拼路径或直接调用 FATFS。
+- `core_storage_nvs_*`（主机层为 `read/write/erase`，带命名空间/键长度校验；目标层的打开/命名空间封装见 2d）：只允许 `core_config`、`core_net`、`core_control` 等核心服务在内部头中使用；命名空间和键见 05。
+- 受管文件原子写/恢复（`/data/apps/<id>/config.json`、`/data/weather/cache.json`）由 `core_storage` 内部接口提供；主机层 `config.json` 辅助为 `core_storage_build_app_config_path`、`core_storage_app_config_load/write`；`core_config`/`core_weather` 不得自己拼路径或直接调用 FATFS。
 - 秘密读写（`nomi_sec`）只提供内部受控 API；不得有公开读接口；错误/日志不回显值。
 
 **core_storage 内部接口（内部，不暴露给 APP）**
@@ -518,6 +541,10 @@ esp_err_t core_storage_delete_file(const char *app_id, core_storage_area_t area,
 #define CORE_STORAGE_APP_QUOTA_BYTES (256u * 1024u)
 #define CORE_STORAGE_APP_QUOTA_FILES 64u
 #define CORE_STORAGE_DATA_RESERVE_BYTES (64u * 1024u)
+#define CORE_STORAGE_APP_CONFIG_FILE_MAX (16u * 1024u)
+#define CORE_STORAGE_NVS_NAME_MAX 15u
+#define CORE_STORAGE_NVS_KEY_MAX 15u
+#define CORE_STORAGE_NVS_BLOB_MAX (8u * 1024u)
 
 typedef esp_err_t (*core_storage_validate_fn_t)(const uint8_t *data, size_t len,
                                                 void *ctx);
@@ -570,6 +597,18 @@ esp_err_t core_storage_build_area_path(const char *app_id, core_storage_area_t a
                                        char *out, size_t out_size);
 esp_err_t core_storage_build_app_path(const char *app_id, core_storage_area_t area,
                                       const char *rel_path, char *out, size_t out_size);
+esp_err_t core_storage_build_app_config_path(const char *app_id, char *out,
+                                             size_t out_size);
+
+esp_err_t core_storage_app_config_load(const char *app_id,
+                                       core_storage_validate_fn_t validate,
+                                       void *validate_ctx, void *out_buf,
+                                       size_t out_capacity, size_t *out_len,
+                                       core_storage_recovery_source_t *out_source);
+esp_err_t core_storage_app_config_write(const char *app_id, const void *data,
+                                        size_t len,
+                                        core_storage_validate_fn_t validate,
+                                        void *validate_ctx);
 
 typedef struct {
     const core_storage_backend_t *backend;
@@ -581,6 +620,25 @@ typedef struct {
 
 esp_err_t core_storage_configure(const core_storage_config_t *config);
 
+typedef struct {
+    void *ctx;
+    esp_err_t (*get_blob)(void *ctx, const char *name, const char *key,
+                          void *out, size_t *inout_len);
+    esp_err_t (*set_blob)(void *ctx, const char *name, const char *key,
+                          const void *data, size_t len);
+    esp_err_t (*erase_key)(void *ctx, const char *name, const char *key);
+    esp_err_t (*commit)(void *ctx);
+} core_storage_nvs_backend_t;
+
+esp_err_t core_storage_nvs_read(const core_storage_nvs_backend_t *backend,
+                                const char *name, const char *key,
+                                void *out, size_t *inout_len);
+esp_err_t core_storage_nvs_write(const core_storage_nvs_backend_t *backend,
+                                 const char *name, const char *key,
+                                 const void *data, size_t len);
+esp_err_t core_storage_nvs_erase(const core_storage_nvs_backend_t *backend,
+                                 const char *name, const char *key);
+
 #endif
 ```
 
@@ -590,6 +648,8 @@ esp_err_t core_storage_configure(const core_storage_config_t *config);
 - 调用方提供 `verify_buf`/`out_buf`，容量必须至少为 `max_size`，不足时在任何后端调用前返回 `ESP_ERR_NOMI_BUFFER_TOO_SMALL`；`data` 与 `verify_buf` 不得重叠，重叠时在任何后端调用前返回 `ESP_ERR_NOMI_VALIDATION`；校验回调 `core_storage_validate_fn_t` 使用传入数据与字节长度。受管文件层不分配堆内存、不持有全局状态、不实现 JSON/schema 校验或恢复日志。
 - 公共 APP 文件 API 使用文件内单例运行时配置：`core_storage_configure` 保存 `core_storage_config_t` 的浅拷贝（backend、调用方提供的至少 64 KiB `work_buf`、`app_registered` 回调及上下文），不接管其内存所有权；`backend`、`work_buf` 和 `app_registered_ctx` 指向的对象必须在后续公共 API 调用期间保持有效（直至重新配置或不再调用公共 API）。公共 `read` 的 `buf` 与 `write` 的 `data` 不得与配置的 `work_buf` 范围重叠，重叠时在任何后端调用或恢复之前返回 `ESP_ERR_NOMI_VALIDATION`。后端/工作缓冲/回调任一项无效返回 `ESP_ERR_NOMI_VALIDATION` 且不覆盖先前有效配置；公共 API 未配置返回 `ESP_ERR_NOMI_NOT_READY`。运行时配置是唯一的静态状态；不分配堆内存、当前不实现并发/重入锁（目标 FreeRTOS 计划负责）。
 - 公共 `write` 在参数/路径/注册与重叠检查后，对 `len > 64 KiB` 返回 `ESP_ERR_NOMI_QUOTA`；长度合法时先用配置的 `work_buf` 恢复目标既有文件，再调用 `dir_stats` 汇总 `state`+`cache`（`ESP_ERR_NOMI_NOT_FOUND` 视为 0 字节/0 文件，其他错误传播），按 §7.1 的物理配额检查文件数/字节（`len` 已在上一步检查），再调用 `free_space("/data")` 检查全局预留、`ensure_dir` 创建父目录，最后复用 `core_storage_managed_write`。配额/空间/目录检查失败时不执行本次新写入，也不创建新的 `.tmp`；但恢复在检查之前已执行，其材料化/清理结果会保留。公共 `read`/`delete` 使用同一 app 注册与路径校验。
+- NVS 门面 `core_storage_nvs_read/write/erase`：namespace/key 必须非空且 ≤15 字节；read 的 `*inout_len` 为容量/实际或所需长度，缓冲不足返回 `BUFFER_TOO_SMALL` 并写回所需长度，缺失返回 `NOT_FOUND`，后端错误原样传播；write 要求 data 非空、1..8 KiB，先 `set_blob` 成功后再 `commit`；erase 先 `erase_key` 成功后再 `commit`，失败不提交。后端指针/操作缺失或参数错误返回 `VALIDATION`。该门面不持有状态、不分配堆；目标 2d 将注入真实 `nvs_get_blob`/`nvs_set_blob`/`nvs_erase_key`/`nvs_commit` 适配。
+- 受管 APP 配置辅助：`CORE_STORAGE_APP_CONFIG_FILE_MAX=16 KiB`；`core_storage_build_app_config_path` 构造 `/data/apps/<app_id>/config.json`（容量不足不修改输出）。`core_storage_app_config_load` 以 16 KiB `max_size` 和传入校验回调调用 `core_storage_managed_load`，未配置返回 `NOT_READY`。`core_storage_app_config_write` 参数校验/不与 `work_buf` 重叠后 `len > 16 KiB` 返回 `QUOTA`；先恢复目标（错误传播），再要求 `free_space("/data") ≥ len + 64 KiB`（否则 `STORAGE_FULL`），`ensure_dir("/data/apps/<app_id>")`，最后 `core_storage_managed_write`；不统计 APP state/cache 配额。恢复副作用在后续空间/目录检查失败后保留；这些检查本身不创建新的 `.tmp`。
 - 本接口仅内部使用，不暴露给 APP；真实 ESP-IDF/VFS 后端、FreeRTOS 锁与目标配额统计仍由后续目标计划提供。归属隔离由后续 App SDK 封装保证（`core_storage` 只验证 app_id 已注册）。
 
 ## 8. `core_log`

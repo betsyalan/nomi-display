@@ -1,3 +1,4 @@
 id,kind,title,design_ref,test_ref,status,notes
-T-UNIT-SCHEMA-01,test,设置 schema 校验,docs/design/03-Core服务接口规范.md;docs/design/04-控制面协议规范.md;docs/design/07-测试与验收规范.md,tests/host/test_core_config_schema.c,implemented,schema 校验辅助与主机测试已实现；core_config 注册/持久化与 APP Descriptor 集成后续
-T-UNIT-SCHEMA-02,test,配置 patch 语义,docs/design/03-Core服务接口规范.md;docs/design/07-测试与验收规范.md,tests/host/test_core_config_value.c,planned,单值校验辅助与测试已实现；patch 合并/generation/跨字段/持久化仍待后续计划
+T-UNIT-SCHEMA-01,test,设置 schema 校验,docs/design/03-Core服务接口规范.md;docs/design/04-控制面协议规范.md;docs/design/07-测试与验收规范.md,tests/host/test_core_config_schema.c,implemented,schema 校验辅助与主机测试已实现；枚举选项允许 /；APP Descriptor 集成后续
+T-UNIT-SCHEMA-02,test,配置 patch 语义,docs/design/03-Core服务接口规范.md;docs/design/07-测试与验收规范.md,tests/host/test_core_config_engine.c,implemented,主机层 patch 合并/重复 id/跨字段/generation/空 patch/失败原子性与 listener 已实现；JSON codec 测试见 tests/host/test_core_config_json.c；目标 NVS/FATFS 与端到端控制面待后续
+T-UNIT-SCHEMA-03,test,配置加载/迁移,docs/design/03-Core服务接口规范.md;docs/design/05-数据与存储格式规范.md;docs/design/07-测试与验收规范.md,tests/host/test_core_config_engine.c,implemented,主机层缺失默认/旧 schema 迁移/高版本只读/.tmp/.bak/损坏恢复已实现；JSON codec 测试见 tests/host/test_core_config_json.c；目标 NVS/FATFS 与断电注入待后续

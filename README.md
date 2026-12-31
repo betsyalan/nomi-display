@@ -2,7 +2,7 @@
 
 Nomi Display 的新项目仓库：面向 466×466 AMOLED 显示屏和 AI 助手、从零构建的 ESP32-S3 固件及可选管理中心。
 
-> **当前状态：框架主机校验基础、`core_storage` 受管文件主机层与公共 APP 文件 API/路径配额主机层已完成并验证；`core_config` 注册/读取/patch 与 JSON 持久化计划（2c）已获用户确认、正在执行；固件、管理中心与 APP 仍为设计/计划阶段。** 已建立 [docs/design/](docs/design/README.md) 工程规格 v0.1（待评审）与首个 APP（Today）的 [功能/UI/配置/验收设计草案](docs/apps/today/README.md)（待评审）；已建立[开发流程与设计同步规范](docs/design/09-开发流程与设计同步规范.md)与[自动化门禁设计](docs/design/10-自动化门禁与追溯设计.md)，并按[首份实施计划](docs/superpowers/plans/2026-12-30-design-guardrails.md)落地了门禁脚本、脚本测试、聚合入口、追溯表与 CI 工作流。已按[框架主机基础计划](docs/superpowers/plans/2026-12-30-framework-host-config.md)完成主机可测的 `core_common`/`core_config` 校验基础与 C 测试（`tests/host`）；已按[core_storage 受管文件计划](docs/superpowers/plans/2026-12-30-core-storage-managed-files.md)完成主机可测的受管文件原子写/恢复内部层与故障注入测试（`tests/host`）；已按[core_storage 公共文件 API 计划](docs/superpowers/plans/2026-12-30-core-storage-public-api.md)完成 03 §7.1 的公共 APP 文件 API、app 注册/路径校验、配额与全局空间检查主机层及 C 测试（`tests/host`）；尚未实现 ESP-IDF 目标构建、NVS/FATFS、真实 FreeRTOS 挂载锁、JSON/`core_config`、App SDK 封装、固件、管理中心或 APP。
+> **当前状态：框架主机校验基础、`core_storage` 受管文件/公共文件 API 主机层与 `core_config` 注册/读取/patch/JSON/NVS 持久化主机层已完成并验证；固件、管理中心与 APP 仍为设计/计划阶段。** 已建立 [docs/design/](docs/design/README.md) 工程规格 v0.1（待评审）与首个 APP（Today）的 [功能/UI/配置/验收设计草案](docs/apps/today/README.md)（待评审）；已建立[开发流程与设计同步规范](docs/design/09-开发流程与设计同步规范.md)与[自动化门禁设计](docs/design/10-自动化门禁与追溯设计.md)，并按[首份实施计划](docs/superpowers/plans/2026-12-30-design-guardrails.md)落地了门禁脚本、脚本测试、聚合入口、追溯表与 CI 工作流。已按[框架主机基础计划](docs/superpowers/plans/2026-12-30-framework-host-config.md)完成主机可测的 `core_common`/`core_config` 校验基础与 C 测试（`tests/host`）；已按[core_storage 受管文件计划](docs/superpowers/plans/2026-12-30-core-storage-managed-files.md)完成主机可测的受管文件原子写/恢复内部层与故障注入测试（`tests/host`）；已按[core_storage 公共文件 API 计划](docs/superpowers/plans/2026-12-30-core-storage-public-api.md)完成 03 §7.1 的公共 APP 文件 API、app 注册/路径校验、配额与全局空间检查主机层及 C 测试（`tests/host`）；已按[core_config JSON/NVS 计划](docs/superpowers/plans/2026-12-31-core-config-json-persistence.md)完成 03 §5 的注册/读取/patch/listener、cJSON 编解码、NVS 门面与受管 `config.json` 主机层及 C 测试；尚未实现 ESP-IDF 目标构建、真实 NVS/FATFS/FreeRTOS 后端、`nomi.apps-state`、App SDK 封装、固件、管理中心或 APP。
 >
 > 旧项目代码只保存在本机作为行为参考，不属于本仓库；不保留旧版兼容适配层，也不保留旧格式兼容。
 
@@ -20,7 +20,7 @@ Nomi Display 的新项目仓库：面向 466×466 AMOLED 显示屏和 AI 助手�
 10. [docs/superpowers/plans/2026-12-30-core-storage-managed-files.md](docs/superpowers/plans/2026-12-30-core-storage-managed-files.md) — **core_storage 受管文件主机基础实施计划（已完成）**：受管文件原子写/恢复与可注入后端、主机 C 测试已落地；不含 ESP-IDF/NVS/FATFS、JSON/`core_config` 或公共存储 API。
 11. [docs/superpowers/plans/2026-12-30-core-storage-followups.md](docs/superpowers/plans/2026-12-30-core-storage-followups.md) — **core_storage 受管文件评审遗留项修复计划（已完成）**：仅修复内部 sentinel、测试假后端标志语义与 03 错误优先级表述，不改变公开行为或范围。
 12. [docs/superpowers/plans/2026-12-30-core-storage-public-api.md](docs/superpowers/plans/2026-12-30-core-storage-public-api.md) — **core_storage 公共 APP 文件 API 与路径/配额实施计划（已完成）**：03 §7.1 三个公共文件 API、app 注册/路径校验、配额与全局空间检查主机层与测试已落地；不含 ESP-IDF/FATFS/FreeRTOS 目标层、App SDK 封装或 JSON/core_config。
-13. [docs/superpowers/plans/2026-12-31-core-config-json-persistence.md](docs/superpowers/plans/2026-12-31-core-config-json-persistence.md) — **core_config 注册、读取、patch 与 JSON/NVS 持久化实施计划（已确认，执行中）**：03 §5 核心/APP 配置主机层、cJSON 编解码、NVS 门面与受管 `config.json` 辅助；不含真实目标后端、`nomi.apps-state`、控制面、App SDK 或并发锁。
+13. [docs/superpowers/plans/2026-12-31-core-config-json-persistence.md](docs/superpowers/plans/2026-12-31-core-config-json-persistence.md) — **core_config 注册、读取、patch 与 JSON/NVS 持久化实施计划（已完成）**：03 §5 核心/APP 配置主机层、cJSON v1.7.19 编解码、NVS 门面与受管 `config.json` 辅助；不含真实目标后端、`nomi.apps-state`、控制面、App SDK 或并发锁。
 
 项目与产品统一称 **Nomi Display**（仓库 `nomi-display`）。计划中的原生 APP 为 Today、Custom、**Nomi APP**（表情/状态机，内部 id `nomi`）与 AI（原 Voice 改名）。旧项目仅作本机行为参考。
 
@@ -44,3 +44,5 @@ Nomi Display 的新项目仓库：面向 466×466 AMOLED 显示屏和 AI 助手�
 ## 许可证
 
 GPL-3.0。见 [LICENSE](LICENSE)。
+
+`components/cjson/` 包含按 MIT 许可证引入的 vendored cJSON v1.7.19（见该目录 `README.md` 与 `LICENSE`）。

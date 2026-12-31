@@ -53,6 +53,8 @@ nomi_add_host_test(test_core_config_json
   test_core_config_json.c
   ../../components/core_config/src/config_json.c
   ../../components/cjson/cJSON.c)
+set_source_files_properties(../../components/cjson/cJSON.c PROPERTIES
+  COMPILE_OPTIONS "-Wno-deprecated-declarations")
 nomi_add_host_test(test_core_config_engine
   test_core_config_engine.c
   fake_nvs_backend.c
