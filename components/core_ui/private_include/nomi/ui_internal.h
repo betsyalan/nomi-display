@@ -12,4 +12,19 @@ esp_err_t core_ui_scope_process(core_ui_scope_t *scope);
 lv_obj_t *core_ui_root_create(void);
 void core_ui_root_destroy(lv_obj_t *root);
 
+typedef void (*core_ui_thread_fn_t)(void *arg);
+
+typedef struct {
+    uint32_t stack_size;                     /* 0 -> 8192 */
+    int priority;                            /* 0 -> 5 */
+    int core_id;                             /* <0 -> 1 */
+    core_ui_thread_fn_t on_thread_start;     /* UI task, once before core_ui_start returns */
+    void *on_thread_start_ctx;
+    core_ui_thread_fn_t on_frame;            /* UI task, each loop iteration */
+    void *on_frame_ctx;
+} core_ui_start_config_t;
+
+/* Target implementation: creates the ui task and waits for its init result. */
+esp_err_t core_ui_start(const core_ui_start_config_t *config);
+
 #endif
