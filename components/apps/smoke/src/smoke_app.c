@@ -58,6 +58,20 @@ static void smoke_tap_cb(void *user_ctx)
     ESP_LOGI(SMOKE_TAG, "tap count=%u", (unsigned)s_state.tap_count);
 }
 
+static lv_obj_t *create_plain_box(lv_obj_t *parent)
+{
+    lv_obj_t *box = lv_obj_create(parent);
+    if (box == NULL) {
+        return NULL;
+    }
+    lv_obj_remove_style_all(box);
+    lv_obj_set_style_bg_opa(box, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(box, 0, 0);
+    lv_obj_set_style_pad_all(box, 0, 0);
+    lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+    return box;
+}
+
 static esp_err_t smoke_activate(app_ctx_t *ctx)
 {
     lv_obj_t *root = app_ctx_root(ctx);
@@ -71,28 +85,41 @@ static esp_err_t smoke_activate(app_ctx_t *ctx)
     if (list == NULL) {
         return ESP_ERR_NO_MEM;
     }
-    lv_obj_set_size(list, 360, 360);
+    lv_obj_set_size(list, 380, 380);
     lv_obj_center(list);
+    lv_obj_set_flex_align(list, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
 
-    lv_obj_t *title =
-        nomi_label_create(list, "诺米", CORE_UI_FONT_H1, CORE_UI_COLOR_TEXT);
-    lv_obj_t *subtitle = nomi_label_create(list, "框架自检",
-                                           CORE_UI_FONT_CAPTION,
-                                           CORE_UI_COLOR_TEXT_MUTED);
-    lv_obj_t *card = nomi_card_create(list);
-    if (title == NULL || subtitle == NULL || card == NULL) {
+    lv_obj_t *eyebrow =
+        nomi_label_create(list, "框架自检 · UI KIT", CORE_UI_FONT_CAPTION,
+                          CORE_UI_COLOR_TEXT_MUTED);
+    if (eyebrow == NULL) {
         return ESP_ERR_NO_MEM;
     }
-    lv_obj_set_size(card, 320, 140);
+    lv_obj_set_style_text_letter_space(eyebrow, 1, 0);
+    lv_obj_t *title =
+        nomi_label_create(list, "诺米", CORE_UI_FONT_H1, CORE_UI_COLOR_TEXT);
+    if (title == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
 
-    lv_obj_t *ring = nomi_progress_ring_create(card, 84, 8);
+    lv_obj_t *card = nomi_card_create(list);
+    if (card == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+    lv_obj_set_size(card, 336, 132);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(card, 20, 0);
+
+    lv_obj_t *ring = nomi_progress_ring_create(card, 92, 6);
     if (ring == NULL) {
         return ESP_ERR_NO_MEM;
     }
-    lv_obj_align(ring, LV_ALIGN_LEFT_MID, 12, 0);
     nomi_progress_ring_set_value(ring, 62);
     lv_obj_t *percent =
-        nomi_label_create(ring, "62%", CORE_UI_FONT_CAPTION,
+        nomi_label_create(ring, "62%", CORE_UI_FONT_LABEL_BOLD,
                           CORE_UI_COLOR_TEXT);
     if (percent == NULL) {
         return ESP_ERR_NO_MEM;
@@ -105,29 +132,50 @@ static esp_err_t smoke_activate(app_ctx_t *ctx)
         ESP_LOGW(SMOKE_TAG, "greeting read failed: %s",
                  esp_err_to_name(error));
     }
-    s_state.greeting_label =
-        nomi_label_create(card, greeting, CORE_UI_FONT_TITLE,
-                          CORE_UI_COLOR_ACCENT);
-    lv_obj_t *progress_label =
-        nomi_label_create(card, "进度", CORE_UI_FONT_CAPTION,
-                          CORE_UI_COLOR_TEXT_MUTED);
-    if (s_state.greeting_label == NULL || progress_label == NULL) {
+
+    lv_obj_t *text_col = create_plain_box(card);
+    if (text_col == NULL) {
         return ESP_ERR_NO_MEM;
     }
-    lv_obj_align(s_state.greeting_label, LV_ALIGN_TOP_RIGHT, -16, 30);
-    lv_obj_align(progress_label, LV_ALIGN_BOTTOM_RIGHT, -16, -28);
+    lv_obj_set_size(text_col, 184, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(text_col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(text_col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_row(text_col, 4, 0);
+    lv_obj_t *greeting_caption =
+        nomi_label_create(text_col, "问候语", CORE_UI_FONT_CAPTION,
+                          CORE_UI_COLOR_TEXT_MUTED);
+    s_state.greeting_label =
+        nomi_label_create(text_col, greeting, CORE_UI_FONT_TITLE,
+                          CORE_UI_COLOR_TEXT);
+    if (greeting_caption == NULL || s_state.greeting_label == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+    lv_obj_set_width(s_state.greeting_label, 184);
+    lv_label_set_long_mode(s_state.greeting_label, LV_LABEL_LONG_MODE_DOTS);
 
-    lv_obj_t *button = nomi_button_create(list, "点我", smoke_tap_cb, NULL);
+    lv_obj_t *actions = create_plain_box(list);
+    if (actions == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+    lv_obj_set_size(actions, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(actions, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(actions, 16, 0);
+    lv_obj_t *button =
+        nomi_button_create(actions, "点我", smoke_tap_cb, NULL);
     if (button == NULL) {
         return ESP_ERR_NO_MEM;
     }
-    s_state.tap_label = nomi_label_create(list, "点击: 0",
-                                          CORE_UI_FONT_BODY,
-                                          CORE_UI_COLOR_TEXT);
+    s_state.tap_label = nomi_label_create(actions, "点击: 0",
+                                          CORE_UI_FONT_CAPTION,
+                                          CORE_UI_COLOR_TEXT_SECONDARY);
     if (s_state.tap_label == NULL) {
         return ESP_ERR_NO_MEM;
     }
-    lv_obj_t *status = nomi_status_create(list, NOMI_STATUS_LOADING);
+
+    lv_obj_t *status = nomi_status_create(list, NOMI_STATUS_READY);
     if (status == NULL) {
         return ESP_ERR_NO_MEM;
     }
