@@ -4,6 +4,7 @@ project(nomi_host_tests C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 enable_testing()
+find_package(Threads REQUIRED)
 
 function(nomi_add_host_test name)
   add_executable(${name} ${ARGN})
@@ -17,7 +18,9 @@ function(nomi_add_host_test name)
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_storage/private_include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/app_sdk/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../components/app_sdk/private_include
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../main/app_shell/include)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../main/app_shell/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_ui/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_ui/private_include)
   target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -UNDEBUG)
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
@@ -144,3 +147,8 @@ nomi_add_host_test(test_app_shell_state
   ../../components/core_storage/src/storage_managed_file.c
   ../../components/core_storage/src/storage_path.c
   ../../components/core_storage/src/storage_app_api.c)
+nomi_add_host_test(test_core_ui_scope
+  test_core_ui_scope.c
+  fake_ui_port.c
+  ../../components/core_ui/src/ui_scope.c)
+target_link_libraries(test_core_ui_scope PRIVATE Threads::Threads)
