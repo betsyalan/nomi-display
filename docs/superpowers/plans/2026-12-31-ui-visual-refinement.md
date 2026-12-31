@@ -1,6 +1,6 @@
 # 视觉体系精修：Nocturne 主题、精细字体与 UI Kit 重设计（3e） Implementation Plan
 
-> 评审/执行状态：**已获用户确认（2026-12-31）**，确认按 Nocturne 方向执行；按 `executing-plans` 在独立 worktree `ui-visual-refinement` 本地内联执行，逐步 TDD；最终视觉以用户真机目视确认为准。
+> 评审/执行状态：**已获用户确认（2026-12-31），已按 `executing-plans` 完成 Task 1-5 实现与真机验证**（分支 `ui-visual-refinement`，固件 `326545b`）；whole-branch 评审/合并/CI 见后续提交与本计划结果。用户反馈“先目前这样……继续下一轮计划”，保留当前 Nocturne 视觉继续后续，不将本次记录表述为最终美学冻结。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 精修 3d 交付的固定主题、字体与共享 UI Kit，把“能显示”的 Classic gallery 提升为有明确层级、克制色彩和精细文字的 Nocturne 视觉体系，并在 ESP32-S3 466×466 圆屏上由用户确认美观与可用。
@@ -15,7 +15,7 @@
 
 - 只做固定系统主题的视觉精修、字体精度/层级、v1 控件外观、`smoke` gallery 与文档/测试同步。**不新增控件函数，不改已有函数签名、APP SDK、Descriptor、存储/配置/Shell/UI 任务语义。** `nomi/ui.h` 必须保持 LVGL-free；主机 CTest/Python 不包含 LVGL 或字体 C；`app_sdk.h` 仍只包含 `nomi/ui.h`。
 - 颜色/字重/字号在控件与 gallery 中只通过 `core_ui_color()`/`core_ui_font()` 角色获取；不得在 `ui_widgets.c`、`smoke_app.c` 写死颜色或字体。布局容器可调用 LVGL 设置透明背景、间距、flex、尺寸与省略模式，但不新增第二套“主题”。
-- 主题固定为 Nocturne 深色（3e 起取代 3d 的 Classic 基线）；不做运行时主题切换、Today 四风格/专用数字字体/天气图标、浅色主题、图片/图标系统、启动器/系统页面、产品 APP、网络/时间/天气、动作/控制面、`core_log`、动画/滚动性能优化或 2d-b。Today 的四风格色板与本切片解耦，仍为其独立草案，后续 Today UI 计划再对齐。
+- 主题固定为 Nocturne 深色（3e 起取代 3d 的 Classic 基线）；不做运行时主题切换、Today 四风格/专用数字字体/天气图标、浅色主题、图片/图标系统、启动器/系统页面、产品 APP、网络/时间/天气、动作/控制面、`core_log`、动画/滚动性能优化或 2d-b。Today 的四风格为其既有独立设计，后续按现有 Today 设计实现；3e 不修改 Today 的色板/原型。
 - 保留 `smoke` 的 `.id="smoke"`、settings schema（`greeting` 字符串，默认 `Nomi`、最大 32 字节）、`on_config`、点击计数与日志 `tap count=<n>`、descriptor/lifecycle/当前 APP 恢复；不修改 `target_selfcheck.c`/`nomi.apps-state`。刷写不擦除 NVS/data，保留设备 `current=smoke` 与 `greeting=Nomi online`。
 - 字体：同一 Noto Sans SC 可变字体（SHA-256 `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`，17,772,300 字节）实例化 Regular 400/Medium 500/SemiBold 600，生成 5 个 8bpp、`--no-compress`、**开启 kerning** 的子集；源 TTF 只放 `/tmp`、不提交、不运行期下载。`ui_glyphs.txt` 的非 ASCII 字符（当前 128 个）继续全部包含；新增/修改 UI 字符串若出现新字符，先更新字形清单并重新生成。
 - 目标端视觉行为以目标构建 + 真机验收验证（TDD 例外，与 3d 相同）；可主机测试的颜色表、字号、对比度、字体资产、字形覆盖仍先写失败测试再实现。
@@ -302,7 +302,7 @@
 - Modify: `docs/design/11-共享UI-Kit规范.md`
 - Modify: `docs/design/01-系统架构与线程模型.md`、`02-App框架与SDK规范.md`、`03-Core服务接口规范.md`、`07-测试与验收规范.md`、`docs/design/README.md`
 - Modify: `docs/design/traceability/ui.csv`、`docs/design/traceability/README.md`
-- Modify: `docs/apps/today/UI设计.md`（仅 §3 添加系统主题对齐待办注记，不改 Today 色板或 SVG）
+- 不修改: `docs/apps/today/UI设计.md`（Today 设计保留，后续按其设计实现）
 - Modify: `README.md`、`AGENTS.md`、`docs/CONTEXT_HANDOFF.md`、本计划
 - Read/confirm: `components/core_ui/fonts/README.md`
 
@@ -321,9 +321,9 @@
   - 03：§2.1/§2.2 实现状态（12 色/8bpp/READY/gallery；仍无运行时换肤等）。
   - 07：修订行、§3 T-UNIT-UI-02（12 色/新字号/对比度/8bpp/kerning/字体名）、§4 测试计数（CTest 18/18、ASan 18/18、Python 45、门禁 5/5）与 3e 真机证据/用户视觉确认；T-COMP-UI-02 的 gallery 描述/证据同步。保留 3a-3d 历史数值，不改写历史。
   - 追溯：`ui.csv` 更新 T-UNIT-UI-02/T-COMP-UI-02 说明（不虚构新测试 ID；如需新增 ID 先同步 registry/07）；`traceability/README.md` 同步当前状态。
-  - `docs/design/README.md`：11 规范状态/版本、资源已测数值与 Today 对齐说明。
-  - `docs/apps/today/UI设计.md` §3：添加“Today 四风格为独立草案；3e 起系统固定主题为 Nocturne（11 规范），Today 实现前需评审对齐，当前 SVG/色板不变”的注记。
-  - README/AGENTS/CONTEXT：3e 状态改为完成/真机接受（仅在 Task 5 接受后），列出新固件提交/镜像/测试数；下一批仍为 Today/启动器等待计划；移除过期“Classic/4bpp/8 色”当前状态表述，保留历史记录。
+  - `docs/design/README.md`：11 规范状态/版本、资源已测数值与 Today 设计保留说明（后续按现有 Today 设计实现）。
+  - 不修改 `docs/apps/today/UI设计.md`；在 01/02/11 说明 Today 的既有设计保留、后续按其设计实现，3e 不修改其色板/原型。
+  - README/AGENTS/CONTEXT：3e 状态改为已实现并真机验证，列出新固件提交/镜像/测试数与用户“先目前这样、继续下一轮”的反馈（不表述为最终美学冻结）；下一批仍为 Today/启动器等待计划；移除过期“Classic/4bpp/8 色”当前状态表述，保留历史记录。
 
 - [ ] **Step 3: 文档门禁与提交**
 
@@ -361,6 +361,17 @@
   轮询 GitHub Actions：`design-guards` 应成功；`host-tests` 若失败于已知 `Build host tests`（2c Linux 构建问题）按用户指示不调查，本地 18/18 另记。把合并/CI/设备最终状态与评审结论写入 `.superpowers/sdd/2026-12-31-ui-visual-refinement/progress.md`；`todo_write` 收尾；向用户报告实现、真机视觉确认、测试、评审、提交与 CI。
 
 ---
+
+## Execution Results（2026-12-31）
+
+- **提交**：Task 1 `877b5d2`（Nocturne 12 色角色表 + WCAG 对比度测试）；Task 2 `e8556cd`（8bpp/kerning/400-500-600 五字体、新符号名、生成器规范化、字号 22/36）；Task 3 `21e4d27`（v1 控件视觉与 READY/头文件契约）；Task 4 `326545b`（`smoke` Nocturne 圆屏 gallery）。文档同步与评审提交见后续。
+- **主机/工具验证**：CTest **18/18**（`test_core_ui_theme` 2 函数：12 色 RGB/5 字号/无效角色）；ASan/UBSan **18/18**；Python **45**（新增 `test_ui_theme_contrast` 1：12 色 WCAG 配对；`test_ui_font_glyphs` 加强 8bpp/kerning/新字体名/无旧文件/相对输出路径/单 EOF）；`run_all.py` 5/5；工作树 `git diff --check` 干净。
+- **字体/授权**：同一源字形（SHA-256 `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`）实例化 Regular 400/Medium 500/SemiBold 600；`lv_font_conv@1.5.3` 生成 8bpp/no-compress/kerning 5 个字体（各 223 字形；`title_22`/`h1_36` 取代 `title_20`/`h1_32`，旧文件已删除）；生成器使用相对 `-o` 和单个 EOF 换行；`OFL.txt` 保持上游原样；源 TTF 不提交。
+- **目标构建**：`nomi_display.bin` **992352 字节 / 0xf2460**（factory 余量 `0x50dba0`/**84.23%**），DIRAM 206405/341760（**60.39%**）；5 个字体对象合计 **357533 字节**（body 39493、caption 31977、h1 173172、label 40759、title 72132）；无 warning/error。
+- **设备（未擦除 NVS/data）**：固件 `326545b`；启动日志 `/tmp/nomi-3e-device-1.log` 确认 App version `326545b`、8 MB PSRAM、`CO5300 466x466`/`CST9217`、`smoke activate ... ui_task=1`、`shell ready active=smoke (restored current)`、`greeting already applied`、`tap count=1`、`ui stats stack_hwm=1300 heap_free=7183592 psram_free=7005852`、无 panic/WDT/错误；`flushes` 2→6。重启 `/tmp/nomi-3e-device-2.log` 确认 current/greeting 恢复、无错误，`flushes=1`。
+- **资源变化**：相对 3d，heap/PSRAM 空闲各减少 **199840 字节**（5 个 8bpp/kerning 字体经 `SPIRAM_RODATA` 映射；字体对象 158KB→357533 字节）；镜像 0xc1520→0xf2460；仍无完整资源预算，后续 Today/网络任务/性能测试继续校准。
+- **用户验收记录**：2026-12-31 查看设备后反馈“先目前这样，，第一个APP已经做了设计，到时按照设计来实现就行。继续下一轮计划。”——保留当前 Nocturne 视觉继续后续计划；Today 设计保留，后续按现有设计实现，3e 未修改 Today 色板/原型。该反馈不是最终美学冻结，也不构成 Today/Step 3 完成声明。
+- **遗留/后续**：Today 四风格及专用数字字体/天气图标/完整汉字集按 Today 设计后续实现；启动器/系统页面 UI、多 APP 切换、动画/滚动性能、按键 indev/手势、网络/时间/天气、动作/控制面、`core_log`、完整并发压力、旋转/局部刷新/PPA 与 2d-b 仍待后续计划。`T-INT-UI-01`、`T-INT-APPSWITCH-01`、`T-INT-UI-THREAD-01`、`T-COMP-SCOPE-01` 仍为 planned/部分覆盖。
 
 ## Verification Notes
 

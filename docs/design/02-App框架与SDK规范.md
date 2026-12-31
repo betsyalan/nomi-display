@@ -21,8 +21,8 @@
 - `nomi/errors.h`：错误码（`core_common`）；
 - `nomi/config.h`：`core_config_setting_t` 等 schema 类型与核心/APP 配置只读接口；
 - `nomi/ui.h`：纯 C 的角色枚举/屏幕安全区/UI 投递与作用域（保持 LVGL-free）；
-- `nomi/ui_theme.h`（3d）：包含 `lvgl.h`，`core_ui_font`/`core_ui_color` 主题角色查询（目标/APP）；
-- `nomi/ui_widgets.h`（3d）：包含 `lvgl.h`，v1 共享控件（label/button/card/list/progress ring/status，契约见 [11](11-共享UI-Kit规范.md)）；`app_sdk.h` 仍只包含 `nomi/ui.h`；
+- `nomi/ui_theme.h`（3d 引入，3e 更新）：包含 `lvgl.h`，`core_ui_font`/`core_ui_color` Nocturne 12 色/5 字体角色查询（目标/APP）；
+- `nomi/ui_widgets.h`（3d 引入，3e 更新视觉并追加 READY）：包含 `lvgl.h`，v1 共享控件（label/button/card/list/progress ring/status，契约见 [11](11-共享UI-Kit规范.md)）；`app_sdk.h` 仍只包含 `nomi/ui.h`；
 - `nomi/weather.h`、`nomi/time.h`、`nomi/storage.h`、`nomi/log.h`：Core 服务公开 API。
 
 APP 自己的私有头只能放在 `components/apps/<id>/` 的私有 include 目录；不得被其他 APP/Core include（见 01 ARC-01/05）。
@@ -282,12 +282,13 @@ const app_descriptor_t today_app = {
 - **真机验证（2026-12-31，ESP32-S3，NVS/data 未擦除）**：固件提交 `0d122ca`；启动日志显示 8 MB PSRAM、CO5300 显示与 CST9217 触摸就绪、`smoke activate root=... ui_task=1`、`shell ready active=smoke`；配置 `on_config` 经 UI 作用域送达（临时触发 `greeting patched generation=2/3` → `on_config greeting=Nomi online!`/`Nomi online`）；重启后 `restored current=smoke`、`greeting already applied`；用户确认屏幕显示与 `Tap me` 触摸计数变化；日志 `tap count=1..12`，无 panic/WDT/错误；资源 `stack_hwm=1300`/`heap_free=7479760`/`psram_free=7302016`。详见 01 §3.5、07 §4 与 3c 计划。
 - **未实现/后续**：主题/字体/颜色角色、共享 UI Kit、CJK 字体、启动器/系统页面 UI、`app_post_ui` 从非 UI 任务到 APP 的设备路径（3b 主机已覆盖；3c 真机覆盖配置 listener→作用域→`on_config` 的跨任务路径）、天气订阅、`action_work`/动作超时与重试、控制面 `app.*`、管理中心、`core_log`、并发锁/跨任务安全、完整并发压力与产品 APP（Today 等）。3c 不声称 Step 2/3 或产品固件完成；`T-INT-UI-01`、`T-INT-APPSWITCH-01`（完整切换/启动器）等仍为 planned/后续。
 
-## 9.4 实现状态（3d，2026-12-31）
+## 9.4 实现状态（3e，2026-12-31）
 
-- **主题/字体/颜色与 v1 UI Kit 已实现并真机验证**：新增 `nomi/ui_theme.h`（`core_ui_font`/`core_ui_color`，包含 LVGL）与 `nomi/ui_widgets.h`（`nomi_label_create`/`nomi_button_create`/`nomi_card_create`/`nomi_list_create`/`nomi_progress_ring_create`/`nomi_status_create` 及 setter）；`nomi/ui.h` 只新增纯 C 的 `core_ui_font_role_t`/`core_ui_color_role_t` 枚举并保持 LVGL-free，`app_sdk.h` 仍只包含 `nomi/ui.h`。固定 Classic 主题（8 色/5 字体角色，Noto Sans SC OFL-1.1 子集，字形/授权/生成脚本见 `components/core_ui/fonts/`）；签名/行为/线程/资源见 [11-共享UI-Kit规范](11-共享UI-Kit规范.md)。
-- **`smoke` 测试 APP** 改为中文主题/UI Kit gallery（list/card/progress ring/labels/button/status），保留 `greeting` 配置、`on_config`、点击计数日志与 descriptor；仍不是产品 APP，也没有 Today/launcher/产品 APP。
-- **验证**：主机 CTest 18/18（`test_core_ui_theme` 2 函数）、ASan/UBSan 18/18、Python 44（`test_ui_font_glyphs` 覆盖 OFL/README、源字符串字形子集与 5 字体码点）；目标镜像 0xc1520/余量 87%、DIRAM 60.39%；ESP32-S3 真机（固件 `4993e51`，未擦除 NVS/data）验证中文 `诺米/框架自检/进度/62%/Nomi online/点我/点击/组件就绪` 无缺字、主题色/卡片/进度环/状态、按钮触摸（`tap count=1..4`）、重启 `restored current=smoke`/`greeting already applied`、无 panic/WDT；`stack_hwm=1300`、`heap_free=7383432`、`psram_free=7205692`（字体 rodata 约 96KB 经 SPIRAM_RODATA 映射，3c→3d 预期变化）。用户已确认中文/显示/触摸正常。详见 07 §4 与 3d 计划。
-- **未实现/后续**：运行时主题切换/Today 四风格、Today 专用数字字体/天气图标/完整汉字集、启动器/系统页面 UI、多 APP 切换、按键 indev/手势、动画/滚动性能、网络/时间/天气、动作/控制面、管理中心、`core_log`、完整并发压力、2d-b 断电注入；`T-INT-UI-01`/`T-INT-APPSWITCH-01` 等仍为 planned/后续。3d 不声称 Today 或首期完成。
+- **Nocturne 主题/字体/颜色与 v1 UI Kit 已实现并真机验证**：`nomi/ui_theme.h`（`core_ui_font`/`core_ui_color`，包含 LVGL）与 `nomi/ui_widgets.h`（`nomi_label_create`/`nomi_button_create`/`nomi_card_create`/`nomi_list_create`/`nomi_progress_ring_create`/`nomi_status_create` 及 setter）稳定；`nomi/ui.h` 保持 LVGL-free，`app_sdk.h` 仍只包含 `nomi/ui.h`。3e 将 3d 的 8 色/4bpp Classic 基线精修为 Nocturne 12 色（BG 000000、TEXT F2F6FA、TEXT_MUTED 7F8C9A、ACCENT 8FC7F5、SURFACE 0A1016、DANGER E88A8A、SUCCESS 86CFA8、WARNING E8BE82、SURFACE_RAISED 111A23、BORDER 1D2A36、TEXT_SECONDARY B8C4D0、ACCENT_SOFT 2E4457），5 个 Noto Sans SC（OFL-1.1）字体子集改为 **8bpp/kerning/400-500-600**（CAPTION 14 Medium、BODY 16 Regular、LABEL_BOLD 16 SemiBold、TITLE 22 SemiBold、H1 36 Medium，符号 `title_22`/`h1_36` 取代 `title_20`/`h1_32`）；字形/授权/生成脚本见 `components/core_ui/fonts/`，签名/行为/线程/资源见 [11-共享UI-Kit规范](11-共享UI-Kit规范.md)。
+- **v1 控件视觉与状态**：按钮改 160×52 ACCENT 胶囊 + BG 文字（按下 OPA_80）；卡片 radius 24 + 1px BORDER + padding 20；列表间距 14；进度环 ACCENT_SOFT 轨道/ACCENT 指示/圆头；`nomi_status_kind_t` 追加 `READY`（`LV_SYMBOL_OK` + `"就绪"` + SUCCESS），ERROR 改 DANGER；头文件补齐 UI 任务/对象所有权/`user_ctx` 借用注释。公开函数签名未变。
+- **`smoke` 测试 APP** 改为 Nocturne 圆屏 gallery：list 380×380，eyebrow `框架自检 · UI KIT`、H1 `诺米`、card 336×132（ring 92/6 + `62%`、`问候语` + greeting 22 SemiBold 单行省略）、胶囊 `点我` + `点击: N`、READY `组件就绪`；保留 `greeting` 配置、`on_config`、点击计数日志与 descriptor；仍不是产品 APP，也没有 Today/launcher/产品 APP。Today 的独立设计保留，后续按其设计实现，3e 未修改其色板/原型。
+- **验证**：主机 CTest 18/18（`test_core_ui_theme` 2 函数：12 色/新字号/无效角色）、ASan/UBSan 18/18、Python 45（`test_ui_font_glyphs` 含 8bpp/kerning/新字体名/无旧文件/无绝对路径断言；新增 `test_ui_theme_contrast` 12 色 WCAG 配对）；目标镜像 **992352 字节/0xf2460**、factory 余量 84.23%、DIRAM 60.39%；ESP32-S3 真机（固件 `326545b`，未擦除 NVS/data）验证 App version、PSRAM/CO5300/CST9217、`smoke activate ui_task=1`、`restored current=smoke`、`greeting already applied`、`tap count=1`、无 panic/WDT/错误；重启恢复；`stack_hwm=1300`、`heap_free=7183592`、`psram_free=7005852`（较 3d 少 199840 字节，因 8bpp 字体经 `SPIRAM_RODATA` 映射；字体对象合计 357533 字节）、`flushes` 2→6。用户反馈“先目前这样……继续下一轮计划”（保留当前视觉继续后续，不声称最终美学冻结）。详见 07 §4 与 3e 计划。
+- **未实现/后续**：运行时主题切换/Today 四风格（按 Today 设计实现）、Today 专用数字字体/天气图标/完整汉字集、启动器/系统页面 UI、多 APP 切换、按键 indev/手势、动画/滚动性能、网络/时间/天气、动作/控制面、管理中心、`core_log`、完整并发压力、2d-b 断电注入；`T-INT-UI-01`/`T-INT-APPSWITCH-01` 等仍为 planned/后续。3e 不声称 Today 或首期完成。
 
 ## 10. 需求追溯
 
