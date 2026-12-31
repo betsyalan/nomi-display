@@ -1,6 +1,6 @@
 # 天气 IP 自动定位 Implementation Plan
 
-> 评审/执行状态：**已获用户确认（2026-12-31）**；按 `executing-plans` 在独立 worktree 本地内联执行并逐步 TDD（沿用前序计划方式）；完成后同步规范、追溯、目标构建、设备验证与评审。
+> 评审/执行状态：**已获用户确认（2026-12-31）**；已按 `executing-plans` 在独立 worktree 本地内联执行并逐步 TDD，完成实现、真机部分验证、fresh whole-branch review 与 ff-only 合并 `main`（2026-12-31）。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 让设备在未配置天气位置时，通过已连接 Wi‑Fi 的公网出口 IP 自动解析城市级位置并显示天气、湿度、风速等信息；手动配置的经纬度仍可覆盖自动定位。
@@ -308,7 +308,7 @@ bool auto_location;
   CTest **31/31**、ASan/UBSan **31/31**、Python **46**、`run_all.py --base <基线> --head HEAD` **5/5**；目标构建无 warning/error；`git diff --check`；扫描临时自测/凭据/构建产物/真实 IP/位置不入库。
 - [x] **Step 2: Fresh whole-branch review**
   范围为本分支基线..HEAD；重点按 Review Focus（IP 解析/失败、手动覆盖/模式切换、缓存标记/离线/重启、网络/时间门控/退避、Today 错误/字形、schema v1→v2、隐私/日志、设备证据）。Critical/Important 修复并回归；结论写入本计划。
-- [ ] **Step 3: 合并/推送/CI/收尾**
+- [x] **Step 3: 合并/推送/CI/收尾**
   `git merge --ff-only` 到 `main`，`main` 复跑主机/ASan/Python/门禁/目标构建，推送；轮询 `design-guards`（成功）与已知 `host-tests`（失败按用户指示不调查）；更新 `.superpowers/sdd/.../progress.md`、`todo_write` 与最终报告。
 
 ---
@@ -321,6 +321,8 @@ bool auto_location;
 - **真机（ESP32-S3 `/dev/cu.usbmodem1101`，NVS/data 未擦除；临时未提交 `weather_selftest` 与诊断代码已删除；日志仅本机 `/tmp`，真实自动位置/IP/响应不提交）**：临时自测与干净固件启动/重启验证自动定位（`ipwho.is` geo 成功 → 腾讯天气；快照 available/fresh/位置/温度/高低温/湿度/风速、缓存 `auto_location=1`）、手动覆盖（公开测试坐标 `31.2304,121.4737`/名称 `测试市`，只发天气请求无 geo 请求，缓存 `auto_location=0`）、恢复 `auto_ip`（重新 geo、写回 `auto_location=1`）、缓存重启加载；最终干净固件日志 `/tmp/nomi-weather-clean-boot1-clean.log`、`-boot4-clean.log`、`-boot5-clean.log` 显示 `config generation=94`、`weather started`、`activate ... objects=42`、`shell ready active=today (restored current)`、`SNTP sync ok`、无 panic/WDT/错误（仅既有 CO5300 警告）；用户确认未配置位置时 Today 直接显示天气、湿度、风速和位置名。设备验证期间多次 USB 复位后出现一次串口无响应，物理拔插/复位后恢复并完成重启验证。
 - **Review（2026-12-31）**：fresh whole-branch review（独立只读 reviewer，package `2ccc3e3..f276d35`）结论 **With fixes — 0 Critical / 1 Important / 2 Minor**；代码状态机/缓存/TLS/Today/测试未发现 Critical/Important。Important 为规范文档仍把核心 schema v1 当当前版本（03 §5.4 读只读规则/字段数、04 核心配置示例与 `core.get_schema`）→ 修复提交 `7b11184`（03 改为当前 v2/10 字段且 `schema_version > 2` 只读；04 核心示例/响应改为 2 并说明 APP schema 仍各自版本；同时修正 03 4c 刷新条件、05 手动缓存匹配措辞、design/README 当前摘要）；仅文档，主机/ASan/Python 46/`check_links`/`check_traceability`/`git diff --check` 复跑通过。Minor：①手动坐标下清空 `weather_location_name` 后重启仍可能由缓存/provider 回退显示名（4c 既有行为，不是本计划回归，已写入 03 §6.2 并保留）；②其余文档表述已在同一修复中处理。评审确认无临时代码/凭据/真实位置入库、缓存自动定位严格性/迁移/测试断言未见放水；设备/TLS 未由 reviewer 重跑（证据来自执行者日志与用户确认）。
 - **限制/未验证**：自动定位失败/超时/TLS 负向/HTTP 429/断网/时间无效等待/退避的**设备**路径、完整离线矩阵、长跑/功耗与写入中断电未验证（主机 fake 覆盖）；无 GPS/GNSS 或 WiFi BSSID 定位；`ipwho.is` 免费层限额/条款需复核；自动位置名超出 Today 418 个常用位置名字形时按既有规则省略；`T-INT-WEATHER-01` 保持 `planned`/部分，不声称完整集成通过。
+- **合并与 CI（2026-12-31）**：`core-weather` 以 ff-only 合并到 `main`（`2ccc3e3..9374a0a`）并推送；`main` 复跑主机 CTest **31/31**、ASan/UBSan **31/31**、Python **46**、`run_all.py --base 2ccc3e3 --head HEAD` **5/5**、`git diff --check` 通过；目标构建无 warning/error（从 `sdkconfig.defaults` 重新生成 sdkconfig，确认 `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY=y`；镜像 1,821,584 字节/`0x1bcb90`、factory 余量 71%、DIRAM 261185/341760（76.42%）；`main` 重建制品 sha256 `e5e66cd938f5bede8e65d254839ebcb488d4f8c39efafebec35c1ae7b6a7ed58`；设备固件仍为 `e2745414...`（在 `c65a31e` 构建并刷写，尺寸/DIRAM 相同；后续为文档提交，未重刷设备））。CI（`main` `9374a0a`）：`design-guards` run `52984851634` **success**；`host-tests` run `52984851707` 已知 **failure**，按用户指示未调查，不写成通过。最终文档/收尾提交及 CI 见提交历史与最终报告。
+
 
 ## Verification Notes
 
