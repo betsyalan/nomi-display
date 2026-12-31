@@ -204,3 +204,8 @@ nomi_add_host_test(test_core_time_config
 nomi_add_host_test(test_core_net_validate
   test_core_net_validate.c
   ../../components/core_net/src/net_validate.c)
+nomi_add_host_test(test_core_net_service
+  test_core_net_service.c
+  fake_net_port.c
+  ../../components/core_net/src/net_validate.c
+  ../../components/core_net/src/net_service.c)
