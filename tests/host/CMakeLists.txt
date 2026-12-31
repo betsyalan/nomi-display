@@ -42,3 +42,9 @@ nomi_add_host_test(test_core_storage_nvs
   test_core_storage_nvs.c
   fake_nvs_backend.c
   ../../components/core_storage/src/storage_nvs.c)
+nomi_add_host_test(test_core_storage_config_file
+  test_core_storage_config_file.c
+  fake_storage_backend.c
+  ../../components/core_storage/src/storage_managed_file.c
+  ../../components/core_storage/src/storage_path.c
+  ../../components/core_storage/src/storage_app_api.c)

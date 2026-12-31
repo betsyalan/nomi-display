@@ -116,6 +116,18 @@ static int test_build_paths(void)
     TEST_ASSERT(memcmp(tiny_area, sentinel, sizeof sentinel) == 0);
     TEST_ASSERT(core_storage_build_app_path("today", CORE_STORAGE_AREA_STATE, "a", NULL,
                                             0) == ESP_ERR_NOMI_VALIDATION);
+    char config_path[CORE_STORAGE_MANAGED_PATH_MAX];
+    TEST_ASSERT(core_storage_build_app_config_path("today", config_path,
+                                                   sizeof config_path) == ESP_OK);
+    TEST_ASSERT(strcmp(config_path, "/data/apps/today/config.json") == 0);
+    char config_sentinel[4] = "XYZ";
+    TEST_ASSERT(core_storage_build_app_config_path("today", config_sentinel,
+                                                   sizeof config_sentinel)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(memcmp(config_sentinel, "XYZ", 3) == 0);
+    TEST_ASSERT(core_storage_build_app_config_path("bad id", config_path,
+                                                   sizeof config_path)
+                == ESP_ERR_NOMI_VALIDATION);
     return 0;
 }
 

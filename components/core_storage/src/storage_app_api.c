@@ -192,6 +192,90 @@ esp_err_t core_storage_delete_file(const char *app_id, core_storage_area_t area,
     return removed ? ESP_OK : ESP_ERR_NOMI_NOT_FOUND;
 }
 
+esp_err_t core_storage_app_config_load(const char *app_id,
+                                       core_storage_validate_fn_t validate,
+                                       void *validate_ctx, void *out_buf,
+                                       size_t out_capacity, size_t *out_len,
+                                       core_storage_recovery_source_t *out_source)
+{
+    if (!g_configured) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    if (!core_storage_app_id_valid(app_id) || validate == NULL || out_buf == NULL
+        || out_len == NULL || out_source == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    char path[CORE_STORAGE_MANAGED_PATH_MAX];
+    esp_err_t error = core_storage_build_app_config_path(app_id, path, sizeof path);
+    if (error != ESP_OK) {
+        return error;
+    }
+    core_storage_file_t file = {0};
+    file.backend = g_storage.backend;
+    file.path = path;
+    file.max_size = CORE_STORAGE_APP_CONFIG_FILE_MAX;
+    file.validate = validate;
+    file.validate_ctx = validate_ctx;
+    return core_storage_managed_load(&file, out_buf, out_capacity, out_len,
+                                     out_source);
+}
+
+esp_err_t core_storage_app_config_write(const char *app_id, const void *data,
+                                        size_t len,
+                                        core_storage_validate_fn_t validate,
+                                        void *validate_ctx)
+{
+    if (!g_configured) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    if (!core_storage_app_id_valid(app_id) || data == NULL || validate == NULL) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    if (buffers_overlap(data, len, g_storage.work_buf, g_storage.work_buf_size)) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    if (len > CORE_STORAGE_APP_CONFIG_FILE_MAX) {
+        return ESP_ERR_NOMI_QUOTA;
+    }
+    char path[CORE_STORAGE_MANAGED_PATH_MAX];
+    esp_err_t error = core_storage_build_app_config_path(app_id, path, sizeof path);
+    if (error != ESP_OK) {
+        return error;
+    }
+    core_storage_file_t file = {0};
+    file.backend = g_storage.backend;
+    file.path = path;
+    file.max_size = CORE_STORAGE_APP_CONFIG_FILE_MAX;
+    file.validate = validate;
+    file.validate_ctx = validate_ctx;
+    size_t recovered_len = 0;
+    core_storage_recovery_source_t source = CORE_STORAGE_RECOVERY_SOURCE_NONE;
+    error = core_storage_managed_load(&file, g_storage.work_buf,
+                                      g_storage.work_buf_size, &recovered_len, &source);
+    if (error != ESP_OK && error != ESP_ERR_NOMI_NOT_FOUND) {
+        return error;
+    }
+    size_t free_bytes = 0;
+    error = g_storage.backend->free_space(g_storage.backend->ctx, "/data",
+                                          &free_bytes);
+    if (error != ESP_OK) {
+        return error;
+    }
+    if (free_bytes < len + CORE_STORAGE_DATA_RESERVE_BYTES) {
+        return ESP_ERR_NOMI_STORAGE_FULL;
+    }
+    char parent[CORE_STORAGE_MANAGED_PATH_MAX];
+    if (!parent_path(path, parent, sizeof parent)) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    error = g_storage.backend->ensure_dir(g_storage.backend->ctx, parent);
+    if (error != ESP_OK) {
+        return error;
+    }
+    return core_storage_managed_write(&file, data, len, g_storage.work_buf,
+                                      g_storage.work_buf_size);
+}
+
 esp_err_t core_storage_write_file_atomic(const char *app_id, core_storage_area_t area,
                                          const char *rel_path, const void *data, size_t len)
 {

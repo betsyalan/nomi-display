@@ -120,3 +120,17 @@ esp_err_t core_storage_build_app_path(const char *app_id, core_storage_area_t ar
     (void)snprintf(out, out_size, "/data/apps/%s/%s/%s", app_id, name, rel_path);
     return ESP_OK;
 }
+
+esp_err_t core_storage_build_app_config_path(const char *app_id, char *out,
+                                             size_t out_size)
+{
+    if (!core_storage_app_id_valid(app_id) || out == NULL || out_size == 0) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    int required = snprintf(NULL, 0, "/data/apps/%s/config.json", app_id);
+    if (required < 0 || (size_t)required >= out_size) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    (void)snprintf(out, out_size, "/data/apps/%s/config.json", app_id);
+    return ESP_OK;
+}
