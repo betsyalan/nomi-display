@@ -153,23 +153,23 @@ esp_err_t weather_location_fetch(weather_http_get_fn_t http_get, void *http_ctx,
 - `weather_location_parse` 先用 `weather_json_depth_ok(..., 8)`；根对象 `success` 必须为 true；`latitude`/`longitude` 必须是有限数且分别在 `-90..90`/`-180..180`；`city`/`region`/`country` 若存在必须是字符串（缺失/null 视为空）；显示名按 city→region→country 选第一个非空值，UTF-8 安全截断至 63 字节；无有效名称时允许空名，但坐标必须有效。
 - 测试夹具加入 `WEATHER_IP_GEOLOCATION_ZH`（`success=true`, `city="深圳"`, `region="广东省"`, `country="中国"`，坐标 22.5455444/114.0682947）、`WEATHER_IP_GEOLOCATION_REGION_ONLY`、`WEATHER_IP_GEOLOCATION_SUCCESS_FALSE`、`WEATHER_IP_GEOLOCATION_BAD_COORDS`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
   在 `tests/host/test_core_weather_parse.c` 增加 `test_weather_location_parse_and_fetch` 并注册到 `main`：
   - 解析中文 fixture：成功、坐标相等、名称为 `深圳`；region-only 名称为 `广东省`；`success=false`/缺坐标/越界/畸形/错误类型均返回 `ESP_ERR_NOMI_VALIDATION`；
   - 用本地 fake `weather_http_get_fn_t` 调用 `weather_location_fetch`，断言捕获的 `url` 为 `CORE_WEATHER_GEOIP_URL`、`accept` 为 `application/json`、`timeout_ms` 为 8000、`response_cap` 不超过 2048；HTTP 非 200/超 cap/空响应失败。
 
-- [ ] **Step 2: RED**
+- [x] **Step 2: RED**
   Run: `cmake --build build/host && ctest --test-dir build/host --output-on-failure`
   Expected: 缺 `weather_location` 符号/测试失败。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
   新增头/源文件、fixture 和 CMake 源文件；解析使用 cJSON 与现有深度检查；不打印 URL、IP 或响应正文。
 
-- [ ] **Step 4: GREEN**
+- [x] **Step 4: GREEN**
   Run: `cmake --build build/host && ctest --test-dir build/host --output-on-failure`
   Expected: CTest **31/31**；ASan/UBSan **31/31**。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   `git commit -m "feat: fetch and parse public IP location"`
 
 ### Task 3: 天气服务自动定位、手动覆盖与缓存

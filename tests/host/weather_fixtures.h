@@ -46,6 +46,22 @@
 #define WEATHER_GEOCODE_EMPTY \
     "{\"principalSubdivision\":\"\",\"city\":\"\",\"locality\":\"\"}"
 
+#define WEATHER_IP_GEOLOCATION_ZH \
+    "{\"success\":true,\"ip\":\"203.0.113.5\",\"city\":\"深圳\"," \
+    "\"region\":\"广东省\",\"country\":\"中国\"," \
+    "\"latitude\":22.5455444,\"longitude\":114.0682947}"
+
+#define WEATHER_IP_GEOLOCATION_REGION_ONLY \
+    "{\"success\":true,\"city\":\"\",\"region\":\"广东省\"," \
+    "\"country\":\"中国\",\"latitude\":23.1291,\"longitude\":113.2644}"
+
+#define WEATHER_IP_GEOLOCATION_SUCCESS_FALSE \
+    "{\"success\":false,\"message\":\"Invalid IP address\"," \
+    "\"latitude\":22.5,\"longitude\":114.0,\"city\":\"深圳\"}"
+
+#define WEATHER_IP_GEOLOCATION_BAD_COORDS \
+    "{\"success\":true,\"latitude\":91.0,\"longitude\":114.0,\"city\":\"深圳\"}"
+
 #define WEATHER_CACHE_OK \
     "{\"format\":\"nomi.weather-cache\",\"format_version\":1," \
     "\"provider\":\"tencent\",\"location\":{\"latitude\":31.2304," \

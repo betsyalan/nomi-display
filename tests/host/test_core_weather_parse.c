@@ -7,6 +7,7 @@
 #include "nomi/weather_cache.h"
 #include "nomi/weather_internal.h"
 #include "nomi/weather_parse.h"
+#include "nomi/weather_location.h"
 #include "nomi/storage_internal.h"
 #include "test_support.h"
 #include "weather_fixtures.h"
@@ -277,6 +278,218 @@ static int test_cache_codec(void)
     return 0;
 }
 
+typedef struct {
+    int calls;
+    char url[256];
+    char accept[64];
+    uint32_t timeout_ms;
+    size_t response_cap;
+    const char *body;
+    size_t body_len;
+    int status;
+    esp_err_t result;
+} location_http_fake_t;
+
+static esp_err_t location_http_get(void *ctx, core_net_http_get_t *io)
+{
+    location_http_fake_t *fake = ctx;
+    fake->calls += 1;
+    fake->timeout_ms = io->timeout_ms;
+    fake->response_cap = io->response_cap;
+    (void)snprintf(fake->url, sizeof fake->url, "%s",
+                   io->url != NULL ? io->url : "");
+    (void)snprintf(fake->accept, sizeof fake->accept, "%s",
+                   io->accept != NULL ? io->accept : "");
+    size_t copy_len = fake->body_len;
+    if (copy_len > io->response_cap) {
+        copy_len = io->response_cap;
+    }
+    if (copy_len > 0 && io->response_buf != NULL && fake->body != NULL) {
+        memcpy(io->response_buf, fake->body, copy_len);
+    }
+    io->response_len = fake->body_len;
+    io->http_status = fake->status;
+    return fake->result;
+}
+
+static int test_weather_location_parse_and_fetch(void)
+{
+    TEST_ASSERT(strcmp(CORE_WEATHER_GEOIP_URL, "https://ipwho.is/?lang=zh-CN") == 0);
+    TEST_ASSERT(CORE_WEATHER_GEOIP_RESPONSE_MAX == 2048);
+    TEST_ASSERT(CORE_WEATHER_HTTP_TIMEOUT_MS == 8000);
+
+    weather_location_t location = {0};
+    TEST_ASSERT(weather_location_parse((const uint8_t *)WEATHER_IP_GEOLOCATION_ZH,
+                                       strlen(WEATHER_IP_GEOLOCATION_ZH),
+                                       &location) == ESP_OK);
+    TEST_ASSERT(location.latitude == 22.5455444
+                && location.longitude == 114.0682947);
+    TEST_ASSERT(strcmp(location.location_name, "深圳") == 0);
+
+    location = (weather_location_t){0};
+    TEST_ASSERT(weather_location_parse((const uint8_t *)WEATHER_IP_GEOLOCATION_REGION_ONLY,
+                                       strlen(WEATHER_IP_GEOLOCATION_REGION_ONLY),
+                                       &location) == ESP_OK);
+    TEST_ASSERT(location.latitude == 23.1291 && location.longitude == 113.2644);
+    TEST_ASSERT(strcmp(location.location_name, "广东省") == 0);
+
+    const char *country_only =
+        "{\"success\":true,\"latitude\":-33.8688,\"longitude\":151.2093,"
+        "\"city\":\"\",\"region\":\"\",\"country\":\"Australia\"}";
+    location = (weather_location_t){0};
+    TEST_ASSERT(weather_location_parse((const uint8_t *)country_only,
+                                       strlen(country_only), &location) == ESP_OK);
+    TEST_ASSERT(strcmp(location.location_name, "Australia") == 0);
+
+    const char *no_name =
+        "{\"success\":true,\"latitude\":0,\"longitude\":0,"
+        "\"city\":null,\"region\":null,\"country\":null}";
+    location = (weather_location_t){0};
+    TEST_ASSERT(weather_location_parse((const uint8_t *)no_name,
+                                       strlen(no_name), &location) == ESP_OK);
+    TEST_ASSERT(location.latitude == 0.0 && location.longitude == 0.0);
+    TEST_ASSERT(location.location_name[0] == '\0');
+
+    const char *invalid[] = {
+        "{bad",
+        "[]",
+        "{}",
+        "{\"success\":false,\"latitude\":22.5,\"longitude\":114.0}",
+        "{\"latitude\":22.5,\"longitude\":114.0}",
+        "{\"success\":\"true\",\"latitude\":22.5,\"longitude\":114.0}",
+        WEATHER_IP_GEOLOCATION_SUCCESS_FALSE,
+        WEATHER_IP_GEOLOCATION_BAD_COORDS,
+        "{\"success\":true,\"longitude\":114.0}",
+        "{\"success\":true,\"latitude\":22.5}",
+        "{\"success\":true,\"latitude\":\"22.5\",\"longitude\":114.0}",
+        "{\"success\":true,\"latitude\":22.5,\"longitude\":null}",
+        "{\"success\":true,\"latitude\":-90.1,\"longitude\":0}",
+        "{\"success\":true,\"latitude\":0,\"longitude\":180.1}",
+        "{\"success\":true,\"latitude\":0,\"longitude\":-181}",
+        "{\"success\":true,\"latitude\":1e999,\"longitude\":0}",
+        "{\"success\":true,\"latitude\":0,\"longitude\":0,\"city\":123}",
+        "{\"success\":true,\"latitude\":0,\"longitude\":0,\"region\":true}",
+        "{\"success\":true,\"latitude\":0,\"longitude\":0,\"country\":[]}",
+        ("{\"success\":true,\"latitude\":0,\"longitude\":0,"
+         "\"extra\":[[[[[[[[[1]]]]]]]]]}"),
+    };
+    for (size_t i = 0; i < sizeof invalid / sizeof invalid[0]; ++i) {
+        location = (weather_location_t){0};
+        TEST_ASSERT(weather_location_parse((const uint8_t *)invalid[i],
+                                           strlen(invalid[i]), &location)
+                    == ESP_ERR_NOMI_VALIDATION);
+    }
+    TEST_ASSERT(weather_location_parse(NULL, 0, &location) == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(weather_location_parse((const uint8_t *)"{}", 2, NULL)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(weather_location_parse((const uint8_t *)"{}", 0, &location)
+                == ESP_ERR_NOMI_VALIDATION);
+
+    char json[512];
+    const char *chars22 =
+        "中中中中中中中中中中中中中中中中中中中中中中";
+    const char *chars21 =
+        "中中中中中中中中中中中中中中中中中中中中中";
+    TEST_ASSERT(strlen(chars22) == 66 && strlen(chars21) == 63);
+    (void)snprintf(json, sizeof json,
+                   "{\"success\":true,\"latitude\":1.5,\"longitude\":2.5,"
+                   "\"city\":\"%s\"}", chars22);
+    location = (weather_location_t){0};
+    TEST_ASSERT(weather_location_parse((const uint8_t *)json, strlen(json),
+                                       &location) == ESP_OK);
+    TEST_ASSERT(strlen(location.location_name) == 63);
+    TEST_ASSERT(strcmp(location.location_name, chars21) == 0);
+
+    char city[80];
+    memset(city, 'a', 62);
+    city[62] = '\0';
+    strcat(city, "中");
+    (void)snprintf(json, sizeof json,
+                   "{\"success\":true,\"latitude\":1.5,\"longitude\":2.5,"
+                   "\"city\":\"%s\"}", city);
+    location = (weather_location_t){0};
+    TEST_ASSERT(weather_location_parse((const uint8_t *)json, strlen(json),
+                                       &location) == ESP_OK);
+    TEST_ASSERT(strlen(location.location_name) == 62);
+    TEST_ASSERT(location.location_name[61] == 'a'
+                && location.location_name[62] == '\0');
+
+    uint8_t response[CORE_WEATHER_GEOIP_RESPONSE_MAX + 16];
+    location_http_fake_t fake = {0};
+    fake.body = WEATHER_IP_GEOLOCATION_ZH;
+    fake.body_len = strlen(WEATHER_IP_GEOLOCATION_ZH);
+    fake.status = 200;
+    fake.result = ESP_OK;
+    location = (weather_location_t){0};
+    TEST_ASSERT(weather_location_fetch(location_http_get, &fake, response,
+                                       sizeof response, &location) == ESP_OK);
+    TEST_ASSERT(fake.calls == 1);
+    TEST_ASSERT(strcmp(fake.url, CORE_WEATHER_GEOIP_URL) == 0);
+    TEST_ASSERT(strcmp(fake.accept, "application/json") == 0);
+    TEST_ASSERT(fake.timeout_ms == 8000);
+    TEST_ASSERT(fake.response_cap == 2048);
+    TEST_ASSERT(location.latitude == 22.5455444
+                && location.longitude == 114.0682947);
+    TEST_ASSERT(strcmp(location.location_name, "深圳") == 0);
+
+    uint8_t tiny[16];
+    fake = (location_http_fake_t){0};
+    fake.body = WEATHER_IP_GEOLOCATION_ZH;
+    fake.body_len = strlen(WEATHER_IP_GEOLOCATION_ZH);
+    fake.status = 200;
+    fake.result = ESP_OK;
+    location = (weather_location_t){0};
+    TEST_ASSERT(weather_location_fetch(location_http_get, &fake, tiny,
+                                       sizeof tiny, &location) != ESP_OK);
+    TEST_ASSERT(fake.calls == 1 && fake.response_cap == sizeof tiny);
+
+    fake = (location_http_fake_t){0};
+    fake.body = "";
+    fake.body_len = 0;
+    fake.status = 200;
+    fake.result = ESP_OK;
+    TEST_ASSERT(weather_location_fetch(location_http_get, &fake, response,
+                                       sizeof response, &location) != ESP_OK);
+
+    fake = (location_http_fake_t){0};
+    fake.body = WEATHER_IP_GEOLOCATION_ZH;
+    fake.body_len = strlen(WEATHER_IP_GEOLOCATION_ZH);
+    fake.status = 429;
+    fake.result = ESP_OK;
+    TEST_ASSERT(weather_location_fetch(location_http_get, &fake, response,
+                                       sizeof response, &location) != ESP_OK);
+
+    fake.status = 200;
+    fake.result = ESP_ERR_NOMI_TIMEOUT;
+    TEST_ASSERT(weather_location_fetch(location_http_get, &fake, response,
+                                       sizeof response, &location) != ESP_OK);
+    fake.result = ESP_ERR_NOMI_UNAVAILABLE;
+    TEST_ASSERT(weather_location_fetch(location_http_get, &fake, response,
+                                       sizeof response, &location) != ESP_OK);
+
+    fake = (location_http_fake_t){0};
+    fake.body = WEATHER_IP_GEOLOCATION_SUCCESS_FALSE;
+    fake.body_len = strlen(WEATHER_IP_GEOLOCATION_SUCCESS_FALSE);
+    fake.status = 200;
+    fake.result = ESP_OK;
+    TEST_ASSERT(weather_location_fetch(location_http_get, &fake, response,
+                                       sizeof response, &location) != ESP_OK);
+
+    fake = (location_http_fake_t){0};
+    TEST_ASSERT(weather_location_fetch(NULL, &fake, response, sizeof response,
+                                       &location) == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(weather_location_fetch(location_http_get, &fake, NULL,
+                                       sizeof response, &location)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(weather_location_fetch(location_http_get, &fake, response, 0,
+                                       &location) == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(weather_location_fetch(location_http_get, &fake, response,
+                                       sizeof response, NULL)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(fake.calls == 0);
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -291,6 +504,8 @@ int main(void)
         {"test_tencent_parse", test_tencent_parse},
         {"test_geocode_parse", test_geocode_parse},
         {"test_cache_codec", test_cache_codec},
+        {"test_weather_location_parse_and_fetch",
+         test_weather_location_parse_and_fetch},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

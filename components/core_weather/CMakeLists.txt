@@ -1,6 +1,6 @@
 idf_component_register(
     SRCS "src/weather_parse.c" "src/weather_cache.c" "src/weather_provider.c"
-         "src/weather_service.c" "src/weather_config.c"
+         "src/weather_location.c" "src/weather_service.c" "src/weather_config.c"
          "target/weather_task_esp.c"
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "private_include"
