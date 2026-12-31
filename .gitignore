@@ -21,6 +21,9 @@ credentials.json
 
 # Build outputs and dependencies
 build/
+sdkconfig
+sdkconfig.old
+managed_components/
 .codex/
 .venv/
 venv/

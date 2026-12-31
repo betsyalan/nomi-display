@@ -19,7 +19,7 @@
 - 不包含：需要可控电源夹具的**写入中物理断电**注入；本计划只做真实重启持久化、损坏/备份恢复与失败返回验证。物理断电注入和完整目标故障注入留作 2d-b（需确认电源夹具/测试台）。
 - 用户已明确跳过 2c 的 `host-tests` Ubuntu CI 失败排查；本计划仍保持主机 CTest/Python/设计门禁本地通过，但不再以该远端失败作为本轮阻塞。2c 的 Important 修复与主机验证仍保留在 `main`。
 - 目标硬件按 ESP32-S3、16 MiB Flash、05 §2.1 分区表；数据分区 `data` 为 3 MiB。实际开发板型号、控制台口（UART0 或 USB-Serial/JTAG）和串口设备名在 Task 5 连接设备时确认，必要时调整 `sdkconfig.defaults` 并记录。
-- 环境现状：ESP-IDF v6.0.2 源码/工具已在本机，但 `~/.espressif/v6.0.2/esp-idf/export.sh` 检测到的 Python venv（`~/.espressif/python_env/idf6.0_py3.14_env`）尚不存在。Task 1 必须先运行该版本的 `install.sh esp32s3` 补齐环境；这不需要设备。
+- 环境现状（2026-12-31 核对）：ESP-IDF v6.0.2 已可用，使用既有激活脚本 `~/.espressif/tools/activate_idf_v6.0.2.sh`（Venv 位于 `~/.espressif/tools/python/v6.0.2/venv`，旧 dotii-display 项目也以此脚本构建/刷写）；不要运行 `install.sh` 重建环境，也不要用 `~/.espressif/v6.0.2/esp-idf/export.sh` 的缺省 venv 路径（该路径不存在）。激活时需临时关闭 shell 的 `nounset`（脚本内部引用未定义的 `ZSH_VERSION`）。
 - `main/main.c` 在本计划中是**临时自测入口**，不是最终产品启动代码；最终 App Shell 由后续计划替换。自测固件使用测试专用 NVS 命名空间 `nomi_test` 保存阶段标记，不改变 `nomi_cfg`/`nomi_sec` 生产键布局。
 - FATFS 挂载策略：只有 `data` 分区前导扇区全为 `0xFF`（空白/首次使用）时才允许 `format_if_mount_failed=true`；非空白分区挂载失败必须返回 `ESP_ERR_NOMI_STORAGE_IO`，不得自动格式化。
 - 真实后端目标文件永远在目标构建编译；主机测试继续用假后端，不把 ESP-IDF 头文件带入主机测试。CMake 私有包含采用 IDF 的 `PRIV_INCLUDE_DIRS` + 仅 `core_config`/`main` 自身 `target_include_directories(... PRIVATE ...)` 的显式方式，不把 `private_include` 暴露为公共 `INCLUDE_DIRS`。
@@ -72,11 +72,9 @@
 - [ ] **Step 1: 补齐环境并验证 IDF 命令**
 
 ```bash
-export IDF_PATH="$HOME/.espressif/v6.0.2/esp-idf"
-if [ ! -x "$HOME/.espressif/python_env/idf6.0_py3.14_env/bin/python" ]; then
-  (cd "$IDF_PATH" && ./install.sh esp32s3)
-fi
-source "$IDF_PATH/export.sh"
+set +u
+source "$HOME/.espressif/tools/activate_idf_v6.0.2.sh"
+set -u
 idf.py --version
 xtensa-esp32s3-elf-gcc --version | head -1
 ```
@@ -130,12 +128,12 @@ void app_main(void)
 ```bash
 export IDF_PATH="$HOME/.espressif/v6.0.2/esp-idf"
 source "$IDF_PATH/export.sh"
-idf.py set-target esp32s3
-idf.py build
-idf.py size
+idf.py -B build/target set-target esp32s3
+idf.py -B build/target build
+idf.py -B build/target size
 ```
 
-Expected: `idf.py build` 成功，生成 `build/nomi_display.bin`，`idf.py size` 不超过 6 MiB factory；主机 `ctest --test-dir build/host` 仍为 10/10。此时不需要设备。
+Expected: 目标构建成功并生成 `build/target/nomi_display.bin`，`idf.py -B build/target size` 不超过 6 MiB factory；主机 `ctest --test-dir build/host` 仍为 10/10。主机测试占用 `build/host`，目标构建用 `build/target`，不要对根 `build/` 运行 IDF 的 fullclean。此时不需要设备。
 
 - [ ] **Step 4: 提交**
 
@@ -188,7 +186,7 @@ ESP_LOGI(TAG, "NOMI target config patch generation=%" PRIu32, result.generation)
 
 - [ ] **Step 2: 实现 NVS 适配器**
 
-严格按 Interfaces 实现错误映射、句柄提交/关闭和不可用参数校验；不得改主机 `storage_nvs.c`/抽象接口。将 `target/nvs_target.c` 加入 `core_storage` 目标源。重新运行 `idf.py build`，预期成功。
+严格按 Interfaces 实现错误映射、句柄提交/关闭和不可用参数校验；不得改主机 `storage_nvs.c`/抽象接口。将 `target/nvs_target.c` 加入 `core_storage` 目标源。重新运行 `idf.py -B build/target build`，预期成功。
 
 - [ ] **Step 3: 提交**
 
@@ -226,7 +224,7 @@ const core_storage_backend_t *core_storage_target_file_backend(void);
 
 - [ ] **Step 1: 写文件后端代码与目标构建验证**
 
-先加入目标源并实现空白检测/挂载/目录创建；再实现八操作。`idf.py build` 必须成功；主机 CTest 仍 10/10。Task 5 之前不能声称真实挂载/读写通过。
+先加入目标源并实现空白检测/挂载/目录创建；再实现八操作。`idf.py -B build/target build` 必须成功；主机 CTest 仍 10/10。Task 5 之前不能声称真实挂载/读写通过。
 
 - [ ] **Step 2: 在 `main/app_main.c` 接线（为 Task 4 做准备）**
 
@@ -270,7 +268,7 @@ git commit -m "feat: add FATFS mount and target file backend"
 
 - [ ] **Step 1: 写目标自测代码并编译**
 
-实现 API 初始化、测试 schema、测试函数与阶段状态机；先构建目标（不运行）。`idf.py build` 必须成功；主机 CTest 保持 10/10。检查二进制/分区余量 `idf.py size`。
+实现 API 初始化、测试 schema、测试函数与阶段状态机；先构建目标（不运行）。`idf.py -B build/target build` 必须成功；主机 CTest 保持 10/10。检查二进制/分区余量 `idf.py -B build/target size`。
 
 - [ ] **Step 2: 静态检查与提交**
 
@@ -305,15 +303,15 @@ ls -1 /dev/cu.* /dev/tty.usb* 2>/dev/null || true
 
 ```bash
 source "$HOME/.espressif/v6.0.2/esp-idf/export.sh"
-idf.py -p <PORT> erase-flash
-idf.py -p <PORT> flash monitor
+idf.py -B build/target -p <PORT> erase-flash
+idf.py -B build/target -p <PORT> flash monitor
 ```
 
 预期：首次启动日志显示 `data` 分区为空并格式化成功，创建三个目录；阶段 0 测试成功、设置阶段标记并自动重启；阶段 1 在重启后验证持久化并打印 `NOMI-TARGET-TEST RESULT: PASS`。若失败，记录完整串口输出并回到 Task 2–4 修复后重试。
 
 - [ ] **Step 3: 二次运行/幂等验证（不擦除）**
 
-不擦除 Flash，再执行 `idf.py -p <PORT> flash monitor`（若仅重启可 `idf.py -p <PORT> monitor`），确认阶段 1/已持久化结果可见、数据分区不重新格式化、核心/APP 配置 generation/值保持；收集串口日志。若需要重跑阶段 0，必须先向用户确认擦除范围，不能擅自擦除。
+不擦除 Flash，再执行 `idf.py -B build/target -p <PORT> flash monitor`（若仅重启可 `idf.py -B build/target -p <PORT> monitor`），确认阶段 1/已持久化结果可见、数据分区不重新格式化、核心/APP 配置 generation/值保持；收集串口日志。若需要重跑阶段 0，必须先向用户确认擦除范围，不能擅自擦除。
 
 - [ ] **Step 4: 记录结果**
 
@@ -345,13 +343,13 @@ cmake -S tests/host -B build/host-asan -DCMAKE_C_FLAGS='-fsanitize=address,undef
 cmake --build build/host-asan
 ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 ctest --test-dir build/host-asan --output-on-failure
 source "$HOME/.espressif/v6.0.2/esp-idf/export.sh"
-idf.py set-target esp32s3
-idf.py build
-idf.py size
+idf.py -B build/target set-target esp32s3
+idf.py -B build/target build
+idf.py -B build/target size
 git diff --check -- . ':(exclude)components/cjson'
 ```
 
-Expected: 主机 CTest 10/10、Python 43、门禁 5/5、ASan/UBSan 10/10、目标 `idf.py build` 成功、`idf.py size` factory 余量记录；`git diff --check` 排除 vendored cJSON（已知上游空白）。
+Expected: 主机 CTest 10/10、Python 43、门禁 5/5、ASan/UBSan 10/10、目标 `idf.py -B build/target build` 成功、`idf.py -B build/target size` factory 余量记录；`git diff --check` 排除 vendored cJSON（已知上游空白）。
 
 - [ ] **Step 2: 提交文档并进入评审**
 
