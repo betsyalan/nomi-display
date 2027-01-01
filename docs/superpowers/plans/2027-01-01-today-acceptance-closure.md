@@ -1,6 +1,6 @@
 # Today 验收收口（安全圆修复、离线/生命周期/长跑与视觉证据） Implementation Plan
 
-> 评审/执行状态：**已获用户确认（2027-01-01）**；按 `executing-plans` 在独立 worktree 本地内联执行（沿用前序计划方式）。本计划只收口 Today 验收缺口；启动器/系统页面与 APP 切换（下一任务）不在本计划范围。
+> 评审/执行状态：**已获用户确认（2027-01-01）**；已按 `executing-plans` 在独立 worktree `today-acceptance` 完成实现、设备/视觉/长跑验证、fresh review 与 ff-only 合并 `main`（2027-01-01）。本计划只收口 Today 验收缺口；启动器/系统页面与 APP 切换（下一任务）不在本计划范围。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 修复 Today 底部三栏在极端文本下超出 r=190 安全圆的已知缺口（T-TODAY-08），补主机几何/生命周期回归、真机自动截图/视觉确认、离线/重复生命周期/长跑证据，并如实更新验收与追溯状态。
@@ -203,6 +203,8 @@
 - 验证：CTest **31/31**、ASan/UBSan **31/31**、Python **47**、`run_all.py --base <基线> --head HEAD` **5/5**、`check_links.py`/`check_traceability.py`、`git diff --check`、目标构建无 warning/error；扫描临时自测/诊断/凭据/真实 IP/位置/构建产物不入库；fresh whole-branch review（Critical/Important 修复回归）；ff-only 合并 `main`，`main` 复跑并推送；轮询 CI（`design-guards` 成功；已知 `host-tests` 失败按用户指示不调查）。
 - 提交建议：`fix: keep Today metrics inside the safe circle`（Task 1）、`test: cover repeated Today app shell lifecycles`（Task 2）、`docs: record Today acceptance closure`（Task 4），评审修复与合并/CI 记录按仓库惯例追加。
 
+> **Task 4 执行状态（2027-01-01）**：文档/追溯/设计同步、全量验证、fresh review 与合并/CI 收尾均已完成；评审结果与合并/CI 见下。
+
 ---
 
 ## Execution Results（2027-01-01）
@@ -217,6 +219,8 @@
 - **状态与后续**：`T-TODAY-08/12/15` 已 implemented；`T-TODAY-09/10` 保持 planned（启动器/系统页面、控制面/管理中心为下一任务）；`T-TODAY-11` 保持 planned/部分（离线重启/恢复路径已验证，控制面/启动器与完整离线矩阵未做）；`T-TODAY-13` 保持 planned/部分（长跑已验证，CPU/硬件功耗未测）。`T-INT-UI-01` 仍 planned/部分；不声称 Phase 1 或产品固件验收完成。
 
 - **Fresh review（2027-01-01）**：独立只读 reviewer（`reviewer-today`）审阅 `ede5623..454d031`（含计划/规格/Review Focus/R1/R2 台账）；结论 **With fixes — 0 Critical / 1 Important / 4 Minor**，并独立复跑 host CTest 31/31、ASan/UBSan 31/31、Python 47、`run_all.py --base ede5623 --head HEAD` 5/5、`git diff --check` 通过。**Important（已修复）**：提交文档在评审实际发生前声称“完成 fresh review”，且计划/07 没有评审结果 → 本记录 + 07 §4 评审段 + `AGENTS.md`/`README.md`/`docs/CONTEXT_HANDOFF.md` 计划条目改为真实评审结论与状态；仅文档修复，随后复跑门禁。**Minor（deferred，未在本轮修复）**：①部分历史段落仍写 Python 46/7 函数/旧 `0%`/`0 km/h` 文案及两处标题日期；②未量化 `today_value_34.c` 的源/链接资源影响，且 `today_value_40.c` 仍在 CMake SRCS 但当前不引用；③几何回归只查框角/分隔线，不检查状态行与三栏标签框的 3px 垂直重叠/文字 ink；④“当前/Now”标签仍由 view 设置，湿度和风速标签由 model 设置，标签所有权分裂。Minor 已记入台账。
+
+- **合并与 CI（2027-01-01）**：`today-acceptance` 以 ff-only 合并到 `main`（`ede5623..70795f4`）并推送；`main` 复跑 CTest **31/31**、ASan/UBSan **31/31**、Python **47**、`run_all.py --base ede5623 --head HEAD` **5/5**、`git diff --check` 通过；`main` 目标增量构建无 warning/error，镜像 `0x1bc240`（1,819,200 字节）/factory 余量 71%/DIRAM 261185/341760（76.42%）（与工作树干净固件尺寸/DIRAM 一致；设备已刷入的工作树干净构建 sha256 为 `f688b05fdebb00edd337aade94e6996e261ab390d23ca9a34f391bceae2d5861`）。CI：`main` `70795f4` 的 `design-guards` run `53092397022` **success**，`host-tests` run `53092397058` 为既有已知 **failure**，按用户此前指示未调查，不写成通过。最终 docs 收尾提交及 CI 轮询结果见最终报告/Git 历史。
 
 ## Verification Notes
 
