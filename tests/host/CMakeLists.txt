@@ -177,6 +177,21 @@ nomi_add_host_test(test_app_shell_navigation
   ../../components/core_storage/src/storage_path.c
   ../../components/core_storage/src/storage_app_api.c)
 target_link_libraries(test_app_shell_navigation PRIVATE Threads::Threads)
+nomi_add_host_test(test_shell_control
+  test_shell_control.c
+  fake_nvs_backend.c
+  fake_storage_backend.c
+  ../../components/core_config/src/config_schema.c
+  ../../components/core_config/src/config_value.c
+  ../../components/core_config/src/config_core_schema.c
+  ../../components/core_config/src/config_engine.c
+  ../../components/core_config/src/config_json.c
+  ../../components/cjson/cJSON.c
+  ../../components/core_storage/src/storage_nvs.c
+  ../../components/core_storage/src/storage_managed_file.c
+  ../../components/core_storage/src/storage_path.c
+  ../../components/core_storage/src/storage_app_api.c
+  ../../main/app_shell/src/shell_control.c)
 nomi_add_host_test(test_app_shell_state
   test_app_shell_state.c
   fake_nvs_backend.c

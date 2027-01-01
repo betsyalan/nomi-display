@@ -13,6 +13,7 @@
 #include "nomi/storage_target.h"
 #include "nomi/net_target.h"
 #include "nomi/power.h"
+#include "nomi/shell_ui.h"
 #include "nomi/time_target.h"
 #include "nomi/weather_target.h"
 #include "nomi/ui.h"
@@ -55,9 +56,10 @@ static void target_shell_start(void *arg)
     const app_descriptor_t *active = app_shell_active();
     if (active != NULL) {
         ESP_LOGI(TAG, "shell ready active=%s (restored current)", active->id);
-        return;
+    } else {
+        ESP_LOGI(TAG, "shell ready active=(launcher)");
     }
-    ESP_LOGI(TAG, "shell ready active=(launcher)");
+    shell_ui_start();
 }
 
 static void target_shell_frame(void *arg)
@@ -68,6 +70,7 @@ static void target_shell_frame(void *arg)
         ESP_LOGW(TAG, "shell ui processing failed: %s",
                  esp_err_to_name(error));
     }
+    shell_ui_tick();
 }
 
 void app_main(void)

@@ -306,7 +306,7 @@ git commit -m "feat: add shell system-page state and return semantics"
 - Produces `shell_ui.h`: `void shell_ui_start(void); void shell_ui_tick(void);` (target-only; called by `main/app_main.c`).
 - Consumes: `app_shell_*` state API; `app_registry_*`; `core_config_get_core_enum`/`core_config_core_patch` (private header); `core_ui_display_*`/touch APIs (private `ui_internal.h`); `core_power_*`; shared UI Kit/theme/fonts.
 
-- [ ] **Step 1: Write failing `shell_control` host tests**
+- [x] **Step 1: Write failing `shell_control` host tests**
 
 Create `tests/host/test_shell_control.c` with fake NVS + core_config engine (same setup/source list pattern as `test_core_config_engine`, plus `main/app_shell/src/shell_control.c`) and a fake display port recording calls/results. Tests:
 - `test_shell_enums_map_to_config_and_cycle`: all brightness/timeout/language config strings/percents/seconds; unknown fallbacks; brightness adjust at 20 and 100 stays; screen-off + at 300→off and - at off→300; language toggle.
@@ -316,26 +316,26 @@ Create `tests/host/test_shell_control.c` with fake NVS + core_config engine (sam
 - `test_auto_off_predicate_handles_pressed_disabled_and_wrap`: timeout 0, display off, pressed true, exactly below threshold, at/above threshold, `now` wrap (e.g., last=0xFFFFFF00, now=0x00000100) true; timeout seconds*1000.
 Add target to tests CMake with `fake_nvs_backend.c`, config sources, `shell_control.c`, include paths.
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 Run: `cmake --build build/host --target test_shell_control` → FAIL missing header/functions. Record.
 
-- [ ] **Step 3: Implement `shell_control.c` to GREEN**
+- [x] **Step 3: Implement `shell_control.c` to GREEN**
 
 Implement mappings, config reads/patches, apply/persist/rollback per Interfaces; keep code LVGL-free and no Chinese strings. Use `nomi/config_internal.h` for `CORE_CONFIG_CORE_SCHEMA_VERSION`/patch; use `core_config_get_core_enum` for reads. Run:
 `cmake --build build/host --target test_shell_control && ctest --test-dir build/host -R test_shell_control --output-on-failure` → PASS.
 
-- [ ] **Step 4: Write `shell_ui.c` + glyph coverage RED**
+- [x] **Step 4: Write `shell_ui.c` + glyph coverage RED**
 
 Implement target UI file per layout/copy in "Shell UI 固定布局与文案" with states: `s_ui.page`, `s_ui.started`, page-root pointer, gesture-layer root/strips, wake-overlay pointer, notice enum, cached brightness/timeout/language, `shell_control` calls, `s_ui.port`. Implement page building, callbacks, gestures, foreground sync, wake/sleep overlay, error handling per spec.
 - Before font regeneration, add `ROOT / "main" / "app_shell" / "src" / "shell_ui.c"` to `SOURCES` in `scripts/tests/test_ui_font_glyphs.py`; run `python3 -m unittest discover -s scripts/tests -p 'test_ui_font_glyphs.py'` → expected FAIL listing non-ASCII chars used in shell_ui.c missing from ui_glyphs.txt (RED for generated fonts).
 - Keep source comments ASCII; only UI-visible strings contain Chinese.
 
-- [ ] **Step 5: Add missing glyphs and regenerate shared fonts**
+- [x] **Step 5: Add missing glyphs and regenerate shared fonts**
 
 Add all reported non-ASCII chars (plus current strings' chars) to `components/core_ui/fonts/ui_glyphs.txt`; ensure existing glyph lines remain (append new chars to a new line or same; script treats each line minus comments). Download source TTF with verified SHA per `fonts/README.md`, run `python3 scripts/tools/generate_ui_fonts.py --font /tmp/NotoSansSC-var.ttf`; do not commit TTF. Update fonts README glyph count/size note. Re-run font glyph Python test → PASS. Record old/new source C sizes and linked impact later; do not manually edit generated font C files.
 
-- [ ] **Step 6: Integrate main & build**
+- [x] **Step 6: Integrate main & build**
 
 - `main/CMakeLists.txt`: add `app_shell/src/shell_control.c`, `app_shell/src/shell_ui.c`, require `core_power` (and `core_board` only if directly included). Add shell_ui.h/shell_control.h include path already under app_shell/include.
 - `main/app_main.c`: include `nomi/shell_ui.h`; after `app_shell_start` success call `shell_ui_start()` (after log or before; do not alter APP activation semantics); in `target_shell_frame`, call `app_shell_process_ui()` then `shell_ui_tick()`; if shell start failed leave UI unstarted (tick no-op).
@@ -347,12 +347,12 @@ Add all reported non-ASCII chars (plus current strings' chars) to `components/co
 - `shell_ui_tick` rebuild should not run inside LVGL callbacks; callbacks only set state/call core and `dirty=true`; tick next frame rebuilds. Avoid delete-inside-callback.
 - Handle allocation failures minimally: if page creation fails, log and leave gesture layer; no crash. Use helper wrappers with NULL checks akin Today UI patterns; if `nomi_button_create` returns NULL skip.
 
-- [ ] **Step 7: Host + target builds**
+- [x] **Step 7: Host + target builds**
 
 Run `cmake -S tests/host -B build/host && cmake --build build/host && ctest --test-dir build/host --output-on-failure` → expected CTest 34/34. Run ASan/UBSan: `cmake -S tests/host -B build/host-asan -DCMAKE_C_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer -g' && cmake --build build/host-asan && ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 ctest --test-dir build/host-asan --output-on-failure` → expected 34/34. Run Python tests → 47. Run target: `idf.py -B build/target build` → no project warnings/errors. Record counts. If target fails, fix only within task scope; do not weaken tests.
 Note: `shell_ui.c` target-only cannot compile in host; gate is host success + target build; real UI verification follows Task 6.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add main/app_shell main/app_main.c main/CMakeLists.txt tests/host scripts/tests/test_ui_font_glyphs.py components/core_ui/fonts
@@ -452,6 +452,7 @@ Generate review package from base `1ddd5ff` to HEAD; dispatch fresh independent 
 ## Rulings（执行期）
 
 - **Task 1 / R1**：核心 `core_config` 的 enum 选项值必须以 ASCII 字母开头（现有 `valid_option_value` 契约及测试）。设计草案中的纯数字 enum 值无法通过 schema 校验，因此改用 `percent_20`/`percent_40`/`percent_60`/`percent_80`/`percent_100`（默认 `percent_100`）与 `off`/`seconds_60`/`seconds_120`/`seconds_300`（默认 `off`）；用户可见档位/行为不变。已同步设计 12/03/05、ADR-0005、计划与本任务测试。代价：控制面 schema 的 value 字符串必须使用字母前缀形式，不能使用早期草案的纯数字字符串。
+- **Task 5 / R2**：计划/brief 的自动熄屏回绕测试示例 `last=0xFFFFFF00, now=0x00000100, timeout=1` 的 elapsed 为 512ms，小于 `timeout_seconds*1000=1000ms`，应为 false；测试使用该值断言 false，并用 `now=0x00000400`（elapsed 1280ms）断言 true。公式仍为 `timeout_seconds*1000`，不改变行为。
 
 ## Execution Method
 

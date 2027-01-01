@@ -16,6 +16,7 @@ OLD_FONT_NAMES = ("nomi_font_title_20", "nomi_font_h1_32")
 SOURCES = (
     ROOT / "components" / "core_ui" / "src" / "ui_widgets.c",
     ROOT / "components" / "apps" / "smoke" / "src" / "smoke_app.c",
+    ROOT / "main" / "app_shell" / "src" / "shell_ui.c",
 )
 
 
