@@ -246,7 +246,7 @@ git commit -m "feat: add core power service with AXP2101 shutdown"
     - Successful `app_shell_activate()` sets foreground APP and clears return target/origin (target cleared on failure as well; current cleared on failure per existing rule); active app deactivation/root lifecycle unchanged. `set_enabled(false)` clears return target if it names that APP (in addition to current clearing rule); disabling all apps leaves foreground LAUNCHER/SYSTEM as applicable. `configure`/reset clears target/origin. `current_app` behavior unchanged.
 - Consumes: existing `g_active`, `g_apps_state`, `activate/deactivate/destroy_ui_objects`, persistence helpers.
 
-- [ ] **Step 1: Write RED tests with 2+ fake apps**
+- [x] **Step 1: Write RED tests with 2+ fake apps**
 
 In `test_app_shell_navigation.c` (reuse fixture helpers from `test_app_shell_lifecycle.c`; 2 apps Alpha/Beta with activate/deactivate counters and on_config maybe):
 - `test_start_without_current_shows_launcher_and_no_auto_activation`: configure/start with no current → foreground LAUNCHER, active NULL, both activate counts 0.
@@ -258,22 +258,22 @@ In `test_app_shell_navigation.c` (reuse fixture helpers from `test_app_shell_lif
 - Update old tests that asserted show_system_page yields `LAUNCHER`: now expect `SYSTEM` (e.g., `test_app_shell_lifecycle.c` repeated cycle; do not delete assertions, extend to system_back after).
 - Ensure a test uses non-Today ids proving no Today special-case.
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 Run: `cmake --build build/host && ctest --test-dir build/host -R 'test_app_shell' --output-on-failure`
 Expected: compile failure for new enum/API or old assertions failing because SYSTEM not implemented. Record RED.
 
-- [ ] **Step 3: Implement state machine**
+- [x] **Step 3: Implement state machine**
 
 In `app_shell.c` add static `const app_descriptor_t *g_return_target; app_shell_system_origin_t g_origin = NONE;` reset in `shell_reset`. Implement API per Interfaces with existing lifecycle helpers; set `g_foreground` correctly; make `deactivate_active()` not clear target (caller decides). For system_back save target id pointer, clear g_return_target/g_origin after attempting; call existing activation path; return error appropriately. On activation success, clear target/origin; on activation failure, existing path sets LAUNCHER/current null, and function clears target/origin. Ensure `app_shell_show_launcher` from SYSTEM does not clear target. Add `system_back` guard. `set_enabled` target clearing: if `!enabled && g_return_target != NULL && strcmp(g_return_target->id, app_id)==0` clear it; rollback on save failure should restore previous target (save old pointer and restore if candidate commit fails). Keep current clearing behavior.
 `main/app_main.c`: in `target_shell_start`, after shell start, delete the `visible_count > 0` auto-activate block entirely; log `shell ready active=(launcher)` if no active; keep restored-current log. `main/app_main.c` will also be modified later for shell UI; compile with current code if no shell UI yet.
 
-- [ ] **Step 4: Run GREEN host**
+- [x] **Step 4: Run GREEN host**
 
 Run: `cmake --build build/host && ctest --test-dir build/host --output-on-failure`.
 Expected: all host tests pass including new navigation tests (current count +1). Run target build optionally if app_main change compiles: `idf.py -B build/target build` → success. If any old test's expected lifecycle conflicts, resolve by checking spec, never by removing assertion.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add main/app_shell/include/nomi/app_shell.h main/app_shell/src/app_shell.c main/app_main.c tests/host

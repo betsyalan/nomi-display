@@ -23,8 +23,17 @@ static bool g_started;
 static const app_descriptor_t *g_active;
 static app_ctx_t g_ctx;
 static app_shell_foreground_kind_t g_foreground = APP_SHELL_FOREGROUND_NONE;
+static const app_descriptor_t *g_return_target;
+static app_shell_system_origin_t g_system_origin =
+    APP_SHELL_SYSTEM_ORIGIN_NONE;
 static bool g_on_config_pending;
 static bool g_on_config_queued;
+
+static void clear_navigation(void)
+{
+    g_return_target = NULL;
+    g_system_origin = APP_SHELL_SYSTEM_ORIGIN_NONE;
+}
 
 static void destroy_ui_objects(void)
 {
@@ -65,6 +74,7 @@ static void shell_reset(void)
     g_on_config_pending = false;
     g_on_config_queued = false;
     g_foreground = APP_SHELL_FOREGROUND_NONE;
+    clear_navigation();
     g_started = false;
 }
 
@@ -411,6 +421,7 @@ esp_err_t app_shell_start(void)
     g_active = NULL;
     g_ctx.app_id = NULL;
     g_foreground = APP_SHELL_FOREGROUND_LAUNCHER;
+    clear_navigation();
     g_started = true;
     (void)core_config_remove_listener(shell_config_listener, NULL);
     error = core_config_add_listener(shell_config_listener, NULL);
@@ -439,6 +450,7 @@ esp_err_t app_shell_activate(const char *app_id)
     if (!g_started) {
         return ESP_ERR_NOMI_NOT_READY;
     }
+    clear_navigation();
     if (app_id == NULL) {
         return ESP_ERR_NOMI_VALIDATION;
     }
@@ -516,14 +528,76 @@ esp_err_t app_shell_show_launcher(void)
     if (!g_started) {
         return ESP_ERR_NOMI_NOT_READY;
     }
-    deactivate_active();
+    if (g_foreground == APP_SHELL_FOREGROUND_APP && g_active != NULL) {
+        g_return_target = g_active;
+    }
+    if (g_active != NULL) {
+        deactivate_active();
+    }
     g_foreground = APP_SHELL_FOREGROUND_LAUNCHER;
+    g_system_origin = APP_SHELL_SYSTEM_ORIGIN_NONE;
     return ESP_OK;
 }
 
 esp_err_t app_shell_show_system_page(void)
 {
-    return app_shell_show_launcher();
+    if (!g_started) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    if (g_foreground == APP_SHELL_FOREGROUND_SYSTEM) {
+        return ESP_OK;
+    }
+    if (g_foreground == APP_SHELL_FOREGROUND_APP && g_active != NULL) {
+        g_return_target = g_active;
+        g_system_origin = APP_SHELL_SYSTEM_ORIGIN_APP;
+    } else {
+        g_system_origin = APP_SHELL_SYSTEM_ORIGIN_LAUNCHER;
+    }
+    if (g_active != NULL) {
+        deactivate_active();
+    }
+    g_foreground = APP_SHELL_FOREGROUND_SYSTEM;
+    return ESP_OK;
+}
+
+esp_err_t app_shell_system_back(void)
+{
+    if (!g_started || g_foreground != APP_SHELL_FOREGROUND_SYSTEM) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    if (g_system_origin == APP_SHELL_SYSTEM_ORIGIN_APP) {
+        const app_descriptor_t *target = g_return_target;
+        clear_navigation();
+        g_foreground = APP_SHELL_FOREGROUND_LAUNCHER;
+        if (target == NULL) {
+            return ESP_ERR_NOMI_NOT_FOUND;
+        }
+        esp_err_t error = app_shell_activate(target->id);
+        if (error != ESP_OK) {
+            g_foreground = APP_SHELL_FOREGROUND_LAUNCHER;
+            clear_navigation();
+            return error;
+        }
+        return ESP_OK;
+    }
+    if (g_system_origin == APP_SHELL_SYSTEM_ORIGIN_LAUNCHER) {
+        g_system_origin = APP_SHELL_SYSTEM_ORIGIN_NONE;
+        g_foreground = APP_SHELL_FOREGROUND_LAUNCHER;
+        return ESP_OK;
+    }
+    clear_navigation();
+    g_foreground = APP_SHELL_FOREGROUND_LAUNCHER;
+    return ESP_OK;
+}
+
+const char *app_shell_return_app_id(void)
+{
+    return g_return_target != NULL ? g_return_target->id : NULL;
+}
+
+app_shell_system_origin_t app_shell_system_origin(void)
+{
+    return g_system_origin;
 }
 
 app_shell_app_state_t app_shell_app_state(const char *app_id)
@@ -593,6 +667,10 @@ esp_err_t app_shell_set_enabled(const char *app_id, bool enabled)
         g_apps[index].state = APP_STATE_DISABLED;
     } else if (g_apps[index].state == APP_STATE_DISABLED) {
         g_apps[index].state = APP_STATE_INACTIVE;
+    }
+    if (!enabled && g_return_target != NULL
+        && strcmp(g_return_target->id, app_id) == 0) {
+        g_return_target = NULL;
     }
     return ESP_OK;
 }

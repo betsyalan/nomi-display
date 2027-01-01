@@ -17,7 +17,14 @@ typedef enum {
     APP_SHELL_FOREGROUND_NONE = 0,
     APP_SHELL_FOREGROUND_LAUNCHER,
     APP_SHELL_FOREGROUND_APP,
+    APP_SHELL_FOREGROUND_SYSTEM,
 } app_shell_foreground_kind_t;
+
+typedef enum {
+    APP_SHELL_SYSTEM_ORIGIN_NONE = 0,
+    APP_SHELL_SYSTEM_ORIGIN_LAUNCHER,
+    APP_SHELL_SYSTEM_ORIGIN_APP,
+} app_shell_system_origin_t;
 
 typedef enum {
     APP_STATE_UNKNOWN = -1,
@@ -40,6 +47,9 @@ esp_err_t app_shell_start(void);
 esp_err_t app_shell_activate(const char *app_id);
 esp_err_t app_shell_show_launcher(void);
 esp_err_t app_shell_show_system_page(void);
+esp_err_t app_shell_system_back(void);
+const char *app_shell_return_app_id(void);
+app_shell_system_origin_t app_shell_system_origin(void);
 app_shell_app_state_t app_shell_app_state(const char *app_id);
 const app_descriptor_t *app_shell_active(void);
 app_shell_foreground_kind_t app_shell_foreground(void);

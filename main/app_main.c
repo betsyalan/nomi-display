@@ -57,25 +57,7 @@ static void target_shell_start(void *arg)
         ESP_LOGI(TAG, "shell ready active=%s (restored current)", active->id);
         return;
     }
-    if (app_shell_visible_count() > 0) {
-        const app_descriptor_t *first = app_shell_visible_get(0);
-        if (first != NULL) {
-            ESP_LOGI(TAG,
-                     "shell ready active=(launcher); bring-up activate first "
-                     "visible id=%s",
-                     first->id);
-            error = app_shell_activate(first->id);
-            if (error != ESP_OK) {
-                s_shell_error = error;
-                ESP_LOGE(TAG, "bring-up activate failed: %s",
-                         esp_err_to_name(error));
-                return;
-            }
-        }
-    }
-    active = app_shell_active();
-    ESP_LOGI(TAG, "shell ready active=%s",
-             active != NULL ? active->id : "(none)");
+    ESP_LOGI(TAG, "shell ready active=(launcher)");
 }
 
 static void target_shell_frame(void *arg)

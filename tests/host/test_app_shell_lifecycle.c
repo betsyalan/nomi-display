@@ -257,7 +257,7 @@ static int test_activation_switch_and_launcher(void)
     TEST_ASSERT(app_shell_show_system_page() == ESP_OK);
     TEST_ASSERT(alpha->deactivate_calls == 2);
     TEST_ASSERT(app_shell_active() == NULL);
-    TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_LAUNCHER);
+    TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_SYSTEM);
     TEST_ASSERT(read_saved_state(&saved) == 0);
     TEST_ASSERT(saved.current != NULL && strcmp(saved.current, "alpha") == 0);
     TEST_ASSERT(saved.generation == 3);
@@ -372,6 +372,7 @@ static int test_activation_root_lifecycle(void)
     TEST_ASSERT(alpha->root != NULL && alpha->root != alpha_root);
     lv_obj_t *third_root = alpha->root;
     TEST_ASSERT(app_shell_show_system_page() == ESP_OK);
+    TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_SYSTEM);
     TEST_ASSERT(fake_ui_port_root_destroy_count() == 3);
     TEST_ASSERT(alpha->ctx->root == NULL);
     TEST_ASSERT(app_ctx_root(alpha->ctx) == NULL);
@@ -773,7 +774,7 @@ static int test_repeated_activation_cycles(void)
         alpha_deactivations += 1;
         TEST_ASSERT(alpha->deactivate_calls == alpha_deactivations);
         TEST_ASSERT(app_shell_active() == NULL);
-        TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_LAUNCHER);
+        TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_SYSTEM);
         TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_INACTIVE);
         TEST_ASSERT(app_shell_app_state("beta") == APP_STATE_INACTIVE);
         TEST_ASSERT(alpha->ctx->scope == NULL);
@@ -787,11 +788,13 @@ static int test_repeated_activation_cycles(void)
                     == fake_ui_port_root_destroy_count());
         TEST_ASSERT(saved_state_is("alpha", generation) == 0);
 
-        TEST_ASSERT(app_shell_activate("alpha") == ESP_OK);
+        TEST_ASSERT(app_shell_system_back() == ESP_OK);
         alpha_activations += 1;
         TEST_ASSERT(alpha->activate_calls == alpha_activations);
         TEST_ASSERT(app_shell_active() == &descriptors[0]);
         TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_APP);
+        TEST_ASSERT(app_shell_return_app_id() == NULL);
+        TEST_ASSERT(app_shell_system_origin() == APP_SHELL_SYSTEM_ORIGIN_NONE);
         TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_ACTIVE);
         TEST_ASSERT(alpha->root != NULL
                     && alpha->ctx->root == alpha->root);
