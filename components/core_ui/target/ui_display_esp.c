@@ -15,6 +15,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "lvgl.h"
+#include "nomi/errors.h"
 #include "nomi/ui_target.h"
 
 #define LCD_H_RES 466
@@ -60,6 +61,8 @@ typedef struct {
     uint16_t *framebuffer;
     uint16_t *dma_tile;
     SemaphoreHandle_t dma_done;
+    uint8_t brightness;
+    bool powered;
 } display_state_t;
 
 static display_state_t s_display;
@@ -89,6 +92,10 @@ static void display_flush_cb(lv_display_t *disp, const lv_area_t *area,
 {
     (void)area;
     (void)px_map;
+    if (!s_display.powered) {
+        lv_display_flush_ready(disp);
+        return;
+    }
     for (int y = 0; y < LCD_V_RES; y += LCD_TILE_LINES) {
         int lines = LCD_V_RES - y;
         if (lines > LCD_TILE_LINES) {
@@ -182,6 +189,8 @@ esp_err_t core_ui_display_init(lv_display_t **out_display)
     ESP_RETURN_ON_ERROR(
         esp_lcd_panel_co5300_set_brightness(s_display.panel, 100), TAG,
         "panel brightness");
+    s_display.brightness = 100;
+    s_display.powered = true;
 
     lv_init();
     lv_tick_set_cb(display_tick_ms);
@@ -202,4 +211,72 @@ esp_err_t core_ui_display_init(lv_display_t **out_display)
 uint32_t core_ui_display_flush_count(void)
 {
     return s_flush_count;
+}
+
+esp_err_t core_ui_display_set_brightness(uint8_t percent)
+{
+    if (percent > 100) {
+        return ESP_ERR_NOMI_VALIDATION;
+    }
+    if (s_display.panel == NULL) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    esp_err_t error =
+        esp_lcd_panel_co5300_set_brightness(s_display.panel, percent);
+    if (error != ESP_OK) {
+        ESP_LOGE(TAG, "brightness set failed: %s", esp_err_to_name(error));
+        return error;
+    }
+    s_display.brightness = percent;
+    return ESP_OK;
+}
+
+uint8_t core_ui_display_brightness(void)
+{
+    return s_display.brightness;
+}
+
+esp_err_t core_ui_display_set_powered(bool on)
+{
+    if (s_display.panel == NULL) {
+        return ESP_ERR_NOMI_NOT_READY;
+    }
+    if (s_display.powered == on) {
+        return ESP_OK;
+    }
+    if (!on) {
+        esp_err_t error = esp_lcd_panel_disp_on_off(s_display.panel, false);
+        if (error != ESP_OK) {
+            ESP_LOGE(TAG, "display off failed: %s", esp_err_to_name(error));
+            return error;
+        }
+        s_display.powered = false;
+        ESP_LOGI(TAG, "display off");
+        return ESP_OK;
+    }
+    esp_err_t error = esp_lcd_panel_disp_on_off(s_display.panel, true);
+    if (error != ESP_OK) {
+        ESP_LOGE(TAG, "display on failed: %s", esp_err_to_name(error));
+        return error;
+    }
+    error =
+        esp_lcd_panel_co5300_set_brightness(s_display.panel, s_display.brightness);
+    if (error != ESP_OK) {
+        ESP_LOGE(TAG, "display brightness restore failed: %s",
+                 esp_err_to_name(error));
+        (void)esp_lcd_panel_disp_on_off(s_display.panel, false);
+        return error;
+    }
+    s_display.powered = true;
+    lv_obj_t *screen = lv_screen_active();
+    if (screen != NULL) {
+        lv_obj_invalidate(screen);
+    }
+    ESP_LOGI(TAG, "display on");
+    return ESP_OK;
+}
+
+bool core_ui_display_is_powered(void)
+{
+    return s_display.powered;
 }

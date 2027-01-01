@@ -22,6 +22,14 @@ esp_err_t core_ui_scope_cancel(core_ui_scope_t *scope, core_ui_cb_t cb,
 lv_obj_t *core_ui_root_create(void);
 void core_ui_root_destroy(lv_obj_t *root);
 
+/* Display/input controls for Shell; UI task only. */
+esp_err_t core_ui_display_set_brightness(uint8_t percent);
+uint8_t core_ui_display_brightness(void);
+esp_err_t core_ui_display_set_powered(bool on);
+bool core_ui_display_is_powered(void);
+uint32_t core_ui_touch_last_activity_ms(void);
+bool core_ui_touch_is_pressed(void);
+
 typedef void (*core_ui_thread_fn_t)(void *arg);
 
 typedef struct {

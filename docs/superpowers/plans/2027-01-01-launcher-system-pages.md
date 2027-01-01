@@ -140,26 +140,26 @@ git commit -m "feat: add shell display settings to core config"
   - `uint32_t core_ui_touch_last_activity_ms(void)` / `bool core_ui_touch_is_pressed(void)` (UI task): monotonic ms since boot updated on press and press→release; pressed flag true while touch held.
 - Consumes: existing CO5300 panel handle/driver in `ui_display_esp.c`, existing CST9217 init in `ui_touch_esp.c`, `nomi/ui_internal.h` host-visible declarations are not called by host existing tests.
 
-- [ ] **Step 1: RED before touching driver code**
+- [x] **Step 1: RED before touching driver code**
 
 Create the declarations in `ui_internal.h` and have `ui_touch_esp.c` call `core_board_i2c_bus(&s_i2c)` (replacing only bus creation); build target without implementing `core_board`/display APIs:
 Run: `source "$HOME/.espressif/tools/activate_idf_v6.0.2.sh"` (use installed activation script; discovery via `ls ~/.espressif/tools/activate_idf_v*.sh`), then `idf.py -B build/target build`
 Expected: FAIL with undefined `core_board_i2c_bus`/new display API link errors. This is the compile-level RED for a target-only adapter; record output. (If the plan is executed in a fresh worktree, set target first with `idf.py -B build/target set-target esp32s3` once.)
 
-- [ ] **Step 2: Implement `core_board`**
+- [x] **Step 2: Implement `core_board`**
 
 - `board_i2c.c`: static handle + mutex/init flag; create `i2c_master_bus_config_t` port `I2C_NUM_1`, SCL=14, SDA=15, clk_source default, glitch_ignore_cnt=7, internal pull-up enabled; call `i2c_new_master_bus` once; return `ESP_OK`/error; log `nomi.board: shared i2c bus ready` or error; no LVGL/APP/Shell dependencies. `board.h` includes `driver/i2c_master.h`, `esp_err.h`; CMake `REQUIRES core_common esp_driver_i2c` (add `PRIV_REQUIRES` as needed by IDF; keep target build clean).
 - `ui_touch_esp.c`: replace `i2c_new_master_bus` with `core_board_i2c_bus(&s_i2c)`; keep I²C device creation via `esp_lcd_new_panel_io_i2c` and existing touch config; update GPIO/config only if target error says dependency missing. Add `esp_timer` include for activity timestamp; initialize `s_last_activity_ms` at touch init and update in `touch_read_cb` on pressed samples and on release transition. Do not create a second bus.
 - `ui_display_esp.c`: track `s_brightness` and `s_powered`; implement display APIs; in `display_flush_cb`, when `!s_powered`, call `lv_display_flush_ready(disp)` and return without panel draw; `set_powered(true)` restores brightness, calls `esp_lcd_panel_disp_on_off(true)`, sets powered, and invalidates active screen; `set_powered(false)` only marks off after panel accepted off; on failures log and return error without lying. Declare APIs in `ui_internal.h`.
 - `components/core_ui/CMakeLists.txt`: add `core_board` to PRIV_REQUIRES (keep esp_driver_i2c for touch driver includes; target build decides exact dependency names).
 
-- [ ] **Step 3: Target GREEN build**
+- [x] **Step 3: Target GREEN build**
 
 Run: `idf.py -B build/target build`
 Expected: build succeeds with no `warning:`/`error:` lines from project sources. Capture log; if IDF warns from managed components, distinguish in evidence but do not claim project-warning-free without inspecting.
 Run host regression: `cmake --build build/host && ctest --test-dir build/host --output-on-failure` → expected current count all pass.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add components/core_board components/core_ui/CMakeLists.txt components/core_ui/target/ui_touch_esp.c components/core_ui/target/ui_display_esp.c components/core_ui/private_include/nomi/ui_internal.h

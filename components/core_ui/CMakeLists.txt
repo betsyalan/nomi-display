@@ -9,5 +9,5 @@ idf_component_register(
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "private_include"
     REQUIRES core_common
-    PRIV_REQUIRES esp_lcd esp_timer esp_driver_i2c esp_driver_spi esp_driver_gpio
+    PRIV_REQUIRES core_board esp_lcd esp_timer esp_driver_i2c esp_driver_spi esp_driver_gpio
                   lvgl__lvgl esp_lcd_co5300 esp_lcd_touch_cst9217)

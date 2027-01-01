@@ -8,12 +8,11 @@
 #include "esp_lcd_touch.h"
 #include "esp_lcd_touch_cst9217.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "lvgl.h"
+#include "nomi/board.h"
 #include "nomi/ui_target.h"
 
-#define TOUCH_I2C_PORT I2C_NUM_1
-#define TOUCH_SCL GPIO_NUM_14
-#define TOUCH_SDA GPIO_NUM_15
 #define TOUCH_RST GPIO_NUM_40
 #define TOUCH_INT GPIO_NUM_11
 #define TOUCH_I2C_HZ 400000
@@ -24,6 +23,13 @@ static const char *TAG = "nomi.ui";
 static i2c_master_bus_handle_t s_i2c;
 static esp_lcd_touch_handle_t s_touch;
 static lv_indev_t *s_indev;
+static uint32_t s_last_activity_ms;
+static bool s_pressed;
+
+static uint32_t touch_now_ms(void)
+{
+    return (uint32_t)(esp_timer_get_time() / 1000);
+}
 
 static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
 {
@@ -33,6 +39,10 @@ static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
         return;
     }
     if (esp_lcd_touch_read_data(s_touch) != ESP_OK) {
+        if (s_pressed) {
+            s_pressed = false;
+            s_last_activity_ms = touch_now_ms();
+        }
         data->state = LV_INDEV_STATE_RELEASED;
         return;
     }
@@ -43,7 +53,13 @@ static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
         data->point.x = point.x;
         data->point.y = point.y;
         data->state = LV_INDEV_STATE_PRESSED;
+        s_pressed = true;
+        s_last_activity_ms = touch_now_ms();
     } else {
+        if (s_pressed) {
+            s_last_activity_ms = touch_now_ms();
+        }
+        s_pressed = false;
         data->state = LV_INDEV_STATE_RELEASED;
     }
 }
@@ -53,16 +69,8 @@ esp_err_t core_ui_touch_init(lv_display_t *display)
     if (display == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
-    i2c_master_bus_config_t bus_config = {
-        .i2c_port = TOUCH_I2C_PORT,
-        .sda_io_num = TOUCH_SDA,
-        .scl_io_num = TOUCH_SCL,
-        .clk_source = I2C_CLK_SRC_DEFAULT,
-        .glitch_ignore_cnt = 7,
-        .flags = {.enable_internal_pullup = true},
-    };
-    ESP_RETURN_ON_ERROR(i2c_new_master_bus(&bus_config, &s_i2c), TAG,
-                        "touch i2c bus");
+    ESP_RETURN_ON_ERROR(core_board_i2c_bus(&s_i2c), TAG,
+                        "shared i2c bus");
 
     esp_lcd_panel_io_handle_t tp_io = NULL;
     esp_lcd_panel_io_i2c_config_t tp_io_config =
@@ -91,5 +99,17 @@ esp_err_t core_ui_touch_init(lv_display_t *display)
     lv_indev_set_type(s_indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(s_indev, touch_read_cb);
     lv_indev_set_display(s_indev, display);
+    s_pressed = false;
+    s_last_activity_ms = touch_now_ms();
     return ESP_OK;
+}
+
+uint32_t core_ui_touch_last_activity_ms(void)
+{
+    return s_last_activity_ms;
+}
+
+bool core_ui_touch_is_pressed(void)
+{
+    return s_pressed;
 }
