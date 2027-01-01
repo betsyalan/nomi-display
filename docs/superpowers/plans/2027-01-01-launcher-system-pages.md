@@ -182,7 +182,7 @@ git commit -m "feat: share board I2C and expose display power controls"
   - Semantics: init failure → ready=false, return error, shutdown unavailable, `core_power_shutdown()` returns `ESP_ERR_NOMI_NOT_READY`; restart always delegates to port (does not depend on PMIC init) and returns port error if it returns; shutdown when unavailable returns `ESP_ERR_NOMI_NOT_READY`; target port restart calls `esp_restart()` then returns `ESP_FAIL` if it ever returns. `core_power` is not exported by `app_sdk`.
 - Consumes: `core_board_i2c_bus` handle (target only); `i2c_master_bus_add_device`, I²C transmit API (target).
 
-- [ ] **Step 1: Write failing host tests and fake port**
+- [x] **Step 1: Write failing host tests and fake port**
 
 `fake_power_port.h`: `void fake_power_port_reset(void); void fake_power_port_set_init(esp_err_t); void fake_power_port_set_available(bool); void fake_power_port_set_shutdown_result(esp_err_t); void fake_power_port_set_restart_result(esp_err_t); size_t fake_power_port_shutdown_calls(void); size_t fake_power_port_restart_calls(void);` Implement in `fake_power_port.c` with static state.
 
@@ -192,31 +192,31 @@ git commit -m "feat: share board I2C and expose display power controls"
 - `test_restart_error_propagation`: port restart error returned; init failure does not block restart.
 - Add target to `tests/host/CMakeLists.txt` with `power_service.c` + fake port; public/private include paths.
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 Run: `cmake --build build/host --target test_core_power` (configure may be needed after editing CMake)
 Expected: target configure/build fails because `core_power` sources/API are missing. Record RED.
 
-- [ ] **Step 3: Implement service + host compile**
+- [x] **Step 3: Implement service + host compile**
 
 `power_service.c`: static `g_ready`; `core_power_init` calls port init and sets ready; shutdown checks ready + port availability; restart directly delegates. No target code in host build. `CMakeLists.txt` for core_power: sources both service and target port; `REQUIRES core_common core_board`; private includes with `power_port.h`; `PRIV_REQUIRES` for I²C/restart (use installed IDF component names, verify target build).
 
-- [ ] **Step 4: Run host GREEN**
+- [x] **Step 4: Run host GREEN**
 
 Run: `cmake --build build/host --target test_core_power && ctest --test-dir build/host -R test_core_power --output-on-failure`
 Expected: test_core_power PASS (3 tests).
 
-- [ ] **Step 5: Target AXP2101 adapter + main init**
+- [x] **Step 5: Target AXP2101 adapter + main init**
 
 `power_port_esp.c`: obtain shared bus via `core_board_i2c_bus`; add device 0x34, 7-bit, 400 kHz; probe read of register 0x03 (any successful read means device present; do not depend on a specific ID value); on success available=true and log `nomi.power: AXP2101 ready`; log warning and return error on failure. `shutdown`: read 0x10, if OK read-modify-write with bit0=1 to 0x10 but return error if read/write fails; do not configure charging, rails, ADC, IRQs, or watchdog. `restart`: call `esp_restart()`, then return `ESP_FAIL`.
 `main/app_main.c`: after `core_weather_target_start()` call `core_power_init()`; if error, `ESP_LOGW` and continue (nonfatal). `main/CMakeLists.txt` add core_power dependency. Include `nomi/power.h`.
 
-- [ ] **Step 6: Target build and host regression**
+- [x] **Step 6: Target build and host regression**
 
 Run: `idf.py -B build/target build`; host: `cmake --build build/host && ctest --test-dir build/host --output-on-failure`.
 Expected: target builds without project warnings/errors; host tests including new power test pass.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add components/core_power main/CMakeLists.txt main/app_main.c tests/host/CMakeLists.txt tests/host/test_core_power.c tests/host/fake_power_port.c tests/host/fake_power_port.h

@@ -222,6 +222,13 @@ nomi_add_host_test(test_core_time_config
 nomi_add_host_test(test_core_net_validate
   test_core_net_validate.c
   ../../components/core_net/src/net_validate.c)
+nomi_add_host_test(test_core_power
+  test_core_power.c
+  fake_power_port.c
+  ../../components/core_power/src/power_service.c)
+target_include_directories(test_core_power PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_power/include
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../components/core_power/private_include)
 nomi_add_host_test(test_core_net_service
   test_core_net_service.c
   fake_net_port.c

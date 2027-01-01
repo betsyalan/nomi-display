@@ -12,6 +12,7 @@
 #include "nomi/errors.h"
 #include "nomi/storage_target.h"
 #include "nomi/net_target.h"
+#include "nomi/power.h"
 #include "nomi/time_target.h"
 #include "nomi/weather_target.h"
 #include "nomi/ui.h"
@@ -120,6 +121,11 @@ void app_main(void)
     if (weather_error != ESP_OK) {
         ESP_LOGW(TAG, "core weather start failed: %s",
                  esp_err_to_name(weather_error));
+    }
+    esp_err_t power_error = core_power_init();
+    if (power_error != ESP_OK) {
+        ESP_LOGW(TAG, "core power init failed: %s",
+                 esp_err_to_name(power_error));
     }
 
     core_ui_start_config_t ui_config = {
