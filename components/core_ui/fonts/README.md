@@ -22,4 +22,4 @@
   - `nomi_font_title_22.c` — SemiBold 22，`CORE_UI_FONT_TITLE`
   - `nomi_font_h1_36.c` — Medium 36，`CORE_UI_FONT_H1`
 
-- 新增 UI 字符串时：把新非 ASCII 字符加入 `ui_glyphs.txt`，重新运行生成脚本并运行字形覆盖测试；不要手工编辑生成的字体 C 文件，也不要提交源 TTF。8bpp 提供更细的抗锯齿灰阶，kerning 改善拉丁字符间距；每个字体仍包含 ASCII 与基础 UI 字形子集（当前 274 字形，含启动器/系统页面新增字形）。Today 专用数字/天气图标/更多汉字后续另行扩展。
+- 新增 UI 字符串时：把新非 ASCII 字符加入 `ui_glyphs.txt`，重新运行生成脚本并运行字形覆盖测试；不要手工编辑生成的字体 C 文件，也不要提交源 TTF。8bpp 提供更细的抗锯齿灰阶，kerning 改善拉丁字符间距；每个字体仍包含 ASCII 与基础 UI 字形子集（当前 275 字形，含启动器/系统页面新增字形）。Today 专用数字/天气图标/更多汉字后续另行扩展。

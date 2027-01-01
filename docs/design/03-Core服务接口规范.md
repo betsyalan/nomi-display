@@ -138,7 +138,7 @@ bool core_ui_display_is_powered(void);
 uint32_t core_ui_touch_last_activity_ms(void);
 bool core_ui_touch_is_pressed(void);
 ```
-亮度档位由 Shell 映射为 20/40/60/80/100%；灭屏暂停 flush，唤醒恢复配置亮度并 invalidate；触摸读回调在 UI 任务更新活动时间/按下状态。CST9217 触摸与 AXP2101 共用 `core_board` 提供的唯一共享 I²C master bus（port 1、GPIO14/15）。Shell 页面使用现有主题/共享 UI Kit；共享字体字形由 223 扩至 274（新增 50 个中文字符，5 个生成字体已重新生成）。主机测试覆盖 `shell_control` 控制模型与共享字体字形覆盖；Task 6 真机验证见 01 §4.1 与 07 §4。详见 [12](12-启动器与系统页面与本地控制设计.md) SHELL-04/05/06/08。
+亮度档位由 Shell 映射为 20/40/60/80/100%；灭屏暂停 flush，唤醒恢复配置亮度并 invalidate；触摸读回调在 UI 任务更新活动时间/按下状态。CST9217 触摸与 AXP2101 共用 `core_board` 提供的唯一共享 I²C master bus（port 1、GPIO14/15）。Shell 页面使用现有主题/共享 UI Kit；共享字体字形由 223 扩至 274（新增 52 个中文字符，5 个生成字体已重新生成）。主机测试覆盖 `shell_control` 控制模型与共享字体字形覆盖；Task 6 真机验证见 01 §4.1 与 07 §4。详见 [12](12-启动器与系统页面与本地控制设计.md) SHELL-04/05/06/08。
 
 ### 2.2 共享 UI Kit（v1 范围）
 
@@ -364,7 +364,7 @@ esp_err_t core_config_validate_value(const core_config_setting_t *settings,
 
 位置配置必须由经纬度成对设置；仅有一个或坐标范围非法时，控制面校验失败。`weather_location_mode`（schema 2 新增）默认 `auto_ip`：`auto_ip` 下手动经纬度仍优先，未设置手动坐标时使用 §6.2 的公网 IP 自动定位；`manual` 下只使用手动坐标，缺少坐标时天气服务状态为 `LOCATION_UNSET`。任何模式都不得猜测默认城市。schema 1 核心配置加载时缺失字段取默认 `auto_ip`，已有有效手动坐标继续优先；下一次成功 patch 写入 schema 2，schema 1 的 patch 返回 `ESP_ERR_NOMI_SCHEMA_VERSION`。
 
-**实现状态（2027-01-01；核心 schema v3）**：已实现 `display_brightness`（enum：`percent_20`/`percent_40`/`percent_60`/`percent_80`/`percent_100`，默认 `percent_100`，亮度百分比）与 `screen_off_timeout`（enum：`off`/`seconds_60`/`seconds_120`/`seconds_300`，默认 `off`，自动熄屏秒数；执行期 R1 字母前缀值）。既有 `language` 等字段不变；v2 数据加载时缺失的新字段取默认，下一次成功 patch 写入 schema v3；当前 schema 版本为 3、12 字段。主机测试 `test_core_config_engine`/`test_shell_control` 覆盖默认/枚举/调节循环/持久化；详见过 [12](12-启动器与系统页面与本地控制设计.md) SHELL-05/07 与 [05](05-数据与存储格式规范.md) §4.2。
+**实现状态（2027-01-01；核心 schema v3）**：已实现 `display_brightness`（enum：`percent_20`/`percent_40`/`percent_60`/`percent_80`/`percent_100`，默认 `percent_100`，亮度百分比）与 `screen_off_timeout`（enum：`off`/`seconds_60`/`seconds_120`/`seconds_300`，默认 `off`，自动熄屏秒数；执行期 R1 字母前缀值）。既有 `language` 等字段不变；v2 数据加载时缺失的新字段取默认，下一次成功 patch 写入 schema v3；当前 schema 版本为 3、12 字段。主机测试 `test_core_config_engine`/`test_shell_control` 覆盖默认/枚举/调节循环/持久化；详见 [12](12-启动器与系统页面与本地控制设计.md) SHELL-05/07 与 [05](05-数据与存储格式规范.md) §4.2。
 
 ### 5.3 读取 API
 

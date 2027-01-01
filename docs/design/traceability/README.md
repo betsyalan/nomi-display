@@ -47,4 +47,4 @@ python3 -m unittest discover -s scripts/tests -v
 
 覆盖完整性（文档中所有 P0 ID 都入表）尚未由本脚本强制；脚本先保证结构、字段、路径与状态合法，不伪造覆盖。
 
-**Shell 首期（2027-01-01，计划 `docs/superpowers/plans/2027-01-01-launcher-system-pages.md`）**：`apps.csv` 的 `T-INT-SHELL-01`/`T-INT-APPSWITCH-01` 更新为 `implemented`（主机 34/34、ASan/UBSan 34/34、Python 47；16 张视觉矩阵、真实触摸清单与最终干净固件经用户确认；临时多 APP 固件已删除；电源重启/关机串口证据有限、关机以用户确认为据，R3 data 分区经批准仅格式化恢复）；`ui.csv` 补入共享字体 223→274 与 Shell 页面状态；`today.csv` 的 `T-TODAY-09` 保持 `planned` 并记录 Shell 部分已由用户确认，`10/11/13` 保持 `planned`。
+**Shell 首期（2027-01-01，计划 `docs/superpowers/plans/2027-01-01-launcher-system-pages.md`）**：`apps.csv` 的 `T-INT-SHELL-01`/`T-INT-APPSWITCH-01` 更新为 `implemented`（主机 34/34、ASan/UBSan 34/34、Python 47；16 张视觉矩阵、真实触摸清单与最终干净固件经用户确认；临时多 APP 固件已删除；电源重启/关机串口证据有限、关机以用户确认为据，R3 data 分区经批准仅格式化恢复）；`ui.csv` 补入共享字体 223→275 与 Shell 页面状态；`today.csv` 的 `T-TODAY-09` 保持 `planned` 并记录 Shell 部分已由用户确认，`10/11/13` 保持 `planned`。

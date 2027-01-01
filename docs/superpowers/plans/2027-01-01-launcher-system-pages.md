@@ -1,6 +1,6 @@
 # 启动器、系统页面与本地控制首期 Implementation Plan
 
-> 评审/执行状态：**已获用户确认（2027-01-01）**。设计 v1.0 已确认并提交于 `1ddd5ff`；本计划按用户既定方式 `executing-plans` 在独立 worktree 本地内联执行（worktree 待创建）。
+> 评审/执行状态：**已获用户确认（2027-01-01）**。设计 v1.0 已确认并提交于 `1ddd5ff`；本计划按用户既定方式 `executing-plans` 在独立 worktree（`shell-local-controls`）本地内联执行；实现与 Task 6 已完成，Task 7 文档/验证/评审/合并进行中。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在 ESP32-S3 产品固件中交付 Shell 启动器与系统页面、左右边缘手势、当前 APP 恢复/返回，以及真实可用的亮度、熄屏/触摸唤醒、语言、APP 启停/排序和重启/关机（设计 [12](../../design/12-启动器与系统页面与本地控制设计.md) SHELL-01..10）。
@@ -413,7 +413,7 @@ If device/tests reveal defects, stop, write a failing host test where possible, 
 - Modify: `docs/design/{01-系统架构与线程模型.md,02-App框架与SDK规范.md,03-Core服务接口规范.md,05-数据与存储格式规范.md,07-测试与验收规范.md,11-共享UI-Kit规范.md,12-启动器与系统页面与本地控制设计.md,README.md}`, `docs/design/adr/0004...`, `docs/design/adr/0005...`, `docs/design/traceability/{today.csv,apps.csv,README.md}`, root `README.md`, `AGENTS.md`, `docs/CONTEXT_HANDOFF.md`, this plan.
 - Test/verify commands no file changes except docs.
 
-- [ ] **Step 1: Sync docs with actual implementation**
+- [x] **Step 1: Sync docs with actual implementation**
 
 - 01: mark `core_board`/`core_power` and Shell UI actually implemented; record actual dependency edges, API status, startup order (`core_power_init`, shell UI start/tick), and the removed bring-up behavior; update device evidence/status only from Task 6.
 - 02: update SDK-31/32 §9.9 from pending to implemented with verification notes; keep Today/other apps unaffected.
@@ -425,7 +425,7 @@ If device/tests reveal defects, stop, write a failing host test where possible, 
 - Traceability CSVs: update IDs/status/notes accurately; new T-INT-SHELL-01 stays planned unless fully verified; don't mark T-TODAY-10/11/13 or T-INT-UI-01 complete.
 - Root README/AGENTS/CONTEXT: current status implemented/verified with honest gaps; plan list entry; link to plan + design. Do not overwrite prior history; mark older status as previous stage.
 
-- [ ] **Step 2: Full verification before claiming completion**
+- [x] **Step 2: Full verification before claiming completion**
 
 Run in worktree:
 - `cmake --build build/host`; `ctest --test-dir build/host --output-on-failure` → expect **34/34**.
@@ -479,5 +479,5 @@ Task 1–5 主机测试前确保 `build/host` 已按最新 CMake 重新配置（
   - 临时诊断确认天气抓取成功但缓存写入失败源于 `/data` 损坏（R3）；仅格式化 data 分区后天气缓存写入成功，`/data` 748/751 簇空闲。`Today`/`core_weather` 代码未在本分支改动。
   - 临时代码全部移除（`git status` 干净，HEAD `2bad24c`；无 `shell_selftest`/`shell_stress`/`shell_diag`/`shellfail`/`shell_ui_test_`/临时分块残留）。最终干净固件 `build/target/nomi_display.bin` sha256 `ba67db252f35b148092295309625f68680db1eeb0d3d1e63ebdb8ee9c30ca0cf`，2,315,488 字节 / `0x2354e0`，factory 余量 `0x3cab20`（63%），bootloader `0x5240`（36% free），DIRAM `261297/341760`（76.46%），未擦除 NVS；干净构建无项目 warning/error。
   - 格式化后最终干净启动/重启（日志 `/private/tmp/nomi-shell-task6-clean-boot-formatted.log`、`clean-boot.log`、`clean-reboot.log`、`clean-boot2.log`）：`nomi.board: shared i2c bus ready`、`nomi.power: AXP2101 ready`、`CO5300 panel ready 466x466`、`CST9217 touch ready`、`shell ready active=today (restored current)`、`nomi.app.today: activate ... objects=42`、`nomi.shell: shell ui started`；格式化后首启 `ui stats stack_hwm=3420 heap_free=5730168 psram_free=5678704 flushes=6`、`weather stats stack_hwm=3224 heap_free=5734460 psram_free=5678704`；SNTP 首轮超时后 `SNTP sync ok`；重启日志 `ui stack_hwm=3480–3488`；全程无 panic/WDT/ERROR。用户最终确认：Today 天气正常且不再显示“离线”，默认页、启动器/系统页面正常，干净固件通过。
-  - 共享字体影响：字形需求 223→274（新增 50 字符），5 个生成字体源文件字节增量：`caption_14 +67,203`、`body_16 +81,935`、`label_bold_16 +85,076`、`title_22 +150,099`、`h1_36 +366,681`。
+  - 共享字体影响：字形需求 223→275（新增 52 字符），5 个生成字体源文件字节增量：`caption_14 +67,203`、`body_16 +81,935`、`label_bold_16 +85,076`、`title_22 +150,099`、`h1_36 +366,681`。
 - **Task 7（进行中）**：待填写文档同步、全量验证、fresh review、ff-only 合并与 CI 结果。
