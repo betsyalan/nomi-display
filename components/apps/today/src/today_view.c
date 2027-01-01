@@ -7,13 +7,11 @@
 #include <string.h>
 
 #include "lvgl.h"
+#include "today_layout.h"
 #include "today_model.h"
 #include "today_view.h"
 
 #define TODAY_PI 3.14159265358979323846
-#define TODAY_SCREEN_SIZE 466
-#define TODAY_CENTER_X 233
-#define TODAY_CENTER_Y 233
 
 #define TODAY_RING_RADIUS 213
 #define TODAY_RING_WIDTH 12
@@ -26,39 +24,45 @@
 #define TODAY_TICK_INNER_RADIUS 196
 #define TODAY_TICK_OUTER_RADIUS 203
 
-#define TODAY_BASELINE_DATE 88
-#define TODAY_BASELINE_LUNAR 114
-#define TODAY_BASELINE_CLOCK 198
-#define TODAY_BASELINE_CONDITION 252
-#define TODAY_BASELINE_RANGE 292
-#define TODAY_BASELINE_STATUS 316
-#define TODAY_BASELINE_LABEL 338
-#define TODAY_BASELINE_VALUE 374
+#define TODAY_SCREEN_SIZE TODAY_LAYOUT_SCREEN_SIZE
+#define TODAY_CENTER_X TODAY_LAYOUT_CENTER_X
+#define TODAY_CENTER_Y TODAY_LAYOUT_CENTER_Y
 
-#define TODAY_COL_LEFT 128
-#define TODAY_COL_CENTER 233
-#define TODAY_COL_RIGHT 338
+#define TODAY_BASELINE_DATE TODAY_LAYOUT_BASELINE_DATE
+#define TODAY_BASELINE_LUNAR TODAY_LAYOUT_BASELINE_LUNAR
+#define TODAY_BASELINE_CLOCK TODAY_LAYOUT_BASELINE_CLOCK
+#define TODAY_BASELINE_CONDITION TODAY_LAYOUT_BASELINE_CONDITION
+#define TODAY_BASELINE_RANGE TODAY_LAYOUT_BASELINE_RANGE
+#define TODAY_BASELINE_STATUS TODAY_LAYOUT_BASELINE_STATUS
+#define TODAY_BASELINE_LABEL TODAY_LAYOUT_BASELINE_LABEL
+#define TODAY_BASELINE_VALUE TODAY_LAYOUT_BASELINE_VALUE
 
-#define TODAY_DATE_WIDTH 190
-#define TODAY_LUNAR_WIDTH 280
-#define TODAY_LUNAR_WIDTH_EN 264
-#define TODAY_CONDITION_MAX_WIDTH 300
-#define TODAY_RANGE_WIDTH 300
-#define TODAY_STATUS_WIDTH 320
-#define TODAY_COLUMN_LABEL_WIDTH 100
-#define TODAY_HUMIDITY_WIDTH 100
-#define TODAY_TEMPERATURE_WIDTH 110
-#define TODAY_WIND_WIDTH 100
-#define TODAY_ICON_GAP 8
-#define TODAY_WEATHER_ICON_SIZE 44
+#define TODAY_COL_LEFT TODAY_LAYOUT_COL_LEFT
+#define TODAY_COL_CENTER TODAY_LAYOUT_COL_CENTER
+#define TODAY_COL_RIGHT TODAY_LAYOUT_COL_RIGHT
+
+#define TODAY_DATE_WIDTH TODAY_LAYOUT_DATE_WIDTH
+#define TODAY_LUNAR_WIDTH TODAY_LAYOUT_LUNAR_WIDTH
+#define TODAY_LUNAR_WIDTH_EN TODAY_LAYOUT_LUNAR_WIDTH_EN
+#define TODAY_CONDITION_MAX_WIDTH TODAY_LAYOUT_CONDITION_MAX_WIDTH
+#define TODAY_RANGE_WIDTH TODAY_LAYOUT_RANGE_WIDTH
+#define TODAY_STATUS_WIDTH TODAY_LAYOUT_STATUS_WIDTH
+#define TODAY_LABEL_WIDTH_LEFT TODAY_LAYOUT_LABEL_WIDTH_LEFT
+#define TODAY_LABEL_WIDTH_CENTER TODAY_LAYOUT_LABEL_WIDTH_CENTER
+#define TODAY_LABEL_WIDTH_RIGHT TODAY_LAYOUT_LABEL_WIDTH_RIGHT
+#define TODAY_HUMIDITY_WIDTH TODAY_LAYOUT_HUMIDITY_WIDTH
+#define TODAY_TEMPERATURE_WIDTH TODAY_LAYOUT_TEMPERATURE_WIDTH
+#define TODAY_WIND_WIDTH TODAY_LAYOUT_WIND_WIDTH
+#define TODAY_ICON_GAP TODAY_LAYOUT_ICON_GAP
+#define TODAY_WEATHER_ICON_SIZE TODAY_LAYOUT_ICON_SIZE
 #define TODAY_CLOCK_CENTER_WITH_SECONDS 210
 #define TODAY_CLOCK_CENTER_ONLY 233
-#define TODAY_SEPARATOR_Y 316
-#define TODAY_SEPARATOR_HEIGHT 62
+#define TODAY_SEPARATOR_Y TODAY_LAYOUT_SEPARATOR_Y
+#define TODAY_SEPARATOR_HEIGHT TODAY_LAYOUT_SEPARATOR_HEIGHT
 
 LV_FONT_DECLARE(today_clock_98)
 LV_FONT_DECLARE(today_seconds_26)
-LV_FONT_DECLARE(today_value_40)
+LV_FONT_DECLARE(today_value_34)
 LV_FONT_DECLARE(today_value_24)
 LV_FONT_DECLARE(today_value_21)
 LV_FONT_DECLARE(today_small_22)
@@ -75,6 +79,8 @@ typedef struct {
     char range[64];
     char humidity[24];
     char wind[32];
+    char humidity_label[24];
+    char wind_label[24];
     char status[96];
     int progress;
     int hour;
@@ -609,13 +615,11 @@ static void today_layout_weather_row(today_view_t *view,
                    condition_top);
 }
 
-static void today_set_column_labels(today_view_t *view,
+static void today_set_current_label(today_view_t *view,
                                     today_language_t language)
 {
-    bool english = language == TODAY_LANG_EN_US;
-    lv_label_set_text(view->label_humidity, english ? "Humidity" : "湿度");
-    lv_label_set_text(view->label_current, english ? "Now" : "当前");
-    lv_label_set_text(view->label_wind, english ? "Wind" : "风速");
+    lv_label_set_text(view->label_current,
+                      language == TODAY_LANG_EN_US ? "Now" : "当前");
 }
 
 void today_view_set_language(today_view_t *view, today_language_t language)
@@ -624,7 +628,7 @@ void today_view_set_language(today_view_t *view, today_language_t language)
         return;
     }
     view->language = language;
-    today_set_column_labels(view, language);
+    today_set_current_label(view, language);
     bool english = language == TODAY_LANG_EN_US;
     const lv_font_t *lunar_font = english ? &today_small_16 : &today_small_20;
     int32_t lunar_width = english ? TODAY_LUNAR_WIDTH_EN : TODAY_LUNAR_WIDTH;
@@ -713,6 +717,13 @@ void today_view_apply(today_view_t *view, const today_view_model_t *model)
                             sizeof view->cache.range, model->range);
     (void)today_update_text(view->status, view->cache.status,
                             sizeof view->cache.status, model->status);
+    (void)today_update_text(view->label_humidity,
+                            view->cache.humidity_label,
+                            sizeof view->cache.humidity_label,
+                            model->humidity_label);
+    (void)today_update_text(view->label_wind, view->cache.wind_label,
+                            sizeof view->cache.wind_label,
+                            model->wind_label);
     (void)today_update_text(view->value_humidity, view->cache.humidity,
                             sizeof view->cache.humidity, model->humidity);
     (void)today_update_text(view->value_temperature, view->cache.temperature,
@@ -757,8 +768,10 @@ today_view_t *today_view_create(lv_obj_t *root)
     if (view->arc == NULL || !today_create_ticks(view, view->container)) {
         goto fail;
     }
-    view->sep_left = today_create_separator(view, view->container, 180);
-    view->sep_right = today_create_separator(view, view->container, 286);
+    view->sep_left = today_create_separator(
+        view, view->container, TODAY_LAYOUT_SEPARATOR_LEFT_X);
+    view->sep_right = today_create_separator(
+        view, view->container, TODAY_LAYOUT_SEPARATOR_RIGHT_X);
     if (view->sep_left == NULL || view->sep_right == NULL) {
         goto fail;
     }
@@ -783,19 +796,21 @@ today_view_t *today_view_create(lv_obj_t *root)
         TODAY_CENTER_X, TODAY_STATUS_WIDTH, TODAY_BASELINE_STATUS, "");
     view->label_humidity = today_create_fixed_label(
         view, view->container, &today_small_20, palette->muted,
-        TODAY_COL_LEFT, TODAY_COLUMN_LABEL_WIDTH, TODAY_BASELINE_LABEL, "湿度");
+        TODAY_COL_LEFT, TODAY_LABEL_WIDTH_LEFT, TODAY_BASELINE_LABEL,
+        "湿度 %");
     view->label_current = today_create_fixed_label(
         view, view->container, &today_small_20, palette->muted,
-        TODAY_COL_CENTER, TODAY_COLUMN_LABEL_WIDTH, TODAY_BASELINE_LABEL,
+        TODAY_COL_CENTER, TODAY_LABEL_WIDTH_CENTER, TODAY_BASELINE_LABEL,
         "当前");
     view->label_wind = today_create_fixed_label(
         view, view->container, &today_small_20, palette->muted,
-        TODAY_COL_RIGHT, TODAY_COLUMN_LABEL_WIDTH, TODAY_BASELINE_LABEL, "风速");
+        TODAY_COL_RIGHT, TODAY_LABEL_WIDTH_RIGHT, TODAY_BASELINE_LABEL,
+        "风速 km/h");
     view->value_humidity = today_create_fixed_label(
         view, view->container, &today_value_24, palette->text,
         TODAY_COL_LEFT, TODAY_HUMIDITY_WIDTH, TODAY_BASELINE_VALUE, "--");
     view->value_temperature = today_create_fixed_label(
-        view, view->container, &today_value_40, palette->text,
+        view, view->container, &today_value_34, palette->text,
         TODAY_COL_CENTER, TODAY_TEMPERATURE_WIDTH, TODAY_BASELINE_VALUE, "--");
     view->value_wind = today_create_fixed_label(
         view, view->container, &today_value_21, palette->text,

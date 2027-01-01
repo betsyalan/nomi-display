@@ -10,14 +10,15 @@
 | --- | --- | --- | --- |
 | `today_clock_98.c` | Noto Sans SC SemiBold | 98px | `0123456789:-` |
 | `today_seconds_26.c` | Noto Sans SC SemiBold | 26px | `0123456789:` |
-| `today_value_40.c` | Noto Sans SC SemiBold | 40px | `0123456789°CF.-`（底部当前温度） |
+| `today_value_40.c` | Noto Sans SC SemiBold | 40px | `0123456789°CF.-`（保留历史字体，当前视图不再引用） |
+| `today_value_34.c` | Noto Sans SC SemiBold | 34px | `0123456789°CF.-`（底部中心温度） |
 | `today_value_24.c` | Noto Sans SC SemiBold | 24px | `0123456789%.-`（底部湿度） |
 | `today_value_21.c` | Noto Sans SC SemiBold | 21px | `0123456789°CFkmhp/ .-`（底部风速） |
 | `today_small_22.c` | Noto Sans SC Regular | 22px | ASCII 0x20-0x7E + `today_glyphs.txt`（日期） |
 | `today_small_20.c` | Noto Sans SC Regular | 20px | ASCII 0x20-0x7E + `today_glyphs.txt` + `today_location_glyphs.txt`（中文农历/天气条件/位置名/高低温/状态/三栏标签） |
 | `today_small_16.c` | Noto Sans SC Regular | 16px | ASCII 0x20-0x7E + `today_glyphs.txt`（英文农历，保证安全圆内不截断） |
 
-以上字体均为 LVGL 9 字体 C 源，`8bpp`、不压缩（`--no-compress`）。字号已于 2026-12-31 按真机可读性与旧项目实现细节校准放大（Radial Arc 设计版本不变）：旧 `today_small_14`/`today_small_12`/`today_value_19`/`today_value_17`/`today_value_32`/`today_weather_28` 已删除，改为上表的 22/20/16/40/24/21px 私有字体，全部按目标尺寸预生成、不使用运行时缩放，避免旧项目提到的“小号位图字体放大产生锯齿”。Noto 字体生成时不关闭 kerning，源字体有字距对的子集（`today_value_40`/`today_value_21`/`today_small_22`/`today_small_20`/`today_small_16`）输出字距表；纯数字/符号子集（`today_clock_98`/`today_seconds_26`/`today_value_24`）在 Noto Sans SC 中没有字距对，LVGL 输出 `.kern_dsc = NULL` 是正确结果。
+以上字体均为 LVGL 9 字体 C 源，`8bpp`、不压缩（`--no-compress`）。字号已于 2026-12-31 按真机可读性与旧项目实现细节校准放大（Radial Arc 设计版本不变）：旧 `today_small_14`/`today_small_12`/`today_value_19`/`today_value_17`/`today_value_32`/`today_weather_28` 已删除，改为上表的 22/20/16/40/24/21px 私有字体，全部按目标尺寸预生成、不使用运行时缩放，避免旧项目提到的“小号位图字体放大产生锯齿”。2027-01-01 新增 34px 私有温度字体 `today_value_34`，使 `-100°C` 等极端温度在 r=190 安全圆内完整显示；`today_value_40` 保留为历史生成物，当前视图不再引用。Noto 字体生成时不关闭 kerning，源字体有字距对的子集（`today_value_40`/`today_value_34`/`today_value_21`/`today_small_22`/`today_small_20`/`today_small_16`）输出字距表；纯数字/符号子集（`today_clock_98`/`today_seconds_26`/`today_value_24`）在 Noto Sans SC 中没有字距对，LVGL 输出 `.kern_dsc = NULL` 是正确结果。
 
 ## 来源与许可证
 

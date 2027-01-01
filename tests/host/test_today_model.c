@@ -79,6 +79,15 @@ static today_inputs_t make_input(void)
     return in;
 }
 
+static int column_labels_are(const today_view_model_t *out,
+                             const char *humidity_label,
+                             const char *wind_label)
+{
+    TEST_ASSERT(strcmp(out->humidity_label, humidity_label) == 0);
+    TEST_ASSERT(strcmp(out->wind_label, wind_label) == 0);
+    return 0;
+}
+
 static int test_time_date_progress(void)
 {
     today_inputs_t in = make_input();
@@ -93,6 +102,7 @@ static int test_time_date_progress(void)
                 && out.show_lunar && out.show_weather);
     TEST_ASSERT(out.icon == TODAY_ICON_PLACEHOLDER);
     TEST_ASSERT(strcmp(out.condition_line, "天气未配置") == 0);
+    TEST_ASSERT(column_labels_are(&out, "湿度 %", "风速 km/h") == 0);
 
     in.language = TODAY_LANG_EN_US;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
@@ -158,8 +168,9 @@ static int test_weather_normal_and_units(void)
     TEST_ASSERT(strcmp(out.condition_line, "多云 · 上海") == 0);
     TEST_ASSERT(strcmp(out.temperature, "9°C") == 0);
     TEST_ASSERT(strcmp(out.range, "高 16° · 低 9°") == 0);
-    TEST_ASSERT(strcmp(out.humidity, "62%") == 0);
-    TEST_ASSERT(strcmp(out.wind, "9 km/h") == 0);
+    TEST_ASSERT(strcmp(out.humidity, "62") == 0);
+    TEST_ASSERT(strcmp(out.wind, "9") == 0);
+    TEST_ASSERT(column_labels_are(&out, "湿度 %", "风速 km/h") == 0);
     TEST_ASSERT(strcmp(out.status, "") == 0);
 
     (void)snprintf(in.weather.location_name, sizeof in.weather.location_name,
@@ -188,19 +199,22 @@ static int test_weather_normal_and_units(void)
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
     TEST_ASSERT(strcmp(out.temperature, "49°F") == 0);
     TEST_ASSERT(strcmp(out.range, "高 61° · 低 48°") == 0);
-    TEST_ASSERT(strcmp(out.wind, "6 mph") == 0);
+    TEST_ASSERT(strcmp(out.wind, "6") == 0);
+    TEST_ASSERT(column_labels_are(&out, "湿度 %", "风速 mph") == 0);
 
     in.weather.has_humidity = true;
     in.weather.humidity_pct = 0;
     in.weather.has_wind_speed = true;
     in.weather.wind_speed_kmh = 0.0f;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
-    TEST_ASSERT(strcmp(out.humidity, "0%") == 0);
-    TEST_ASSERT(strcmp(out.wind, "0 mph") == 0);
+    TEST_ASSERT(strcmp(out.humidity, "0") == 0);
+    TEST_ASSERT(strcmp(out.wind, "0") == 0);
+    TEST_ASSERT(column_labels_are(&out, "湿度 %", "风速 mph") == 0);
     in.units = TODAY_UNITS_METRIC;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
-    TEST_ASSERT(strcmp(out.humidity, "0%") == 0);
-    TEST_ASSERT(strcmp(out.wind, "0 km/h") == 0);
+    TEST_ASSERT(strcmp(out.humidity, "0") == 0);
+    TEST_ASSERT(strcmp(out.wind, "0") == 0);
+    TEST_ASSERT(column_labels_are(&out, "湿度 %", "风速 km/h") == 0);
 
     in.weather = make_weather();
     in.language = TODAY_LANG_EN_US;
@@ -208,8 +222,9 @@ static int test_weather_normal_and_units(void)
     TEST_ASSERT(strcmp(out.condition_line, "Partly cloudy · 上海") == 0);
     TEST_ASSERT(strcmp(out.temperature, "9°C") == 0);
     TEST_ASSERT(strcmp(out.range, "H 16° · L 9°") == 0);
-    TEST_ASSERT(strcmp(out.humidity, "62%") == 0);
-    TEST_ASSERT(strcmp(out.wind, "9 km/h") == 0);
+    TEST_ASSERT(strcmp(out.humidity, "62") == 0);
+    TEST_ASSERT(strcmp(out.wind, "9") == 0);
+    TEST_ASSERT(column_labels_are(&out, "Humidity %", "Wind km/h") == 0);
 
     in.weather = make_weather();
     in.language = TODAY_LANG_ZH_CN;
@@ -234,6 +249,61 @@ static int test_weather_normal_and_units(void)
     TEST_ASSERT(strcmp(out.range, "高 -- · 低 --") == 0);
     TEST_ASSERT(strcmp(out.humidity, "--") == 0);
     TEST_ASSERT(strcmp(out.wind, "--") == 0);
+    TEST_ASSERT(column_labels_are(&out, "湿度 %", "风速 km/h") == 0);
+    return 0;
+}
+
+static int test_column_labels_matrix(void)
+{
+    static const struct {
+        today_language_t language;
+        today_units_t units;
+        const char *humidity_label;
+        const char *wind_label;
+        const char *wind_value;
+    } cases[] = {
+        {TODAY_LANG_ZH_CN, TODAY_UNITS_METRIC, "湿度 %", "风速 km/h", "9"},
+        {TODAY_LANG_ZH_CN, TODAY_UNITS_IMPERIAL, "湿度 %", "风速 mph", "6"},
+        {TODAY_LANG_EN_US, TODAY_UNITS_METRIC, "Humidity %", "Wind km/h", "9"},
+        {TODAY_LANG_EN_US, TODAY_UNITS_IMPERIAL, "Humidity %", "Wind mph", "6"},
+    };
+    today_inputs_t in = make_input();
+    in.weather = make_weather();
+    today_view_model_t out;
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        in.language = cases[i].language;
+        in.units = cases[i].units;
+        TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+        TEST_ASSERT(column_labels_are(&out, cases[i].humidity_label,
+                                      cases[i].wind_label) == 0);
+        TEST_ASSERT(strcmp(out.humidity, "62") == 0);
+        TEST_ASSERT(strcmp(out.wind, cases[i].wind_value) == 0);
+    }
+
+    in.language = TODAY_LANG_EN_US;
+    in.units = TODAY_UNITS_IMPERIAL;
+    in.weather.available = false;
+    in.weather.last_error = CORE_WEATHER_ERROR_LOCATION_FAILED;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(column_labels_are(&out, "Humidity %", "Wind mph") == 0);
+    TEST_ASSERT(strcmp(out.humidity, "--") == 0);
+    TEST_ASSERT(strcmp(out.wind, "--") == 0);
+
+    in.weather_enabled = false;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(strcmp(out.humidity_label, "") == 0);
+    TEST_ASSERT(strcmp(out.wind_label, "") == 0);
+    TEST_ASSERT(strcmp(out.humidity, "") == 0);
+    TEST_ASSERT(strcmp(out.wind, "") == 0);
+
+    in.weather_enabled = true;
+    in.weather = make_weather();
+    in.language = (today_language_t)99;
+    in.units = (today_units_t)99;
+    TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
+    TEST_ASSERT(column_labels_are(&out, "湿度 %", "风速 km/h") == 0);
+    TEST_ASSERT(strcmp(out.humidity, "62") == 0);
+    TEST_ASSERT(strcmp(out.wind, "9") == 0);
     return 0;
 }
 
@@ -284,6 +354,7 @@ static int test_weather_states(void)
     TEST_ASSERT(strcmp(out.humidity, "--") == 0);
     TEST_ASSERT(strcmp(out.wind, "--") == 0);
     TEST_ASSERT(strcmp(out.status, "") == 0);
+    TEST_ASSERT(column_labels_are(&out, "湿度 %", "风速 km/h") == 0);
 
     in.weather.last_error = CORE_WEATHER_ERROR_LOCATION_FAILED;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
@@ -342,6 +413,7 @@ static int test_weather_states(void)
     TEST_ASSERT(strcmp(out.humidity, "--") == 0);
     TEST_ASSERT(strcmp(out.wind, "--") == 0);
     TEST_ASSERT(strcmp(out.status, "") == 0);
+    TEST_ASSERT(column_labels_are(&out, "Humidity %", "Wind km/h") == 0);
     in.weather.last_error = CORE_WEATHER_ERROR_WAITING_NETWORK;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
     TEST_ASSERT(strcmp(out.condition_line, "Waiting for network") == 0);
@@ -362,6 +434,7 @@ static int test_weather_states(void)
     in.weather.last_error = CORE_WEATHER_ERROR_PROVIDER;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
     TEST_ASSERT(strcmp(out.status, "离线 · 更新于 08:00") == 0);
+    TEST_ASSERT(column_labels_are(&out, "湿度 %", "风速 km/h") == 0);
 
     in.weather = make_weather();
     in.weather.last_error = CORE_WEATHER_ERROR_LOCATION_FAILED;
@@ -371,15 +444,17 @@ static int test_weather_states(void)
     TEST_ASSERT(strcmp(out.condition_line, "多云 · 上海") == 0);
     TEST_ASSERT(strcmp(out.temperature, "9°C") == 0);
     TEST_ASSERT(strcmp(out.range, "高 16° · 低 9°") == 0);
-    TEST_ASSERT(strcmp(out.humidity, "62%") == 0);
-    TEST_ASSERT(strcmp(out.wind, "9 km/h") == 0);
+    TEST_ASSERT(strcmp(out.humidity, "62") == 0);
+    TEST_ASSERT(strcmp(out.wind, "9") == 0);
+    TEST_ASSERT(column_labels_are(&out, "湿度 %", "风速 km/h") == 0);
     in.language = TODAY_LANG_EN_US;
     TEST_ASSERT(today_model_compute(&in, &out) == ESP_OK);
     TEST_ASSERT(strcmp(out.status, "Location unavailable") == 0);
     TEST_ASSERT(strcmp(out.condition_line, "Partly cloudy · 上海") == 0);
     TEST_ASSERT(strcmp(out.temperature, "9°C") == 0);
-    TEST_ASSERT(strcmp(out.humidity, "62%") == 0);
-    TEST_ASSERT(strcmp(out.wind, "9 km/h") == 0);
+    TEST_ASSERT(strcmp(out.humidity, "62") == 0);
+    TEST_ASSERT(strcmp(out.wind, "9") == 0);
+    TEST_ASSERT(column_labels_are(&out, "Humidity %", "Wind km/h") == 0);
     in.language = TODAY_LANG_ZH_CN;
     in.time_valid = false;
     in.local = (core_time_local_t){0};
@@ -418,6 +493,8 @@ static int test_weather_states(void)
     TEST_ASSERT(strcmp(out.range, "") == 0);
     TEST_ASSERT(strcmp(out.humidity, "") == 0);
     TEST_ASSERT(strcmp(out.wind, "") == 0);
+    TEST_ASSERT(strcmp(out.humidity_label, "") == 0);
+    TEST_ASSERT(strcmp(out.wind_label, "") == 0);
     TEST_ASSERT(strcmp(out.status, "") == 0);
     return 0;
 }
@@ -504,6 +581,7 @@ int main(void)
         {"test_lunar_formats_and_visibility",
          test_lunar_formats_and_visibility},
         {"test_weather_normal_and_units", test_weather_normal_and_units},
+        {"test_column_labels_matrix", test_column_labels_matrix},
         {"test_weather_conditions", test_weather_conditions},
         {"test_weather_states", test_weather_states},
         {"test_style_palette_and_fallbacks",

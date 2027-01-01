@@ -80,6 +80,8 @@ typedef struct {
     bool show_ticks;
     bool show_seconds;
     bool show_lunar;
+    char humidity_label[24];
+    char wind_label[24];
 } today_view_model_t;
 
 typedef struct {

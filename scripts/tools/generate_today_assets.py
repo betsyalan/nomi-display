@@ -37,6 +37,7 @@ SYMBOL_FONTS = (
     ("today_clock_98", "SemiBold", 98, "0123456789:-"),
     ("today_seconds_26", "SemiBold", 26, "0123456789:"),
     ("today_value_40", "SemiBold", 40, "0123456789\u00b0CF.-"),
+    ("today_value_34", "SemiBold", 34, "0123456789\u00b0CF.-"),
     ("today_value_24", "SemiBold", 24, "0123456789%.-"),
     ("today_value_21", "SemiBold", 21, "0123456789\u00b0CFkmhp/ .-"),
 )

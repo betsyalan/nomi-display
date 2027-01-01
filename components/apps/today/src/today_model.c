@@ -277,6 +277,17 @@ static void format_weather(today_inputs_t const *in, today_view_model_t *out)
     if (!in->weather_enabled) {
         return;
     }
+    const char *humidity_label = "湿度 %";
+    const char *wind_label = NULL;
+    if (language == TODAY_LANG_EN_US) {
+        humidity_label = "Humidity %";
+        wind_label = units == TODAY_UNITS_IMPERIAL ? "Wind mph" : "Wind km/h";
+    } else {
+        wind_label = units == TODAY_UNITS_IMPERIAL ? "风速 mph" : "风速 km/h";
+    }
+    (void)snprintf(out->humidity_label, sizeof out->humidity_label, "%s",
+                   humidity_label);
+    (void)snprintf(out->wind_label, sizeof out->wind_label, "%s", wind_label);
     out->icon = TODAY_ICON_PLACEHOLDER;
     if (!in->weather.available) {
         (void)snprintf(out->condition_line, sizeof out->condition_line, "%s",
@@ -335,7 +346,7 @@ static void format_weather(today_inputs_t const *in, today_view_model_t *out)
                    language == TODAY_LANG_EN_US ? "L" : "低", min_text);
 
     if (in->weather.has_humidity && in->weather.humidity_pct <= 100) {
-        (void)snprintf(out->humidity, sizeof out->humidity, "%u%%",
+        (void)snprintf(out->humidity, sizeof out->humidity, "%u",
                        (unsigned)in->weather.humidity_pct);
     } else {
         (void)snprintf(out->humidity, sizeof out->humidity, "%s", "--");
@@ -346,9 +357,8 @@ static void format_weather(today_inputs_t const *in, today_view_model_t *out)
         if (units == TODAY_UNITS_IMPERIAL) {
             value *= 0.621371;
         }
-        (void)snprintf(out->wind, sizeof out->wind, "%ld %s",
-                       round_number(value),
-                       units == TODAY_UNITS_IMPERIAL ? "mph" : "km/h");
+        (void)snprintf(out->wind, sizeof out->wind, "%ld",
+                       round_number(value));
     } else {
         (void)snprintf(out->wind, sizeof out->wind, "%s", "--");
     }
