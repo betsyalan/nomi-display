@@ -19,7 +19,7 @@
 | 底部安全圆修复 | 内容安全圆仍为 **r=190**（圆心 233,233）；新增 Today 私有字体 `today_value_34`（SemiBold 34px，仅 `0123456789°CF.-` 子集，由 Noto Sans SC 源 TTF 经生成器生成，源 TTF 不提交）用于中心温度；不改共享 UI Kit、不改 Today 配置 schema；字体数 8→9。 |
 | 单位归属 | 湿度/风速单位移入**底部标签**：中文 `湿度 %` / `风速 km/h`（英制 `风速 mph`）；英文 `Humidity %` / `Wind km/h`（英制 `Wind mph`）。底部数值只显示数字（`86`、`16`）或 `--`；温度仍为 `20°C`/`20°F`/`--`。单位/语言变化由模型输出标签并在 1 Hz 更新/配置回调中即时生效，无需重启。 |
 | 分隔线 | **保留**底部三栏的两根竖分隔线，移至 `x=178/288`、`y=300–359`（高 60px，仍为 1px、`0x8798A6`、50% 不透明度）；文本/标签框不得跨越或贴住分隔线。对象数保持 **42**。 |
-| 新底部几何 | 列中心 `x=121/233/346`；标签基线 `y=317`、宽度 `111/100/104`；数值基线 `y=354`、宽度 `48/107/46`（湿度/温度/风速；温度框位于 x=180..287，与 x=178/288 分隔线各留 1px 空隙且容纳 34px `-100°C` 文本宽 107px）；标签字体 `today_small_20`，数值字体 `today_value_24/34/21`。日期宽度 `190→180`（文字宽最大约 141.7px，四角更远离安全圆边缘）；中文农历宽度 `280→260`（文字宽最大约 249px，原 280 四角约 r≈196 超出安全圆）；英文农历保持 264。下半区整体上移 20px：`condition=232`、`range=272`、`status=296`、`labels=318`、`values=354`；日期/农历/时钟/环/刻度锚点不变。 |
+| 新底部几何 | 列中心 `x=121/233/346`；标签基线 `y=317`、宽度 `111/100/104`；数值基线 `y=354`、宽度 `48/107/46`（湿度/温度/风速；温度框位于 x=180..287，与 x=178/288 分隔线各留 1px 空隙且容纳 34px `-100°C` 文本宽 107px）；标签字体 `today_small_20`，数值字体 `today_value_24/34/21`。日期宽度 `190→180`（文字宽最大约 141.7px，四角更远离安全圆边缘）；中文农历宽度保持 280，基线 `114→123`（含“农历”前缀的常见完整文案约 270px，原框四角约 r≈196 超出安全圆；下移后四角 r≈189.7 且常见文案完整显示；长闰月约 290px 按既有单行省略规则省略）；英文农历保持 264、随农历基线；时钟基线 `198→204`（为农历下移让位；与秒组最大 r≈184）；天气图标下移 1px（顶部 205，不碰时钟框底 204）；日期/环/刻度锚点不变；下半区 `condition=232`、`range=272`、`status=296`、`labels=317`、`values=354`。 |
 | 几何回归 | 新增私有 `components/apps/today/private_include/today_layout.h`（视图与测试共享常量）；Python 测试解析生成字体 C（含新 `today_value_34`）的 adv_w/cmap/kerning/line_height/base_line，验证极端标签与数值宽度不触发省略、所有内容框角在 r=190 内、不超出 466×466、文本与标签框不跨越 x=178/288 分隔线、分隔线为 2 个对象（总对象数 42）；覆盖 zh/en × metric/imperial × 四样式 × 显隐 × 状态组合的几何不变量。新 Python 测试函数使 Python 计数 46→**47**；CTest 目标数保持 31。 |
 | 视觉验收 | 临时未提交固件用合成输入覆盖：四样式正常页、五种状态（正常/离线-过期/不可用/时间未同步/天气关闭）、秒/农历开关、中文/英文/英制、极端数值（`100` 湿度、`-100°C`/`100°C`/`100°F`、`500` 风速、长农历/长位置名）。临时 framebuffer dump 写 `/data` 临时文件后由 host `read_flash` 取回为 PNG（仅 `/tmp`，不提交）；给用户展示后记录确认结论。用户未确认则 `T-TODAY-08/15` 保持 `planned` 并记录待确认。 |
 | 生命周期 | 主机 `test_app_shell_lifecycle` 增加重复 activate/deactivate 循环（含 launcher/system page 进入返回）与资源计数断言；`test_core_weather_service` 若缺重复订阅循环则补充。设备用临时自测在 UI 任务循环 `app_shell_show_launcher()`/`app_shell_activate("today")`（如 100 次），并临时注册一个会失败的测试 APP 验证回退启动器/清理；不提交临时代码。 |
@@ -29,6 +29,8 @@
 | 不做 | 不实现启动器/系统页面/控制面/管理中心（下一任务），不改 App Shell 产品逻辑，不改天气/定位业务，不改 Today 配置 schema，不改共享字体/图标资源，不引入运行时缩放，保留底部两根竖分隔线，不提交临时自测/诊断代码、日志、截图、凭据、真实位置或构建产物。 |
 
 > **执行期几何修订（2027-01-01，Ruling）**：按 LVGL 9 逐字形取整公式实测，`today_small_20` 的 `Humidity %` 宽 111px、`today_value_34` 的 `-100°C` 宽 107px；因此采用 `BASELINE_LABEL=317`、`COL_LEFT=121`、`LABEL_WIDTH_LEFT=111`、`TEMPERATURE_WIDTH=107`（左侧标签框 x=66..177、温度框 x=180..287，均与 x=178/288 分隔线保留 1px 空隙，四角仍在 r=190 内）。其余确认的几何/字体决策不变。
+
+> **执行期几何修订 R2（2027-01-01，Ruling）**：按生成字体实测，中文农历完整文案含 `农历` 前缀后常见宽度为 270px（如 `农历丙午年冬月初十 · 壬辰日`），长闰月为 290px；若按初版把农历宽缩到 260px 会截断常见农历行。为保留常见农历完整显示并满足 r=190，改为：农历宽 280、基线 123（框四角 r≈189.7），时钟基线 204（为农历让位，与秒组 r≈184），天气图标下移 1px 至顶部 205 以避免与时钟框重叠；长闰月仍按单行省略。该修订改变了初版“农历/时钟锚点不变”的表述，所有其他 R1 几何/字体决策保持不变。
 
 ## Global Constraints
 
@@ -92,8 +94,8 @@
   #define TODAY_LAYOUT_CENTER_Y 233
   #define TODAY_LAYOUT_SAFE_RADIUS 190
   #define TODAY_LAYOUT_BASELINE_DATE 88
-  #define TODAY_LAYOUT_BASELINE_LUNAR 114
-  #define TODAY_LAYOUT_BASELINE_CLOCK 198
+  #define TODAY_LAYOUT_BASELINE_LUNAR 123
+  #define TODAY_LAYOUT_BASELINE_CLOCK 204
   #define TODAY_LAYOUT_BASELINE_CONDITION 232
   #define TODAY_LAYOUT_BASELINE_RANGE 272
   #define TODAY_LAYOUT_BASELINE_STATUS 296
@@ -113,7 +115,7 @@
   #define TODAY_LAYOUT_SEPARATOR_Y 300
   #define TODAY_LAYOUT_SEPARATOR_HEIGHT 60
   #define TODAY_LAYOUT_DATE_WIDTH 180
-  #define TODAY_LAYOUT_LUNAR_WIDTH 260
+  #define TODAY_LAYOUT_LUNAR_WIDTH 280
   #define TODAY_LAYOUT_LUNAR_WIDTH_EN 264
   #define TODAY_LAYOUT_CONDITION_MAX_WIDTH 300
   #define TODAY_LAYOUT_RANGE_WIDTH 300
@@ -125,7 +127,7 @@
 - [ ] **Step 1: 写失败测试**
   - `tests/host/test_today_model.c`：更新现有湿度/风速期望（`62%`→`62`、`9 km/h`→`9`、`6 mph`→`6` 等），新增标签断言（zh/en × metric/imperial，`Humidity %`、`Wind mph` 等）；保留 0/缺失/`--`/关闭天气全部断言并补标签为空断言。
   - `scripts/tests/test_today_assets.py` 新增 `test_layout_safe_circle_and_extreme_text`：解析 `today_layout.h` 数值宏与生成字体 C（adv_w、cmap、kerning、line_height、base_line）计算文本宽度与框；断言：
-    1. 底部标签/数值宽度能容纳上述极端字符串（zh/en × metric/imperial）；温度框（宽 107，x=180..287）与左侧标签/数值框不跨 x=178/288 分隔线；日期宽 180、中文农历宽 260 的四角均在 r=190 内；
+    1. 底部标签/数值宽度能容纳上述极端字符串（zh/en × metric/imperial）；温度框（宽 107，x=180..287）与左侧标签/数值框不跨 x=178/288 分隔线；日期宽 180、中文农历宽 280（基线 123）与时钟基线 204 的四角均在 r=190 内，常见中文农历完整显示；
     2. 所有固定框（date/lunar/range/status/底部标签/数值/天气图标/条件行/时钟+秒）四角半径 ≤190、不超出 466×466；
     3. 对合法极端值文本（`100`、`500`、`-100°C`、`100°C`、`100°F` 等）不触发省略；长位置名/长农历/长状态允许省略但框仍安全；
     4. 保留 2 个分隔线对象（x=178/288、y=300–359），文本与标签框均不跨越/贴住分隔线；对象数 42 由设备日志验证。
@@ -194,7 +196,7 @@
 - Modify: 本计划（Tasks checkboxes、Execution Results、Review、合并/CI）
 
 **内容要求：**
-- UI设计 §2.1/§9：更新下半区/底部三栏几何（condition 232、range 272、status 296、labels 317、values 354；列中心 121/233/346；标签宽 111/100/104；数值宽 48/107/46；日期宽 180、中文农历宽 260；分竖线保留于 x=178/288、y=300–359）、新增 34px 温度字体（字体 8→9）、单位迁入标签、对象数保持 42；删除“极端文本超出 r=190 待调整”的当前态措辞并给出几何回归/截图矩阵证据。
+- UI设计 §2.1/§9：更新下半区/底部三栏几何（condition 232、range 272、status 296、labels 317、values 354；列中心 121/233/346；标签宽 111/100/104；数值宽 48/107/46；日期宽 180、中文农历宽 280/基线 123、时钟基线 204；分竖线保留于 x=178/288、y=300–359）、新增 34px 温度字体（字体 8→9）、单位迁入标签、对象数保持 42；删除“极端文本超出 r=190 待调整”的当前态措辞并给出几何回归/截图矩阵证据。
 - 功能设计：T-FN-11/13/14 相关显示格式更新（数值无单位、标签带单位；占位 `--`；0 合法值；英制 mph）；实现/验证状态更新。
 - 验收与测试 / today.csv / 07：按 Task 3 证据更新 T-TODAY-08/11/12/13/15 状态与 notes；未通过的保持 `planned`/部分并列出缺口；明确 T-TODAY-09/10 依赖下一任务；记录最终固件哈希/资源/对象数/日志路径（日志不提交）。
 - 资源/对象数当前态保持 42（字体 8→9，记录新字体资源/PSRAM 影响；旧值标为历史记录）。

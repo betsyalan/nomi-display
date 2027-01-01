@@ -609,7 +609,8 @@ static void today_layout_weather_row(today_view_t *view,
                                                TODAY_BASELINE_CONDITION);
     int32_t icon_top = condition_top
                        + (today_small_20.line_height
-                          - TODAY_WEATHER_ICON_SIZE) / 2;
+                          - TODAY_WEATHER_ICON_SIZE) / 2
+                       + 1;
     lv_obj_set_pos(view->weather_icon, start_x, icon_top);
     lv_obj_set_pos(view->condition, start_x + icon_width + TODAY_ICON_GAP,
                    condition_top);

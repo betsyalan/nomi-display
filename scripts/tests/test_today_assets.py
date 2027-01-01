@@ -299,8 +299,8 @@ class TodayAssetTests(unittest.TestCase):
             "TODAY_LAYOUT_CENTER_Y": 233,
             "TODAY_LAYOUT_SAFE_RADIUS": 190,
             "TODAY_LAYOUT_BASELINE_DATE": 88,
-            "TODAY_LAYOUT_BASELINE_LUNAR": 114,
-            "TODAY_LAYOUT_BASELINE_CLOCK": 198,
+            "TODAY_LAYOUT_BASELINE_LUNAR": 123,
+            "TODAY_LAYOUT_BASELINE_CLOCK": 204,
             "TODAY_LAYOUT_BASELINE_CONDITION": 232,
             "TODAY_LAYOUT_BASELINE_RANGE": 272,
             "TODAY_LAYOUT_BASELINE_STATUS": 296,
@@ -320,7 +320,7 @@ class TodayAssetTests(unittest.TestCase):
             "TODAY_LAYOUT_SEPARATOR_Y": 300,
             "TODAY_LAYOUT_SEPARATOR_HEIGHT": 60,
             "TODAY_LAYOUT_DATE_WIDTH": 180,
-            "TODAY_LAYOUT_LUNAR_WIDTH": 260,
+            "TODAY_LAYOUT_LUNAR_WIDTH": 280,
             "TODAY_LAYOUT_LUNAR_WIDTH_EN": 264,
             "TODAY_LAYOUT_CONDITION_MAX_WIDTH": 300,
             "TODAY_LAYOUT_RANGE_WIDTH": 300,
@@ -456,7 +456,7 @@ class TodayAssetTests(unittest.TestCase):
         condition_top = (layout["TODAY_LAYOUT_BASELINE_CONDITION"]
                          - (small20.line_height - small20.base_line))
         icon_top = (condition_top
-                    + (small20.line_height - icon_size) // 2)
+                    + (small20.line_height - icon_size) // 2 + 1)
         icon_frame = (condition_start, icon_top,
                       condition_start + icon_size, icon_top + icon_size)
         condition_frame = (
@@ -529,9 +529,13 @@ class TodayAssetTests(unittest.TestCase):
         self.assertLessEqual(
             small22.text_width("Wed, Dec 30"),
             layout["TODAY_LAYOUT_DATE_WIDTH"])
-        self.assertLessEqual(
-            small20.text_width("丙午年闰冬月廿十 · 壬辰日"),
-            layout["TODAY_LAYOUT_LUNAR_WIDTH"])
+        for lunar_text in ("农历丙午年正月初一 · 壬辰日",
+                           "农历丙午年冬月初十 · 壬辰日",
+                           "农历丙午年腊月三十 · 壬辰日"):
+            self.assertLessEqual(
+                small20.text_width(lunar_text),
+                layout["TODAY_LAYOUT_LUNAR_WIDTH"],
+                f"{lunar_text!r} should remain fully visible")
         self.assertLessEqual(
             small20.text_width("高 100° · 低 -100°"),
             layout["TODAY_LAYOUT_RANGE_WIDTH"])
