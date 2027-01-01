@@ -129,6 +129,8 @@ esp_err_t core_ui_scope_post(core_ui_scope_t *scope, core_ui_cb_t cb, void *arg)
 
 **实现状态（Today，2026-12-31）**：Today 仅通过 `app_sdk` 与公开 Core 头使用 `core_ui`（`app_ctx_root`/LVGL 自身视图）、`core_time`、`core_config`、`core_weather` 和 `nomi/weather.h` 的 `has_humidity`/`has_wind_speed`（见 §6.1）；不读天气缓存文件、不写配置/自有状态、不直接调用 `core_net`。`core_ui` 目标显示在 Today 真机校准中发现并修复 **CO5300 QSPI RGB565 线上字节序**问题：`ui_display_esp.c` 的 `display_flush_cb` 原先按本机 little-endian 复制像素，导致抗锯齿灰边出现彩色杂点/假性锯齿；现复制到 DMA tile 时逐像素 `__builtin_bswap16` 按大端 wire order 发送（提交 `a293765`），修复后文字/图标边缘光滑（用户确认）。该修复只属于显示适配层，不含 Today 业务分支。Today 的 `weather_units` 展示层换算（°C/°F、km/h/mph）不回写 Core 快照/缓存；Core 仍统一 SI。
 
+**设计确认（2027-01-01，待实现）**：`core_ui` 将增加仅供 Shell 使用的显示亮度、显示开关与触摸活动时间接口（具体签名由实施计划冻结），触摸 I²C 改由 `core_board` 提供共享 master bus；Shell 启动器/系统页面使用共享主题/字体/UI Kit，新增中文字形需扩充并重新生成共享字体。详见 [12](12-启动器与系统页面与本地控制设计.md) SHELL-04/05/06/08。
+
 ### 2.2 共享 UI Kit（v1 范围）
 
 提供可复用的 C/LVGL 封装，至少覆盖：文本/标签样式、按钮（触摸与按键焦点）、列表/滚动容器、卡片/面板、进度环、图标/状态占位、加载/错误/空状态。控件必须：
@@ -350,6 +352,8 @@ esp_err_t core_config_validate_value(const core_config_setting_t *settings,
 | `weather_refresh_minutes` | int | `30` | 10..180 | 自动刷新周期（分钟） |
 
 位置配置必须由经纬度成对设置；仅有一个或坐标范围非法时，控制面校验失败。`weather_location_mode`（schema 2 新增）默认 `auto_ip`：`auto_ip` 下手动经纬度仍优先，未设置手动坐标时使用 §6.2 的公网 IP 自动定位；`manual` 下只使用手动坐标，缺少坐标时天气服务状态为 `LOCATION_UNSET`。任何模式都不得猜测默认城市。schema 1 核心配置加载时缺失字段取默认 `auto_ip`，已有有效手动坐标继续优先；下一次成功 patch 写入 schema 2，schema 1 的 patch 返回 `ESP_ERR_NOMI_SCHEMA_VERSION`。
+
+**设计确认（2027-01-01，待实现；核心 schema v3）**：新增 `display_brightness`（enum：`20`/`40`/`60`/`80`/`100`，默认 `100`，亮度百分比）与 `screen_off_timeout`（enum：`off`/`60`/`120`/`300`，默认 `off`，自动熄屏秒数）。既有 `language` 等字段不变；v2 数据加载时缺失的新字段取默认，下一次成功 patch 写入 schema v3。详见 [12](12-启动器与系统页面与本地控制设计.md) SHELL-05/07 与 [05](05-数据与存储格式规范.md) §4.2。
 
 ### 5.3 读取 API
 
@@ -814,3 +818,9 @@ esp_err_t core_control_start_lan(void); /* 在 IP ready 后调用/由 core_contr
 | FR-STANDALONE-04/05/06/07/08/09/10 | API-12/13/14/16/26/27/28/29/30 |
 | FR-STANDALONE-18/21 | API-26/28、01 ARC-07 |
 | NFR-03/04/06/08/10/11 | API-01/02/07/20/23/25/35 |
+| FR-STANDALONE-15、FR-APP-05/06（Shell 首期部分） | API-38/39、[12](12-启动器与系统页面与本地控制设计.md) SHELL-01/03/05/06/08（设计确认，待实现） |
+
+## 12. `core_board` 与 `core_power`（设计确认，待实现）
+
+- **API-38** `core_board` 是板载 GPIO14/15、400 kHz I²C master bus 的唯一所有者，向 `core_ui`（CST9217 触摸）与 `core_power`（AXP2101）提供同一共享总线/设备句柄；不得创建第二个占用同一引脚的 I²C master。它只承载板级总线资源，不包含 APP/Shell 业务；host 测试不编译目标 I²C 实现。详见 [12](12-启动器与系统页面与本地控制设计.md) SHELL-08、[ADR-0005](adr/0005-系统页面与本地显示电源控制.md)。
+- **API-39** `core_power` 提供系统重启/关机适配（目标端使用 AXP2101 最小软件关机，不改充电/电源轨/ADC；失败必须返回错误且不得显示成功）。AXP 初始化失败为非致命；系统重启不依赖 PMIC 初始化成功。`core_power` 不由 `app_sdk` 转出，APP 不得直接调用 Shell 电源兜底。精确函数签名/错误码由实施计划冻结；host 使用可注入后端测试失败路径。详见 12 SHELL-05/08/09。

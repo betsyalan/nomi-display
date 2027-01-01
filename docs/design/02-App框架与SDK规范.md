@@ -203,6 +203,8 @@ const app_descriptor_t *const g_app_registry[] = { &today_app, NULL };
 - **SDK-21** 禁用当前 APP 必须先让 Shell 回到启动器并完成 `deactivate`，再持久化禁用；重新启用不自动切回该 APP。排序改变不干扰当前激活的 APP。
 - **SDK-22** 当前 APP 在激活成功后持久化；激活失败/APP 不存在/被禁用/被新固件移除时，启动恢复回启动器并清除当前记录。系统页面/启动器的临时打开不清空“最后成功 APP”记录（ADR-0004）。
 - **SDK-23** `app.set_current` 等控制面方法不直接操作 LVGL；由 Shell 在 UI 任务执行切换并在完成后回报（见 04）。设备本地启动器与中心请求使用同一生命周期入口。
+- **SDK-31（设计确认，2027-01-01，待实现）** Shell 前台包含 APP、启动器、系统页面三种状态；启动器与系统页面（控制中心/设置/电源等）不属于 App Registry，不得在 Shell 中出现具体 APP 特判。进入启动器/系统页面先记录 RAM 内返回目标并停用当前 APP、销毁其作用域；返回目标激活失败/被禁用统一回启动器。无有效 `current_app` 时启动显示启动器（不再自动激活首个可见 APP）。详见 [12](12-启动器与系统页面与本地控制设计.md) SHELL-01/03 与 [ADR-0005](adr/0005-系统页面与本地显示电源控制.md)。
+- **SDK-32（设计确认，2027-01-01，待实现）** 左/右边缘 Shell 手势与系统页面 UI 由 Shell 独占，APP 不得替换/拦截；APP 交互控件不得占用 Shell 预留边缘输入层或系统页面对象。Shell 页面的亮度/熄屏/语言/APP 启停排序/重启关机操作均经核心/Shell 接口在 UI 任务执行，不访问 APP 私有对象。详见 12 SHELL-02/05/08。
 
 ## 7. 线程、内存与所有权
 
@@ -321,6 +323,11 @@ const app_descriptor_t today_app = {
 - **私有资源与 Core 依赖（2027-01-01 收口）**：9 个 Today 私有 Noto Sans SC 8bpp/不压缩/预生成字体（无运行时缩放；新增 `today_value_34` 34px 温度字体，`today_value_40` 保留历史生成物但当前视图不引用；`today_small_20` 额外覆盖 418 个常用中国省市/行政区划位置名字形）与 14 种 44px 矢量天气图标（13 条件含 `UNKNOWN` + 占位），不修改 `core_ui` 共享字体/主题；运行时位置名仅在其全部字符可渲染时显示，否则省略以避免缺字方框；使用 `core_weather_snapshot_t` 新增的 `has_humidity`/`has_wind_speed` 区分缺失与合法 0。单位迁入底部标签（湿度 %/风速 km/h|mph 等）、湿度/风速数值只留数字，保留两根竖分隔线（对象仍 42）；日期/农历/时钟/下半区/三栏几何位于 r=190 安全圆内，常见中文农历完整、长闰月/长位置/长状态单行省略。`core_ui` 目标显示修复 CO5300 RGB565 字节序（flush 逐像素 `bswap16`），不引入 Today 专属分支。详见 01 §3.7、03 §2.1/§6.2。
 - **验证与限制（2027-01-01 收口）**：主机 CTest **31/31**（`test_today_model` 8 函数含标签矩阵、重复生命周期/订阅循环）、ASan/UBSan **31/31**、Python **47**（`test_today_assets` 新增 9 字体与 `today_layout.h` 安全圆/极端值/分隔线几何回归）；目标构建无 warning/error。设备 16 张视觉矩阵（四样式/状态/显隐/中英文/英制/极端值）objects=42 并经用户确认，100 次 Today 激活/停用 + 10 次失败 APP 回退通过（ui_stack_hwm 1080–1152、无 panic）；清 WiFi 凭据离线重启后 Today 用 RTC 时间/农历与缓存显示 `离线 · 更新于 12:18`，恢复凭据后 SNTP/天气恢复；30 分钟长跑与最终干净固件统计见计划 Execution Results 与 07 §4。启动器/系统页面 UI、控制面/管理中心、多 APP 切换、动作线程、`core_log`、完整离线与 CPU/功耗未完成；`T-TODAY-08/12/15` 已 implemented，`T-TODAY-09/10/11/13` 保持 planned/部分，`T-INT-UI-01`/`T-INT-APPSWITCH-01` 等仍非完整通过，逐项状态见 `docs/design/traceability/today.csv`。
 
+### 9.9 Shell 首期设计确认状态（2027-01-01，待实现）
+
+- [12-启动器与系统页面与本地控制设计](12-启动器与系统页面与本地控制设计.md) v1.0 与 [ADR-0005](adr/0005-系统页面与本地显示电源控制.md) 已获用户确认（方案 B + 左右边缘手势）。
+- 当前 `main` 的 `app_shell` 仍只有 APP/LAUNCHER 前景语义，`show_system_page()` 与启动器共用 launcher 语义，无独立系统页面 UI/手势/返回目标；目标入口仍保留无 current 时自动激活首个可见 APP 的临时 bring-up。**SDK-31/32 尚未实现，需按另行确认的实施计划落地并验证。**
+
 ## 10. 需求追溯
 
 | 需求 | 本规格条款 |
@@ -330,4 +337,5 @@ const app_descriptor_t today_app = {
 | FR-APP-07/08/09/10/11 | SDK-07/20/24/26、01 ARC-09/10 |
 | FR-APP-12/13/16/17 | SDK-10/12/13/14/24、01 ARC-11/12 |
 | FR-CFG-01..08 | SDK-04/11/12/14/15/16/17、03 §5 |
+| FR-APP-05/06、FR-STANDALONE-15（Shell 首期部分） | [12](12-启动器与系统页面与本地控制设计.md) SHELL-01/02/03/05/08、ADR-0005、SDK-31/32（设计确认，待实现） |
 | NFR-02/03/04 | SDK-29、ARC-01/02/32/34 |

@@ -1,7 +1,7 @@
 # 11 共享 UI Kit 规范（v1）
 
 > 状态：v1.1（Nocturne 主题/字体/控件视觉精修，随 3e 落地，2026-12-31；v1.0 为 3d 初版）
-> 相关：[01-系统架构与线程模型](01-系统架构与线程模型.md) ARC-01/11/12/29、[02-App框架与SDK规范](02-App框架与SDK规范.md) §2/§7、[03-Core服务接口规范](03-Core服务接口规范.md) §2.1/§2.2、[07-测试与验收规范](07-测试与验收规范.md) §3/§4、[Today UI 设计](../apps/today/UI设计.md) §2-§4
+> 相关：[01-系统架构与线程模型](01-系统架构与线程模型.md) ARC-01/11/12/29、[02-App框架与SDK规范](02-App框架与SDK规范.md) §2/§7、[03-Core服务接口规范](03-Core服务接口规范.md) §2.1/§2.2、[07-测试与验收规范](07-测试与验收规范.md) §3/§4、[Today UI 设计](../apps/today/UI设计.md) §2-§4、[12-启动器与系统页面与本地控制设计](12-启动器与系统页面与本地控制设计.md)
 
 ## 1. 范围与边界
 
@@ -102,3 +102,6 @@ void nomi_status_set_text(lv_obj_t *status, const char *text);
 - 3d 实测（ESP32-S3，固件 `4993e51`，历史）：镜像 `0xc1520`（余量 0x53eae0/87%），DIRAM 206405/341760（60.39%）；5 个 4bpp 字体对象约 158KB rodata；`stack_hwm=1300`、`heap_free=7383432`、`psram_free=7205692`（较 3c 少约 96KB，字体/rodata 经 `SPIRAM_RODATA` 映射）、`tap count=1..4`；重启恢复。原始日志仅本机 `/tmp`。
 - 3e 实测（ESP32-S3；初始验证固件 `326545b`，评审修复后最终固件 `075b1ce`）：镜像 **992352 字节 / 0xf2460**（factory 余量 `0x50dba0`/84.23%），DIRAM 206405/341760（60.39%）；5 个 8bpp/kerning 字体对象合计 **357533 字节**（body 39493、caption 31977、h1 173172、label 40759、title 72132）；`ui stats`：`stack_hwm=1300`、`heap_free=7183592`、`psram_free=7005852`（较 3d 少 199840 字节，因 8bpp 字体经 `SPIRAM_RODATA` 映射）、`flushes` 2→6、`tap count=1`（`326545b`）；初始重启恢复 `restored current=smoke`、`greeting already applied`、无 panic/WDT/错误；最终 `075b1ce` 仅修正 gallery card `pad_all` 1px，重新刷写后 `/tmp/nomi-3e-device-3.log`/`-4.log` 确认启动/重启恢复、资源相同，触摸路径未改；未擦除 NVS/data。原始日志仅本机 `/tmp`。
 - 未实现/后续：运行时主题切换与共享四风格（Today 已以私有资源实现四风格/98px/26px 等专用字体/天气图标，见 `docs/apps/today/`）、启动器/系统页面 UI、多 APP 切换、按键 indev/手势系统、动画/滚动性能优化、动作/控制面、`core_log`、完整并发压力、2d-b 断电注入。Today 实现/部分真机验证状态见其设计目录与 07 §4；本规范不声称 Today 或 Step 3 全量完成。
+
+
+- **设计确认（2027-01-01，待实现）**：启动器/系统页面使用本规范的主题/字体/UI Kit 与安全圆；页面内容/控件见 [12](12-启动器与系统页面与本地控制设计.md) SHELL-04。Shell 页面的新增中文字符必须加入 `components/core_ui/fonts/ui_glyphs.txt` 并重新生成 5 个共享字体；字形覆盖由 `test_ui_font_glyphs.py` 强制。本期不新增共享图标集，不修改 Nocturne 色板。实现前需按 09 同步 11 的控件用法/资源记录与 07 验收。
