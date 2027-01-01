@@ -154,7 +154,7 @@ static int test_not_ready_configure_and_default_getters(void)
                                  .s = "en-US"};
     TEST_ASSERT(core_config_get_core_bool("weather_enabled", &b)
                 == ESP_ERR_NOMI_NOT_READY);
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &value, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &value, 1, &result)
                 == ESP_ERR_NOMI_NOT_READY);
     core_config_config_t bad = {0};
     TEST_ASSERT(core_config_configure(&bad) == ESP_ERR_NOMI_VALIDATION);
@@ -193,7 +193,7 @@ static int test_not_ready_configure_and_default_getters(void)
                 && generation == 0);
     size_t schema_count = 0;
     const core_config_setting_t *schema = core_config_core_schema(&schema_count);
-    TEST_ASSERT(schema != NULL && schema_count == 10);
+    TEST_ASSERT(schema != NULL && schema_count == 12);
     TEST_ASSERT(core_config_validate_settings(schema, schema_count, 32, false) == ESP_OK);
     return 0;
 }
@@ -204,7 +204,7 @@ static int test_configure_invalid_preserves_previous(void)
     core_config_value_t value = {.id = "language", .type = CORE_CFG_TYPE_ENUM,
                                  .s = "en-US"};
     core_config_patch_result_t result = {0};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &value, 1, &result) == ESP_OK);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &value, 1, &result) == ESP_OK);
     fake_nvs_init(&nvs);
     core_storage_nvs_backend_t broken = nvs.backend;
     broken.get_blob = NULL;
@@ -231,8 +231,8 @@ static int test_core_patch_persists_generation_and_notifies(void)
     core_config_value_t value = {.id = "language", .type = CORE_CFG_TYPE_ENUM,
                                  .s = "en-US"};
     core_config_patch_result_t result = {0};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &value, 1, &result) == ESP_OK);
-    TEST_ASSERT(result.generation == 1 && result.schema_version == 2);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &value, 1, &result) == ESP_OK);
+    TEST_ASSERT(result.generation == 1 && result.schema_version == CORE_CONFIG_CORE_SCHEMA_VERSION);
     char buf[16];
     size_t len = sizeof buf;
     TEST_ASSERT(core_config_get_core_enum("language", buf, &len) == ESP_OK);
@@ -252,7 +252,7 @@ static int test_core_patch_persists_generation_and_notifies(void)
     TEST_ASSERT(core_config_get_core_generation(&generation) == ESP_OK && generation == 1);
     core_config_value_t timezone = {.id = "timezone", .type = CORE_CFG_TYPE_ENUM,
                                     .s = "UTC"};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &timezone, 1, &result) == ESP_OK);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &timezone, 1, &result) == ESP_OK);
     TEST_ASSERT(record_a.count == 1 && record_b.count == 1);
     return 0;
 }
@@ -275,9 +275,9 @@ static int test_core_patch_rejects_invalid_values(void)
     };
     core_config_patch_result_t result = {0};
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
-        TEST_ASSERT(core_config_core_patch(2, false, 0, &bad[i], 1, &result)
+        TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &bad[i], 1, &result)
                     == ESP_ERR_NOMI_VALIDATION);
-        TEST_ASSERT(result.generation == 0 && result.schema_version == 2);
+        TEST_ASSERT(result.generation == 0 && result.schema_version == CORE_CONFIG_CORE_SCHEMA_VERSION);
         uint32_t generation = 1;
         TEST_ASSERT(core_config_get_core_generation(&generation) == ESP_OK
                     && generation == 0);
@@ -288,34 +288,34 @@ static int test_core_patch_rejects_invalid_values(void)
         {.id = "weather_enabled", .type = CORE_CFG_TYPE_BOOL, .b = false},
         {.id = "weather_enabled", .type = CORE_CFG_TYPE_BOOL, .b = true},
     };
-    TEST_ASSERT(core_config_core_patch(2, false, 0, duplicate, 2, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, duplicate, 2, &result)
                 == ESP_ERR_NOMI_VALIDATION);
     core_config_value_t good = {.id = "language", .type = CORE_CFG_TYPE_ENUM,
                                 .s = "en-US"};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, NULL, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, NULL, 1, &result)
                 == ESP_ERR_NOMI_VALIDATION);
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &good, 1, NULL)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &good, 1, NULL)
                 == ESP_ERR_NOMI_VALIDATION);
-    TEST_ASSERT(core_config_core_patch(3, false, 0, &good, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION + 1u, false, 0, &good, 1, &result)
                 == ESP_ERR_NOMI_SCHEMA_VERSION);
-    TEST_ASSERT(result.generation == 0 && result.schema_version == 2);
-    TEST_ASSERT(core_config_core_patch(2, true, 1, &good, 1, &result)
+    TEST_ASSERT(result.generation == 0 && result.schema_version == CORE_CONFIG_CORE_SCHEMA_VERSION);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, true, 1, &good, 1, &result)
                 == ESP_ERR_NOMI_CONFLICT);
     TEST_ASSERT(result.generation == 0);
-    TEST_ASSERT(core_config_core_patch(2, false, 0, NULL, 0, &result) == ESP_OK);
-    TEST_ASSERT(result.generation == 0 && result.schema_version == 2);
-    TEST_ASSERT(core_config_core_patch(2, true, 1, NULL, 0, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, NULL, 0, &result) == ESP_OK);
+    TEST_ASSERT(result.generation == 0 && result.schema_version == CORE_CONFIG_CORE_SCHEMA_VERSION);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, true, 1, NULL, 0, &result)
                 == ESP_ERR_NOMI_CONFLICT);
-    TEST_ASSERT(core_config_core_patch(3, false, 0, NULL, 0, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION + 1u, false, 0, NULL, 0, &result)
                 == ESP_ERR_NOMI_SCHEMA_VERSION);
     TEST_ASSERT(fake_nvs_absent(&nvs, "nomi_cfg", "core"));
     TEST_ASSERT(record.count == 0);
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &good, 1, &result) == ESP_OK);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &good, 1, &result) == ESP_OK);
     TEST_ASSERT(result.generation == 1);
-    TEST_ASSERT(core_config_core_patch(2, true, 0, &good, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, true, 0, &good, 1, &result)
                 == ESP_ERR_NOMI_CONFLICT);
     TEST_ASSERT(result.generation == 1);
-    TEST_ASSERT(core_config_core_patch(2, true, 1, &good, 1, &result) == ESP_OK);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, true, 1, &good, 1, &result) == ESP_OK);
     TEST_ASSERT(result.generation == 2);
     return 0;
 }
@@ -329,7 +329,7 @@ static int test_core_patch_persistence_failures(void)
                                  .s = "en-US"};
     core_config_patch_result_t result = {0};
     nvs.fail_set = ESP_ERR_NOMI_STORAGE_FULL;
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &value, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &value, 1, &result)
                 == ESP_ERR_NOMI_STORAGE_FULL);
     nvs.fail_set = ESP_OK;
     char buf[16];
@@ -340,7 +340,7 @@ static int test_core_patch_persistence_failures(void)
     TEST_ASSERT(core_config_get_core_generation(&generation) == ESP_OK && generation == 0);
     TEST_ASSERT(record.count == 0);
     nvs.fail_commit = ESP_ERR_NOMI_STORAGE_IO;
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &value, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &value, 1, &result)
                 == ESP_ERR_NOMI_STORAGE_IO);
     nvs.fail_commit = ESP_OK;
     len = sizeof buf;
@@ -348,7 +348,7 @@ static int test_core_patch_persistence_failures(void)
     TEST_ASSERT(strcmp(buf, "zh-CN") == 0);
     TEST_ASSERT(core_config_get_core_generation(&generation) == ESP_OK && generation == 0);
     TEST_ASSERT(record.count == 0);
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &value, 1, &result) == ESP_OK);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &value, 1, &result) == ESP_OK);
     TEST_ASSERT(result.generation == 1 && record.count == 1);
     return 0;
 }
@@ -361,16 +361,16 @@ static int test_core_pair_reset_and_incomplete_load(void)
     core_config_value_t longitude = {.id = "weather_longitude",
                                      .type = CORE_CFG_TYPE_NUMBER, .n = 121.5};
     core_config_patch_result_t result = {0};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &latitude, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &latitude, 1, &result)
                 == ESP_ERR_NOMI_VALIDATION);
     core_config_value_t pair[2] = {latitude, longitude};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, pair, 2, &result) == ESP_OK);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, pair, 2, &result) == ESP_OK);
     double n = 0.0;
     TEST_ASSERT(core_config_get_core_number("weather_latitude", &n) == ESP_OK && n == 31.2);
     core_config_value_t reset_lon = {.id = "weather_longitude",
                                      .type = CORE_CFG_TYPE_NUMBER,
                                      .reset_to_default = true};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &reset_lon, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &reset_lon, 1, &result)
                 == ESP_ERR_NOMI_VALIDATION);
     core_config_value_t reset_pair[2] = {
         {.id = "weather_latitude", .type = CORE_CFG_TYPE_NUMBER,
@@ -378,7 +378,7 @@ static int test_core_pair_reset_and_incomplete_load(void)
         {.id = "weather_longitude", .type = CORE_CFG_TYPE_NUMBER,
          .reset_to_default = true},
     };
-    TEST_ASSERT(core_config_core_patch(2, false, 0, reset_pair, 2, &result) == ESP_OK);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, reset_pair, 2, &result) == ESP_OK);
     TEST_ASSERT(core_config_get_core_number("weather_latitude", &n)
                 == ESP_ERR_NOMI_NOT_FOUND);
     TEST_ASSERT(core_config_get_core_number("weather_longitude", &n)
@@ -388,11 +388,11 @@ static int test_core_pair_reset_and_incomplete_load(void)
     TEST_ASSERT(strstr(blob, "weather_latitude") == NULL);
     core_config_value_t language = {.id = "language", .type = CORE_CFG_TYPE_ENUM,
                                     .s = "en-US"};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &language, 1, &result) == ESP_OK);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &language, 1, &result) == ESP_OK);
     core_config_value_t reset_language = {.id = "language",
                                           .type = CORE_CFG_TYPE_ENUM,
                                           .reset_to_default = true};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &reset_language, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &reset_language, 1, &result)
                 == ESP_OK);
     char buf[16];
     size_t len = sizeof buf;
@@ -407,7 +407,7 @@ static int test_core_pair_reset_and_incomplete_load(void)
                 == ESP_ERR_NOMI_NOT_FOUND);
     TEST_ASSERT(core_config_get_core_number("weather_longitude", &n)
                 == ESP_ERR_NOMI_NOT_FOUND);
-    TEST_ASSERT(core_config_core_patch(2, false, 0, pair, 2, &result) == ESP_OK);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, pair, 2, &result) == ESP_OK);
     TEST_ASSERT(result.generation == 3);
     return 0;
 }
@@ -421,7 +421,7 @@ static int test_core_load_read_only_corrupt_and_errors(void)
                                  .s = "en-US"};
     core_config_patch_result_t result = {0};
     const char *higher_schema =
-        "{\"format\":\"nomi.core-config\",\"format_version\":1,\"schema_version\":3,"
+        "{\"format\":\"nomi.core-config\",\"format_version\":1,\"schema_version\":4,"
         "\"generation\":7,\"values\":{\"language\":\"en-US\","
         "\"weather_refresh_minutes\":60}}";
     TEST_ASSERT(fixture_seed_and_configure(higher_schema) == 0);
@@ -431,9 +431,9 @@ static int test_core_load_read_only_corrupt_and_errors(void)
     TEST_ASSERT(core_config_get_core_int("weather_refresh_minutes", &i) == ESP_OK
                 && i == 60);
     TEST_ASSERT(core_config_get_core_generation(&generation) == ESP_OK && generation == 7);
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &value, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &value, 1, &result)
                 == ESP_ERR_NOMI_SCHEMA_VERSION);
-    TEST_ASSERT(result.generation == 7 && result.schema_version == 2);
+    TEST_ASSERT(result.generation == 7 && result.schema_version == CORE_CONFIG_CORE_SCHEMA_VERSION);
     TEST_ASSERT(fake_nvs_equal(&nvs, "nomi_cfg", "core", higher_schema,
                                strlen(higher_schema)));
 
@@ -444,7 +444,7 @@ static int test_core_load_read_only_corrupt_and_errors(void)
     len = sizeof buf;
     TEST_ASSERT(core_config_get_core_enum("language", buf, &len) == ESP_OK);
     TEST_ASSERT(strcmp(buf, "en-US") == 0);
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &value, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &value, 1, &result)
                 == ESP_ERR_NOMI_SCHEMA_VERSION);
     TEST_ASSERT(fake_nvs_equal(&nvs, "nomi_cfg", "core", higher_format,
                                strlen(higher_format)));
@@ -455,7 +455,7 @@ static int test_core_load_read_only_corrupt_and_errors(void)
     TEST_ASSERT(strcmp(buf, "zh-CN") == 0);
     generation = 1;
     TEST_ASSERT(core_config_get_core_generation(&generation) == ESP_OK && generation == 0);
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &value, 1, &result) == ESP_OK);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &value, 1, &result) == ESP_OK);
     TEST_ASSERT(result.generation == 1);
 
     const char *wrong_format =
@@ -515,7 +515,7 @@ static int test_core_getter_buffers_and_optional(void)
     core_config_value_t location = {.id = "weather_location_name",
                                     .type = CORE_CFG_TYPE_STRING, .s = "上海"};
     core_config_patch_result_t result = {0};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &location, 1, &result) == ESP_OK);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &location, 1, &result) == ESP_OK);
     len = sizeof buf;
     TEST_ASSERT(core_config_get_core_string("weather_location_name", buf, &len)
                 == ESP_OK);
@@ -523,7 +523,7 @@ static int test_core_getter_buffers_and_optional(void)
     core_config_value_t reset_location = {.id = "weather_location_name",
                                           .type = CORE_CFG_TYPE_STRING,
                                           .reset_to_default = true};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &reset_location, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &reset_location, 1, &result)
                 == ESP_OK);
     len = sizeof buf;
     TEST_ASSERT(core_config_get_core_string("weather_location_name", buf, &len)
@@ -540,9 +540,9 @@ static int test_core_generation_overflow(void)
     core_config_value_t value = {.id = "language", .type = CORE_CFG_TYPE_ENUM,
                                  .s = "en-US"};
     core_config_patch_result_t result = {0};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &value, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &value, 1, &result)
                 == ESP_ERR_NOMI_CONFLICT);
-    TEST_ASSERT(result.generation == UINT32_MAX && result.schema_version == 2);
+    TEST_ASSERT(result.generation == UINT32_MAX && result.schema_version == CORE_CONFIG_CORE_SCHEMA_VERSION);
     TEST_ASSERT(fake_nvs_equal(&nvs, "nomi_cfg", "core", max_generation,
                                strlen(max_generation)));
     return 0;
@@ -553,7 +553,7 @@ static int test_schema_v2_location_mode(void)
     TEST_ASSERT(fixture_reset() == 0);
     size_t schema_count = 0;
     const core_config_setting_t *schema = core_config_core_schema(&schema_count);
-    TEST_ASSERT(schema != NULL && schema_count == 10);
+    TEST_ASSERT(schema != NULL && schema_count == 12);
     const core_config_setting_t *mode = NULL;
     for (size_t i = 0; i < schema_count; ++i) {
         if (strcmp(schema[i].id, "weather_location_mode") == 0) {
@@ -579,22 +579,22 @@ static int test_schema_v2_location_mode(void)
     core_config_value_t manual = {.id = "weather_location_mode",
                                   .type = CORE_CFG_TYPE_ENUM, .s = "manual"};
     core_config_patch_result_t result = {0};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &manual, 1, &result) == ESP_OK);
-    TEST_ASSERT(result.generation == 1 && result.schema_version == 2);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &manual, 1, &result) == ESP_OK);
+    TEST_ASSERT(result.generation == 1 && result.schema_version == CORE_CONFIG_CORE_SCHEMA_VERSION);
     len = sizeof buf;
     TEST_ASSERT(core_config_get_core_enum("weather_location_mode", buf, &len) == ESP_OK
                 && strcmp(buf, "manual") == 0);
     char blob[TEST_BLOB_CAP];
     TEST_ASSERT(read_core_blob(blob, sizeof blob));
     TEST_ASSERT(strstr(blob, "\"format_version\":1") != NULL);
-    TEST_ASSERT(strstr(blob, "\"schema_version\":2") != NULL);
+    TEST_ASSERT(strstr(blob, "\"schema_version\":3") != NULL);
     TEST_ASSERT(strstr(blob, "\"weather_location_mode\":\"manual\"") != NULL);
 
     core_config_value_t auto_ip = {.id = "weather_location_mode",
                                    .type = CORE_CFG_TYPE_ENUM, .s = "auto_ip"};
     TEST_ASSERT(core_config_core_patch(1, false, 0, &auto_ip, 1, &result)
                 == ESP_ERR_NOMI_SCHEMA_VERSION);
-    TEST_ASSERT(result.generation == 1 && result.schema_version == 2);
+    TEST_ASSERT(result.generation == 1 && result.schema_version == CORE_CONFIG_CORE_SCHEMA_VERSION);
     len = sizeof buf;
     TEST_ASSERT(core_config_get_core_enum("weather_location_mode", buf, &len) == ESP_OK
                 && strcmp(buf, "manual") == 0);
@@ -617,13 +617,104 @@ static int test_schema_v2_location_mode(void)
                 && generation == 4);
     TEST_ASSERT(fake_nvs_equal(&nvs, "nomi_cfg", "core", old_schema,
                                strlen(old_schema)));
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &manual, 1, &result) == ESP_OK);
-    TEST_ASSERT(result.generation == 5 && result.schema_version == 2);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &manual, 1, &result) == ESP_OK);
+    TEST_ASSERT(result.generation == 5 && result.schema_version == CORE_CONFIG_CORE_SCHEMA_VERSION);
     TEST_ASSERT(read_core_blob(blob, sizeof blob));
-    TEST_ASSERT(strstr(blob, "\"schema_version\":2") != NULL);
+    TEST_ASSERT(strstr(blob, "\"schema_version\":3") != NULL);
     TEST_ASSERT(strstr(blob, "\"weather_location_mode\":\"manual\"") != NULL);
     TEST_ASSERT(strstr(blob, "\"weather_latitude\":31.2304") != NULL);
     TEST_ASSERT(strstr(blob, "\"weather_longitude\":121.4737") != NULL);
+    return 0;
+}
+
+
+static int test_core_schema_v3_shell_display_settings(void)
+{
+    TEST_ASSERT(fixture_reset() == 0);
+    char buf[16];
+    size_t len = sizeof buf;
+    TEST_ASSERT(core_config_get_core_enum("display_brightness", buf, &len) == ESP_OK);
+    TEST_ASSERT(strcmp(buf, "percent_100") == 0);
+    len = sizeof buf;
+    TEST_ASSERT(core_config_get_core_enum("screen_off_timeout", buf, &len) == ESP_OK);
+    TEST_ASSERT(strcmp(buf, "off") == 0);
+
+    core_config_value_t values[] = {
+        {.id = "display_brightness", .type = CORE_CFG_TYPE_ENUM, .s = "percent_40"},
+        {.id = "screen_off_timeout", .type = CORE_CFG_TYPE_ENUM, .s = "seconds_300"},
+    };
+    core_config_patch_result_t result = {0};
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0,
+                                       values, 2, &result) == ESP_OK);
+    TEST_ASSERT(result.generation == 1
+                && result.schema_version == CORE_CONFIG_CORE_SCHEMA_VERSION);
+    len = sizeof buf;
+    TEST_ASSERT(core_config_get_core_enum("display_brightness", buf, &len) == ESP_OK);
+    TEST_ASSERT(strcmp(buf, "percent_40") == 0);
+    len = sizeof buf;
+    TEST_ASSERT(core_config_get_core_enum("screen_off_timeout", buf, &len) == ESP_OK);
+    TEST_ASSERT(strcmp(buf, "seconds_300") == 0);
+    char blob[TEST_BLOB_CAP];
+    TEST_ASSERT(read_core_blob(blob, sizeof blob));
+    TEST_ASSERT(strstr(blob, "\"display_brightness\":\"percent_40\"") != NULL);
+    TEST_ASSERT(strstr(blob, "\"screen_off_timeout\":\"seconds_300\"") != NULL);
+    TEST_ASSERT(strstr(blob, "\"schema_version\":3") != NULL);
+
+    core_config_value_t bad_brightness = {
+        .id = "display_brightness", .type = CORE_CFG_TYPE_ENUM, .s = "percent_55"};
+    core_config_value_t bad_timeout = {
+        .id = "screen_off_timeout", .type = CORE_CFG_TYPE_ENUM, .s = "seconds_90"};
+    core_config_patch_result_t bad_result = {0};
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0,
+                                       &bad_brightness, 1, &bad_result)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(bad_result.generation == 1
+                && bad_result.schema_version == CORE_CONFIG_CORE_SCHEMA_VERSION);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0,
+                                       &bad_timeout, 1, &bad_result)
+                == ESP_ERR_NOMI_VALIDATION);
+    TEST_ASSERT(bad_result.generation == 1);
+    uint32_t generation = 0;
+    TEST_ASSERT(core_config_get_core_generation(&generation) == ESP_OK
+                && generation == 1);
+    len = sizeof buf;
+    TEST_ASSERT(core_config_get_core_enum("display_brightness", buf, &len) == ESP_OK
+                && strcmp(buf, "percent_40") == 0);
+    len = sizeof buf;
+    TEST_ASSERT(core_config_get_core_enum("screen_off_timeout", buf, &len) == ESP_OK
+                && strcmp(buf, "seconds_300") == 0);
+
+    const char *v2 =
+        "{\"format\":\"nomi.core-config\",\"format_version\":1,\"schema_version\":2,"
+        "\"generation\":4,\"values\":{\"language\":\"en-US\","
+        "\"weather_enabled\":false}}";
+    TEST_ASSERT(fixture_seed_and_configure(v2) == 0);
+    len = sizeof buf;
+    TEST_ASSERT(core_config_get_core_enum("language", buf, &len) == ESP_OK
+                && strcmp(buf, "en-US") == 0);
+    bool enabled = true;
+    TEST_ASSERT(core_config_get_core_bool("weather_enabled", &enabled) == ESP_OK
+                && !enabled);
+    len = sizeof buf;
+    TEST_ASSERT(core_config_get_core_enum("display_brightness", buf, &len) == ESP_OK
+                && strcmp(buf, "percent_100") == 0);
+    len = sizeof buf;
+    TEST_ASSERT(core_config_get_core_enum("screen_off_timeout", buf, &len) == ESP_OK
+                && strcmp(buf, "off") == 0);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0,
+                                       values, 2, &result) == ESP_OK);
+    TEST_ASSERT(result.generation == 5
+                && result.schema_version == CORE_CONFIG_CORE_SCHEMA_VERSION);
+    TEST_ASSERT(fixture_reload_keeping_nvs() == 0);
+    len = sizeof buf;
+    TEST_ASSERT(core_config_get_core_enum("display_brightness", buf, &len) == ESP_OK
+                && strcmp(buf, "percent_40") == 0);
+    len = sizeof buf;
+    TEST_ASSERT(core_config_get_core_enum("screen_off_timeout", buf, &len) == ESP_OK
+                && strcmp(buf, "seconds_300") == 0);
+    len = sizeof buf;
+    TEST_ASSERT(core_config_get_core_enum("language", buf, &len) == ESP_OK
+                && strcmp(buf, "en-US") == 0);
     return 0;
 }
 
@@ -1075,15 +1166,15 @@ static int test_future_version_minimal_headers_are_read_only(void)
     core_config_value_t en_us = {.id = "language", .type = CORE_CFG_TYPE_ENUM,
                                  .s = "en-US"};
     core_config_patch_result_t result = {0};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &en_us, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &en_us, 1, &result)
                 == ESP_ERR_NOMI_SCHEMA_VERSION);
     TEST_ASSERT(fake_nvs_equal(&nvs, "nomi_cfg", "core", core_future,
                                strlen(core_future)));
     const char *core_future_schema =
         "{\"format\":\"nomi.core-config\",\"format_version\":1,"
-        "\"schema_version\":3}";
+        "\"schema_version\":4}";
     TEST_ASSERT(fixture_seed_and_configure(core_future_schema) == 0);
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &en_us, 1, &result)
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &en_us, 1, &result)
                 == ESP_ERR_NOMI_SCHEMA_VERSION);
     TEST_ASSERT(fake_nvs_equal(&nvs, "nomi_cfg", "core", core_future_schema,
                                strlen(core_future_schema)));
@@ -1138,6 +1229,8 @@ int main(void)
          test_core_getter_buffers_and_optional},
         {"test_core_generation_overflow", test_core_generation_overflow},
         {"test_schema_v2_location_mode", test_schema_v2_location_mode},
+        {"test_core_schema_v3_shell_display_settings",
+         test_core_schema_v3_shell_display_settings},
         {"test_app_register_defaults_and_read_validation",
          test_app_register_defaults_and_read_validation},
         {"test_app_patch_writes_full_file_and_generation",

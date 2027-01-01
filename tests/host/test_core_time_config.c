@@ -52,14 +52,14 @@ static int test_bind_and_timezone_patch(void)
     core_config_value_t timezone = {.id = "timezone", .type = CORE_CFG_TYPE_ENUM,
                                     .s = "UTC"};
     core_config_patch_result_t result = {0};
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &timezone, 1, &result) == ESP_OK);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &timezone, 1, &result) == ESP_OK);
     TEST_ASSERT(core_time_get_local(&local) == ESP_OK);
     TEST_ASSERT(local.utc_offset_sec == 0);
     TEST_ASSERT(local.hour == 0);
 
     core_time_config_unbind();
     timezone.s = "Asia/Shanghai";
-    TEST_ASSERT(core_config_core_patch(2, false, 0, &timezone, 1, &result) == ESP_OK);
+    TEST_ASSERT(core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, &timezone, 1, &result) == ESP_OK);
     TEST_ASSERT(core_time_get_local(&local) == ESP_OK);
     TEST_ASSERT(local.utc_offset_sec == 0);
     TEST_ASSERT(local.hour == 0);

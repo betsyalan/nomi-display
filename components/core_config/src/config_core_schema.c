@@ -28,6 +28,21 @@ static const core_cfg_option_t units_options[] = {
     {.value = "imperial", .label_zh = "英制", .label_en = "Imperial"},
 };
 
+static const core_cfg_option_t display_brightness_options[] = {
+    {.value = "percent_20", .label_zh = "20%", .label_en = "20%"},
+    {.value = "percent_40", .label_zh = "40%", .label_en = "40%"},
+    {.value = "percent_60", .label_zh = "60%", .label_en = "60%"},
+    {.value = "percent_80", .label_zh = "80%", .label_en = "80%"},
+    {.value = "percent_100", .label_zh = "100%", .label_en = "100%"},
+};
+
+static const core_cfg_option_t screen_off_timeout_options[] = {
+    {.value = "off", .label_zh = "关闭", .label_en = "Off"},
+    {.value = "seconds_60", .label_zh = "1 分钟", .label_en = "1 minute"},
+    {.value = "seconds_120", .label_zh = "2 分钟", .label_en = "2 minutes"},
+    {.value = "seconds_300", .label_zh = "5 分钟", .label_en = "5 minutes"},
+};
+
 static const core_config_setting_t core_settings[] = {
     {
         .id = "language",
@@ -125,6 +140,26 @@ static const core_config_setting_t core_settings[] = {
         .unit = "min",
         .label_zh = "刷新间隔",
         .label_en = "Refresh interval",
+    },
+    {
+        .id = "display_brightness",
+        .type = CORE_CFG_TYPE_ENUM,
+        .has_default = true,
+        .default_string = "percent_100",
+        .options = display_brightness_options,
+        .option_count = 5,
+        .label_zh = "亮度",
+        .label_en = "Brightness",
+    },
+    {
+        .id = "screen_off_timeout",
+        .type = CORE_CFG_TYPE_ENUM,
+        .has_default = true,
+        .default_string = "off",
+        .options = screen_off_timeout_options,
+        .option_count = 4,
+        .label_zh = "自动熄屏",
+        .label_en = "Auto screen off",
     },
 };
 

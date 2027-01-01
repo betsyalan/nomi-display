@@ -19,8 +19,8 @@
 | Shell 状态 | `APP_SHELL_FOREGROUND_SYSTEM` 新增；`return_app_id`（RAM only，离开 APP 时记录）与 `system_origin`（APP/LAUNCHER）；系统子页由 UI 维护；`current_app` 保留规则沿用 ADR-0004。 |
 | 启动/返回 | 移除 `main/app_main.c` 中“无 current 自动激活首可见 APP”的临时 bring-up；无有效 current 显示启动器。系统首页返回 APP 时尝试重新激活目标；目标缺失/禁用/激活失败回启动器并返回错误供 UI 提示。卡片激活失败停留启动器。 |
 | 页面 | 启动器、系统首页、控制中心、设置、语言、自动熄屏、应用管理、电源、确认重启、确认关机。全部为 Shell 状态，不进入 Registry；无 Today 特判。语言/APP 名称按当前 `language`/Descriptor 显示。 |
-| 亮度 | 核心配置 `display_brightness` enum：`20`/`40`/`60`/`80`/`100`，默认 `100`；UI `-`/`+` 升降一档，边界停止。写入成功后应用 CO5300；应用失败或持久化失败按 `shell_control` 规则回滚并报错。 |
-| 熄屏 | 核心配置 `screen_off_timeout` enum：`off`/`60`/`120`/`300`，默认 `off`；UI `+`/`-` 四档循环。显示关闭态保留前台/APP 生命周期，停 flush + 面板 off；首次触摸仅唤醒并整次消费；不是深睡。 |
+| 亮度 | 核心配置 `display_brightness` enum 值：`percent_20`/`percent_40`/`percent_60`/`percent_80`/`percent_100`，默认 `percent_100`；显示为 20..100%；UI `-`/`+` 升降一档，边界停止。写入成功后应用 CO5300；应用失败或持久化失败按 `shell_control` 规则回滚并报错。 |
+| 熄屏 | 核心配置 `screen_off_timeout` enum 值：`off`/`seconds_60`/`seconds_120`/`seconds_300`，默认 `off`；UI `+`/`-` 四档循环。显示关闭态保留前台/APP 生命周期，停 flush + 面板 off；首次触摸仅唤醒并整次消费；不是深睡。 |
 | 电源 | 确认页后重启走 `core_power_restart`；关机通过 AXP2101 REG 0x10 bit0（先读后改，保留其他位）软关机；`core_power_init` 失败非致命，关机不可用/失败显示错误；PWR 硬件重新上电。 |
 | 配置 | 核心配置 schema v2→v3；现有 v2 数据缺失字段取默认。APP 启用/顺序仍由 `nomi.apps-state` 管理；`return_app_id` 不持久化。 |
 | 总线/电源归属 | 新增 `core_board`（GPIO14/15 共享 I2C master 唯一所有者）与 `core_power`（AXP2101 0x34，最小关机/重启适配）；`core_power` 不由 `app_sdk` 转出。 |
@@ -88,35 +88,35 @@
 - Test: `tests/host/test_core_config_engine.c`, `tests/host/test_core_config_json.c`（仅必要处）
 
 **Interfaces:**
-- Produces: `CORE_CONFIG_CORE_SCHEMA_VERSION 3u`；核心字段 `display_brightness`（`CORE_CFG_TYPE_ENUM`，默认 `"100"`，选项 `"20"`/`"40"`/`"60"`/`"80"`/`"100"`）与 `screen_off_timeout`（`CORE_CFG_TYPE_ENUM`，默认 `"off"`，选项 `"off"`/`"60"`/`"120"`/`"300"`）。
+- Produces: `CORE_CONFIG_CORE_SCHEMA_VERSION 3u`；核心字段 `display_brightness`（`CORE_CFG_TYPE_ENUM`，默认 `"percent_100"`，选项 `"percent_20"`/`"percent_40"`/`"percent_60"`/`"percent_80"`/`"percent_100"`）与 `screen_off_timeout`（`CORE_CFG_TYPE_ENUM`，默认 `"off"`，选项 `"off"`/`"seconds_60"`/`"seconds_120"`/`"seconds_300"`）。
 - Consumes: existing `core_config_get_core_enum`/`core_config_core_patch` APIs and `core_cfg_option_t` schema shape.
 
-- [ ] **Step 1: Write failing tests for schema v3**
+- [x] **Step 1: Write failing tests for schema v3**
 
 In `tests/host/test_core_config_engine.c` add `test_core_schema_v3_shell_display_settings` (register in `main`):
-- fresh configured engine: both getters return `ESP_OK` with values `"100"`/`"off"`;
-- patch enum values `"40"` and `"300"` returns `ESP_OK`, `result.schema_version == CORE_CONFIG_CORE_SCHEMA_VERSION`, and getters read back new values; persisted blob contains both keys and `"schema_version":3`;
+- fresh configured engine: both getters return `ESP_OK` with values `"percent_100"`/`"off"`;
+- patch enum values `"percent_40"` and `"seconds_300"` returns `ESP_OK`, `result.schema_version == CORE_CONFIG_CORE_SCHEMA_VERSION`, and getters read back new values; persisted blob contains both keys and `"schema_version":3`;
 - patch invalid `"55"`/`"90"` returns `ESP_ERR_NOMI_VALIDATION` and does not increment generation or change getters;
 - seed a schema v2 core blob (existing `test_schema_v2_location_mode` style with `language`/`weather_enabled`), configure: old values preserved, new fields default, patch succeeds with schema 3 and after configure/reload from NVS new values persist.
 - Update existing core schema tests: any assertion/fixture that expects current valid core schema 2 becomes `CORE_CONFIG_CORE_SCHEMA_VERSION`/3; migration fixtures intentionally stay v1/v2; future-schema fixtures for core become schema 4 (not 3 now). Keep app-schema fixtures at their own versions.
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 Run: `ctest --test-dir build/host -R test_core_config_engine --output-on-failure`
-Expected: FAIL/compile because new fields/version are absent (e.g., `"100"` not found or schema mismatch); observe actual failure and record.
+Expected: FAIL/compile because new fields/version are absent (e.g., `"percent_100"` not found or schema mismatch); observe actual failure and record.
 
-- [ ] **Step 3: Implement schema v3**
+- [x] **Step 3: Implement schema v3**
 
 - In `config_internal.h` define `CORE_CONFIG_CORE_SCHEMA_VERSION 3u`.
 - In `config_core_schema.c` add option arrays with exact `value` strings above and label/help fields in zh/en; append schema entries with defaults and `label_zh`/`label_en` (`亮度`/`Brightness`、`自动熄屏`/`Auto screen off`). Keep all existing fields and order.
 - Do not add cross-field logic; options and type validation give the contract.
 
-- [ ] **Step 4: Run GREEN**
+- [x] **Step 4: Run GREEN**
 
 Run: `cmake --build build/host && ctest --test-dir build/host --output-on-failure`
 Expected: 31/31 currently (or new total if other tests already added); new fields/persistence tests PASS. Record counts.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add components/core_config tests/host/test_core_config_engine.c tests/host/test_core_config_json.c
@@ -301,7 +301,7 @@ git commit -m "feat: add shell system-page state and return semantics"
   ```
   Pure functions: `shell_brightness_from_config(const char*)`, `shell_brightness_config_value(shell_brightness_t)`, `shell_brightness_percent(shell_brightness_t)`, `shell_brightness_adjust(shell_brightness_t,int)`, `shell_screen_off_from_config`, `shell_screen_off_config_value`, `shell_screen_off_seconds`, `shell_screen_off_adjust`, `shell_language_from_config`, `shell_language_config_value`, `shell_language_toggle`, `shell_page_back(shell_system_page_t)`.
   Config/action functions: `shell_control_read_brightness(shell_brightness_t*)`, `shell_control_read_screen_off(shell_screen_off_t*)`, `shell_control_read_language(shell_language_t*)`, `shell_control_set_brightness(const shell_display_port_t*, shell_brightness_t next, shell_brightness_t *out_applied)`, `shell_control_set_screen_off(shell_screen_off_t next, shell_screen_off_t *out_applied)`, `shell_control_set_language(shell_language_t next, shell_language_t *out_applied)`, `bool shell_control_should_sleep(uint32_t now_ms, uint32_t last_activity_ms, uint32_t timeout_seconds, bool touch_pressed, bool display_on)`.
-  - Mapping values: brightness percent 20/40/60/80/100 and config strings `"20"`..`"100"`; unknown → fallback `"100"`. Screen off seconds 0/60/120/300 and config strings `"off"`/`"60"`/`"120"`/`"300"`; unknown → `off`. Language `zh-CN`/`en-US`, unknown → `zh-CN`. `adjust` clamps brightness boundaries; screen-off wraps modulo 4. `page_back`: ROOT→ROOT; CONTROL/SETTINGS/POWER→ROOT; LANGUAGE/SCREEN_OFF/APPS→SETTINGS; CONFIRM_RESTART/CONFIRM_SHUTDOWN→POWER. `should_sleep`: true iff display_on && timeout_seconds>0 && !touch_pressed && `(uint32_t)(now_ms - last_activity_ms) >= timeout_seconds*1000u`.
+  - Mapping values: brightness percent 20/40/60/80/100 and config strings `"percent_20"`..`"percent_100"`; unknown → fallback `"percent_100"`. Screen off seconds 0/60/120/300 and config strings `"off"`/`"seconds_60"`/`"seconds_120"`/`"seconds_300"`; unknown → `"off"`. Language `zh-CN`/`en-US`, unknown → `zh-CN`. `adjust` clamps brightness boundaries; screen-off wraps modulo 4. `page_back`: ROOT→ROOT; CONTROL/SETTINGS/POWER→ROOT; LANGUAGE/SCREEN_OFF/APPS→SETTINGS; CONFIRM_RESTART/CONFIRM_SHUTDOWN→POWER. `should_sleep`: true iff display_on && timeout_seconds>0 && !touch_pressed && `(uint32_t)(now_ms - last_activity_ms) >= timeout_seconds*1000u`.
   - `shell_control_set_brightness`: validate port; read current config; apply new via port; if apply fails return error and `out_applied=current` (no config write); patch core config using `core_config_core_patch(CORE_CONFIG_CORE_SCHEMA_VERSION, false, 0, ...)` with enum value; if patch fails, best-effort reapply old brightness via port, set out_applied=current, return patch error; on success out_applied=next. `set_screen_off`/`set_language`: read current, patch new; on failure out=current and return error. `read_*` use core config getters.
 - Produces `shell_ui.h`: `void shell_ui_start(void); void shell_ui_tick(void);` (target-only; called by `main/app_main.c`).
 - Consumes: `app_shell_*` state API; `app_registry_*`; `core_config_get_core_enum`/`core_config_core_patch` (private header); `core_ui_display_*`/touch APIs (private `ui_internal.h`); `core_power_*`; shared UI Kit/theme/fonts.
@@ -448,6 +448,10 @@ Generate review package from base `1ddd5ff` to HEAD; dispatch fresh independent 
 - Final report in Chinese: what was built, exact verification counts/evidence, user confirmations, deferred minors, known CI failure, remaining gaps. Do not claim unverified things.
 
 ---
+
+## Rulings（执行期）
+
+- **Task 1 / R1**：核心 `core_config` 的 enum 选项值必须以 ASCII 字母开头（现有 `valid_option_value` 契约及测试）。设计草案中的纯数字 enum 值无法通过 schema 校验，因此改用 `percent_20`/`percent_40`/`percent_60`/`percent_80`/`percent_100`（默认 `percent_100`）与 `off`/`seconds_60`/`seconds_120`/`seconds_300`（默认 `off`）；用户可见档位/行为不变。已同步设计 12/03/05、ADR-0005、计划与本任务测试。代价：控制面 schema 的 value 字符串必须使用字母前缀形式，不能使用早期草案的纯数字字符串。
 
 ## Execution Method
 
