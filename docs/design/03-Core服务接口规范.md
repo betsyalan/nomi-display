@@ -129,7 +129,16 @@ esp_err_t core_ui_scope_post(core_ui_scope_t *scope, core_ui_cb_t cb, void *arg)
 
 **实现状态（Today，2026-12-31）**：Today 仅通过 `app_sdk` 与公开 Core 头使用 `core_ui`（`app_ctx_root`/LVGL 自身视图）、`core_time`、`core_config`、`core_weather` 和 `nomi/weather.h` 的 `has_humidity`/`has_wind_speed`（见 §6.1）；不读天气缓存文件、不写配置/自有状态、不直接调用 `core_net`。`core_ui` 目标显示在 Today 真机校准中发现并修复 **CO5300 QSPI RGB565 线上字节序**问题：`ui_display_esp.c` 的 `display_flush_cb` 原先按本机 little-endian 复制像素，导致抗锯齿灰边出现彩色杂点/假性锯齿；现复制到 DMA tile 时逐像素 `__builtin_bswap16` 按大端 wire order 发送（提交 `a293765`），修复后文字/图标边缘光滑（用户确认）。该修复只属于显示适配层，不含 Today 业务分支。Today 的 `weather_units` 展示层换算（°C/°F、km/h/mph）不回写 Core 快照/缓存；Core 仍统一 SI。
 
-**设计确认（2027-01-01，待实现）**：`core_ui` 将增加仅供 Shell 使用的显示亮度、显示开关与触摸活动时间接口（具体签名由实施计划冻结），触摸 I²C 改由 `core_board` 提供共享 master bus；Shell 启动器/系统页面使用共享主题/字体/UI Kit，新增中文字形需扩充并重新生成共享字体。详见 [12](12-启动器与系统页面与本地控制设计.md) SHELL-04/05/06/08。
+**实现状态（2027-01-01，Shell 首期）**：`core_ui` 新增仅供 Shell/目标的显示与触摸活动接口（声明在私有 `components/core_ui/private_include/nomi/ui_internal.h`，不在公开 `nomi/ui.h`/`app_sdk` 中；仅 UI 任务调用）：
+```c
+esp_err_t core_ui_display_set_brightness(uint8_t percent);
+uint8_t core_ui_display_brightness(void);
+esp_err_t core_ui_display_set_powered(bool on);
+bool core_ui_display_is_powered(void);
+uint32_t core_ui_touch_last_activity_ms(void);
+bool core_ui_touch_is_pressed(void);
+```
+亮度档位由 Shell 映射为 20/40/60/80/100%；灭屏暂停 flush，唤醒恢复配置亮度并 invalidate；触摸读回调在 UI 任务更新活动时间/按下状态。CST9217 触摸与 AXP2101 共用 `core_board` 提供的唯一共享 I²C master bus（port 1、GPIO14/15）。Shell 页面使用现有主题/共享 UI Kit；共享字体字形由 223 扩至 274（新增 50 个中文字符，5 个生成字体已重新生成）。主机测试覆盖 `shell_control` 控制模型与共享字体字形覆盖；Task 6 真机验证见 01 §4.1 与 07 §4。详见 [12](12-启动器与系统页面与本地控制设计.md) SHELL-04/05/06/08。
 
 ### 2.2 共享 UI Kit（v1 范围）
 
@@ -334,7 +343,7 @@ esp_err_t core_config_validate_value(const core_config_setting_t *settings,
 - `core_config_validate_settings`：按 API-20 校验；`settings == NULL && count == 0` 合法；`count > max_count` 或 `settings == NULL && count > 0` 返回 `ESP_ERR_NOMI_VALIDATION`；`require_defaults` 为真时每个字段的 `has_default` 必须为真；只返回 `ESP_OK` 或 `ESP_ERR_NOMI_VALIDATION`，无状态、不修改输入。字段规则以本节类型/注释与 API-20 为准；其中 STRING `max_length` 为 1..1024，ENUM 选项 `value` 为 `[A-Za-z][A-Za-z0-9_./-]{0,31}`（允许 `/`，用于 `Asia/Shanghai` 等时区值）且标签非空、各 ≤64 字节；`has_default=false` 时忽略默认值字段。
 - `core_config_validate_value`：在已校验 schema 中按 `value->id` 查找并校验单值；空/未知 id、type 不匹配、非重置值的范围/长度/枚举/有限数失败均返回 `ESP_ERR_NOMI_VALIDATION`；`reset_to_default=true` 仍先校验 type，匹配后直接成功。它不检查重复项、跨字段约束、generation 或持久化；这些由后续 `core_config` patch 计划实现。
 
-### 5.2 核心配置 schema（当前 v2；在 v1 初始集合上新增位置来源）
+### 5.2 核心配置 schema（当前 v3；v2 新增位置来源，v3 新增显示亮度/自动熄屏）
 
 核心设置由固件定义；`core.get_schema` 向管理中心上报同一份 schema。初始集合（Phase 0/产品评审可增加字段并升 schema 版本）：
 
@@ -350,10 +359,12 @@ esp_err_t core_config_validate_value(const core_config_setting_t *settings,
 | `weather_location_mode` | enum | `auto_ip` | `auto_ip`/`manual` | 位置来源（schema 2 新增）：`auto_ip` 手动经纬度优先、未设置时用公网 IP；`manual` 只用手动坐标 |
 | `weather_units` | enum | `metric` | `metric`/`imperial` | 温度/风速单位展示（内部可统一为 SI） |
 | `weather_refresh_minutes` | int | `30` | 10..180 | 自动刷新周期（分钟） |
+| `display_brightness` | enum | `percent_100` | `percent_20`/`percent_40`/`percent_60`/`percent_80`/`percent_100` | 系统显示亮度百分比（schema 3 新增；R1 字母前缀值） |
+| `screen_off_timeout` | enum | `off` | `off`/`seconds_60`/`seconds_120`/`seconds_300` | 自动熄屏超时（schema 3 新增；`off`=从不，UI 显示关闭/1/2/5 分钟） |
 
 位置配置必须由经纬度成对设置；仅有一个或坐标范围非法时，控制面校验失败。`weather_location_mode`（schema 2 新增）默认 `auto_ip`：`auto_ip` 下手动经纬度仍优先，未设置手动坐标时使用 §6.2 的公网 IP 自动定位；`manual` 下只使用手动坐标，缺少坐标时天气服务状态为 `LOCATION_UNSET`。任何模式都不得猜测默认城市。schema 1 核心配置加载时缺失字段取默认 `auto_ip`，已有有效手动坐标继续优先；下一次成功 patch 写入 schema 2，schema 1 的 patch 返回 `ESP_ERR_NOMI_SCHEMA_VERSION`。
 
-**设计确认（2027-01-01，待实现；核心 schema v3）**：新增 `display_brightness`（enum：`percent_20`/`percent_40`/`percent_60`/`percent_80`/`percent_100`，默认 `percent_100`，亮度百分比）与 `screen_off_timeout`（enum：`off`/`seconds_60`/`seconds_120`/`seconds_300`，默认 `off`，自动熄屏秒数；执行期 R1 字母前缀值）。既有 `language` 等字段不变；v2 数据加载时缺失的新字段取默认，下一次成功 patch 写入 schema v3。详见 [12](12-启动器与系统页面与本地控制设计.md) SHELL-05/07 与 [05](05-数据与存储格式规范.md) §4.2。
+**实现状态（2027-01-01；核心 schema v3）**：已实现 `display_brightness`（enum：`percent_20`/`percent_40`/`percent_60`/`percent_80`/`percent_100`，默认 `percent_100`，亮度百分比）与 `screen_off_timeout`（enum：`off`/`seconds_60`/`seconds_120`/`seconds_300`，默认 `off`，自动熄屏秒数；执行期 R1 字母前缀值）。既有 `language` 等字段不变；v2 数据加载时缺失的新字段取默认，下一次成功 patch 写入 schema v3；当前 schema 版本为 3、12 字段。主机测试 `test_core_config_engine`/`test_shell_control` 覆盖默认/枚举/调节循环/持久化；详见过 [12](12-启动器与系统页面与本地控制设计.md) SHELL-05/07 与 [05](05-数据与存储格式规范.md) §4.2。
 
 ### 5.3 读取 API
 
@@ -426,8 +437,8 @@ esp_err_t core_config_core_patch(uint32_t schema_version,
 
 **实现口径（2026-12-31 主机层）**
 
-- `core_config_configure` 校验 NVS 后端（`get_blob`/`set_blob`/`commit`）后清空旧 APP/listener 并加载核心 blob；blob 缺失、JSON/外层格式无效、NVS 读取错误或缓冲不足均回默认值/generation=0 并返回 `ESP_OK`；`format_version > 1` 或 `schema_version > 2`（当前核心 schema 支持版本为 2）时有效值取可识别字段/默认、`read_only=true`，原 blob 保留；schema 1/2 可加载（schema 1 缺失字段取默认），下次成功 patch 写入当前 schema 2；高版本识别先于后续 header 的严格校验：`format_version > 1` 时允许缺少/改变 `schema_version`/`generation`/`app_id`，只要 `format` 匹配即仍按只读保留；高于当前支持版本的 `schema_version` 可缺少 `generation`，但 APP `app_id` 仍需匹配。非法配置返回 `VALIDATION` 且不覆盖先前状态；内存分配失败返回 `ESP_ERR_NO_MEM`。
-- 核心 schema 当前为 v2、10 字段（§5.2；v1 为 9 字段并按默认值兼容加载）；`core_config_core_schema` 返回静态表，可用 `core_config_validate_settings(..., 32, false)` 校验。`core_config_add_listener` 追加（重新 configure 清空），无 listener 槽位上限但分配失败返回 `ESP_ERR_NO_MEM`；`core_config_remove_listener(listener, ctx)` 移除首个匹配的 listener（未配置 `NOT_READY`、参数空 `VALIDATION`、不存在 `NOT_FOUND`、成功 `OK`），供 App Shell 在重复 configure/start 时避免 listener 累积。
+- `core_config_configure` 校验 NVS 后端（`get_blob`/`set_blob`/`commit`）后清空旧 APP/listener 并加载核心 blob；blob 缺失、JSON/外层格式无效、NVS 读取错误或缓冲不足均回默认值/generation=0 并返回 `ESP_OK`；`format_version > 1` 或 `schema_version > 3`（当前核心 schema 支持版本为 3）时有效值取可识别字段/默认、`read_only=true`，原 blob 保留；schema 1/2/3 可加载（旧 schema 缺失字段取默认），下次成功 patch 写入当前 schema 3；高版本识别先于后续 header 的严格校验：`format_version > 1` 时允许缺少/改变 `schema_version`/`generation`/`app_id`，只要 `format` 匹配即仍按只读保留；高于当前支持版本的 `schema_version` 可缺少 `generation`，但 APP `app_id` 仍需匹配。非法配置返回 `VALIDATION` 且不覆盖先前状态；内存分配失败返回 `ESP_ERR_NO_MEM`。
+- 核心 schema 当前为 v3、12 字段（§5.2；v1/v2 按默认值兼容加载）；`core_config_core_schema` 返回静态表，可用 `core_config_validate_settings(..., 32, false)` 校验。`core_config_add_listener` 追加（重新 configure 清空），无 listener 槽位上限但分配失败返回 `ESP_ERR_NO_MEM`；`core_config_remove_listener(listener, ctx)` 移除首个匹配的 listener（未配置 `NOT_READY`、参数空 `VALIDATION`、不存在 `NOT_FOUND`、成功 `OK`），供 App Shell 在重复 configure/start 时避免 listener 累积。
 - 读取错误优先级：未配置 `NOT_READY` → 参数/类型/格式 `VALIDATION` → 未知 key/未注册 APP/核心可选未设置 `NOT_FOUND`；字符串/enum 容量不足 `BUFFER_TOO_SMALL` 写回所需长度。App schema 版本 getter 返回注册的 Descriptor 版本；旧文件 schema 版本只影响加载/迁移，不影响 getter。
 - APP 注册：`core_config` 未配置或 `core_storage` 未配置返回 `NOT_READY` 且不留下 APP 状态；非法 app_id/版本/APP schema（`require_defaults=true`）/重复注册返回 `VALIDATION`。注册通过 `core_storage` 内部受管文件辅助加载；缺失/损坏/旧 schema/高版本只读按 05 DATA-08；NVS/文件 I/O 错误（非 `NOT_READY`）回默认值并注册成功；高版本格式/schema 文件只读且后续 patch `SCHEMA_VERSION`。
 - patch 顺序：目标/版本/只读 → expected generation → 校验（重复 id、类型/范围/枚举/长度、跨字段最终状态）→ 复制当前值并应用 → 序列化（大小上限）→ 持久化 → 成功才替换快照/递增 generation/调用 listener。`result` 必须非 NULL；目标存在时失败也会返回当前 generation/schema_version；空 patch 按第 8 条返回当前值。
@@ -818,9 +829,16 @@ esp_err_t core_control_start_lan(void); /* 在 IP ready 后调用/由 core_contr
 | FR-STANDALONE-04/05/06/07/08/09/10 | API-12/13/14/16/26/27/28/29/30 |
 | FR-STANDALONE-18/21 | API-26/28、01 ARC-07 |
 | NFR-03/04/06/08/10/11 | API-01/02/07/20/23/25/35 |
-| FR-STANDALONE-15、FR-APP-05/06（Shell 首期部分） | API-38/39、[12](12-启动器与系统页面与本地控制设计.md) SHELL-01/03/05/06/08（设计确认，待实现） |
+| FR-STANDALONE-15、FR-APP-05/06（Shell 首期部分） | API-38/39、[12](12-启动器与系统页面与本地控制设计.md) SHELL-01/03/05/06/08（已实现并完成 Task 6 验证） |
 
-## 12. `core_board` 与 `core_power`（设计确认，待实现）
+## 12. `core_board` 与 `core_power`（2027-01-01 已实现并验证）
 
-- **API-38** `core_board` 是板载 GPIO14/15、400 kHz I²C master bus 的唯一所有者，向 `core_ui`（CST9217 触摸）与 `core_power`（AXP2101）提供同一共享总线/设备句柄；不得创建第二个占用同一引脚的 I²C master。它只承载板级总线资源，不包含 APP/Shell 业务；host 测试不编译目标 I²C 实现。详见 [12](12-启动器与系统页面与本地控制设计.md) SHELL-08、[ADR-0005](adr/0005-系统页面与本地显示电源控制.md)。
-- **API-39** `core_power` 提供系统重启/关机适配（目标端使用 AXP2101 最小软件关机，不改充电/电源轨/ADC；失败必须返回错误且不得显示成功）。AXP 初始化失败为非致命；系统重启不依赖 PMIC 初始化成功。`core_power` 不由 `app_sdk` 转出，APP 不得直接调用 Shell 电源兜底。精确函数签名/错误码由实施计划冻结；host 使用可注入后端测试失败路径。详见 12 SHELL-05/08/09。
+- **API-38（已实现）** `core_board` 是板载 GPIO14/15、400 kHz I²C master bus 的唯一所有者，向 `core_ui`（CST9217 触摸）与 `core_power`（AXP2101）提供同一共享总线/设备句柄；不得创建第二个占用同一引脚的 I²C master。它只承载板级总线资源，不包含 APP/Shell 业务；host 测试不编译目标 I²C 实现。实际接口（`components/core_board/include/nomi/board.h`）：`esp_err_t core_board_i2c_bus(i2c_master_bus_handle_t *out);`；实现使用 I²C port 1、GPIO14 SCL/GPIO15 SDA，首次调用懒创建后复用；设备速率由各设备配置决定，总线本身不改设备设置。详见 [12](12-启动器与系统页面与本地控制设计.md) SHELL-08、[ADR-0005](adr/0005-系统页面与本地显示电源控制.md)。
+- **API-39（已实现）** `core_power` 提供系统重启/关机适配（目标端使用 AXP2101 最小软件关机，不改充电/电源轨/ADC；失败必须返回错误且不得显示成功）。AXP 初始化失败为非致命；系统重启不依赖 PMIC 初始化成功。`core_power` 不由 `app_sdk` 转出，APP 不得直接调用 Shell 电源兜底。实际接口（`components/core_power/include/nomi/power.h`）：
+```c
+esp_err_t core_power_init(void);
+bool core_power_shutdown_available(void);
+esp_err_t core_power_shutdown(void);
+esp_err_t core_power_restart(void);
+```
+目标实现（`target/power_port_esp.c`）经共享 I²C 访问 AXP2101（0x34），读 reg 0x03 探测；关机读改写 reg 0x10 bit0；重启调用 `esp_restart()`。`app_main` 在天气启动后、`core_ui_start` 前调用 `core_power_init()`（非致命）；Shell 电源页确认后调用并处理失败错误提示。Task 6 真机 `AXP2101 ready`，用户确认重启成功/关机断电并 PWR 上电（详见 07 §4）。详见 12 SHELL-05/08/09。

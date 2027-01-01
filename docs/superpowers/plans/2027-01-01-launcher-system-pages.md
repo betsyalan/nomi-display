@@ -369,17 +369,17 @@ git commit -m "feat: add launcher, system pages and local shell controls"
 
 **Interfaces/entry:** use the implemented shell UI and product entry; temporary test hooks may call existing Shell/core APIs and UI page setters, but must not bypass the code paths under test for feature claims (gesture/wake/touch user checks use real touch).
 
-- [ ] **Step 1: Pre-device checks**
+- [x] **Step 1: Pre-device checks**
 
 Ensure worktree clean besides no temp files; record baseline image size/DIRAM and UI stack/heap; capture previous known good Today config (language, brightness, screen_off, current app, enabled/order) via temp log or system page; do not print WiFi credentials/secrets. Confirm device port (`/dev/cu.usbmodem*`) and current firmware; do not erase NVS/data.
 
-- [ ] **Step 2: Temporary multi-app registry + selftest firmware**
+- [x] **Step 2: Temporary multi-app registry + selftest firmware**
 
 Temporarily add `smoke_app` and a minimal test APP descriptor whose `activate` can be made to fail on demand (or a dedicated failing APP) to `main/app_registry.c`; add needed target dependencies; add temporary selftest/hook for screen capture/page driving. Build and flash temporary firmware **without erasing NVS/data**. Do not commit these files. Log app registry count and foreground transitions.
 - Verify on device: launcher shows Today + Smoke + failing test app (and possibly disabled ones); activation success/failure; return target flow; system page entries; all pages render. Capture a visual matrix (≥14 PNG 466×466 in `/tmp`): launcher zh single app, launcher en single, launcher multi (Continue), empty launcher, system root zh/en, control center zh/en, settings, language page, auto screen-off, app management with enabled/disabled rows, power, confirm restart, confirm shutdown, and at least one error notice. Use existing temporary framebuffer dump method; no screenshots committed.
 - User confirmation: ask user to inspect the matrix and confirm readability/safe circle/missing glyph/overlap/contrast. Record exact result; if user does not confirm, keep visual-related traceability partial.
 
-- [ ] **Step 3: Real touch / user interaction verification**
+- [x] **Step 3: Real touch / user interaction verification**
 
 Ask user (or perform if direct touch instrumentation available) to verify on the device:
 1. In Today left edge inward swipe → launcher; right edge → system page; in launcher right edge → system page; in system left edge → launcher; system/settings subpage Back and root Back; button taps work; ordinary taps/vertical scroll do not trigger gestures.
@@ -390,18 +390,18 @@ Ask user (or perform if direct touch instrumentation available) to verify on the
 6. Power page: Cancel/confirm restart → reboots and restores startup rule; confirm shutdown → device off by AXP2101; user presses PWR to power on; record USB vs battery conditions and whether power-off actually happens. If shutdown fails or USB behavior differs, stop and report; don't mark success.
 Record logs/user confirmations in `/tmp` evidence. No credentials/log secrets.
 
-- [ ] **Step 4: Loop/resource evidence (temporary selftest)**
+- [x] **Step 4: Loop/resource evidence (temporary selftest)**
 
 With temporary selftest, run bounded loops on device: e.g., 50 screen-off/on cycles and 50 page rebuild/foreground transitions (Today active / launcher / system) while Today timer runs; log before/after `objects`, `ui stack_hwm`, `heap_free`, `psram_free`, flushes, no WDT/panic. Use no arbitrary long run; report actual counts and any trend. Also capture `core_power` init result and AXP readiness logs. Do not claim CPU/hardware power savings.
 
-- [ ] **Step 5: Restore temporary code/config and clean firmware**
+- [x] **Step 5: Restore temporary code/config and clean firmware**
 
 - Remove all temporary selftest/page-hook/framebuffer/registry/CMake/source modifications; use `git status`/diff to prove only planned Task 1–5 code remains, `main/app_registry.c` back to only `&today_app`, and no temporary symbols remain.
 - Restore product NVS config to recorded state (language, brightness, screen_off, Today enabled/order/current; remove temporary app state as Shell pruning would or via temp harness—ensure final clean boot restores Today if current was Today). Do not erase NVS/data or WiFi credentials. Record before/after values.
 - Rebuild clean target firmware from `sdkconfig.defaults` (clean if needed); flash; capture boot and reboot logs: AXP/power and board bus logs, `shell ready active=today (restored current)` or launcher as applicable (if current Today restored), CO5300/CST9217 ready, SNTP sync (if network), no panic/WDT/errors; user confirms clean launcher/system pages and Today default page still normal. Record sha256, image size/factory free, DIRAM, UI stack/heap, objects, font/glyph impact.
 - If user cannot confirm clean behavior, mark remaining acceptance partial; do not claim full completion.
 
-- [ ] **Step 6: Fix defects TDD if any**
+- [x] **Step 6: Fix defects TDD if any**
 
 If device/tests reveal defects, stop, write a failing host test where possible, implement minimal fix, rerun full host+target tests and redo affected device checks; record rulings in plan/ledger. Do not hide failures or weaken tests. (No commit for this step unless code fixes; follow task commit pattern.)
 
@@ -453,6 +453,7 @@ Generate review package from base `1ddd5ff` to HEAD; dispatch fresh independent 
 
 - **Task 1 / R1**：核心 `core_config` 的 enum 选项值必须以 ASCII 字母开头（现有 `valid_option_value` 契约及测试）。设计草案中的纯数字 enum 值无法通过 schema 校验，因此改用 `percent_20`/`percent_40`/`percent_60`/`percent_80`/`percent_100`（默认 `percent_100`）与 `off`/`seconds_60`/`seconds_120`/`seconds_300`（默认 `off`）；用户可见档位/行为不变。已同步设计 12/03/05、ADR-0005、计划与本任务测试。代价：控制面 schema 的 value 字符串必须使用字母前缀形式，不能使用早期草案的纯数字字符串。
 - **Task 5 / R2**：计划/brief 的自动熄屏回绕测试示例 `last=0xFFFFFF00, now=0x00000100, timeout=1` 的 elapsed 为 512ms，小于 `timeout_seconds*1000=1000ms`，应为 false；测试使用该值断言 false，并用 `now=0x00000400`（elapsed 1280ms）断言 true。公式仍为 `timeout_seconds*1000`，不改变行为。
+- **Task 6 / R3**：临时 framebuffer 采集将 466×466 RGB565 以 107 个 4096 字节分块写入产品 `/data` 分区；该分区此前已因历史临时测试遗留约 630 个孤儿簇，仅约 107 空闲簇。逐阶段采集占满剩余空间，期间语言/配置写入失败，并最终造成 `/data` 根目录 131 个无效项、APPS/WEATHER/SYSTEM 目录为空、仅剩 6–11 空闲簇。第 15 阶段采集因此失败；改用临时 RLE 压缩采集（未提交，已删除）补采阶段 14/15。诊断固件确认真实天气抓取成功但缓存写入失败 `CORE_WEATHER_ERROR_STORAGE`，Today 显示“离线 · 更新于…”。`components/apps/today` 与 `components/core_weather` 在本分支自 `1ddd5ff` 起无改动，不是 Task 1–5 代码回归。经用户明确批准，仅擦除并重新格式化 data 分区（`0xD00000`, `0x300000`），保留 NVS/WiFi/核心配置；格式化后 748/751 簇空闲，天气缓存 `CACHE~1.JSO` 写入成功（404 字节，provider=tencent，fetched_at=1798815616），用户确认 Today 恢复且干净固件页面正常。教训：后续临时真机图像采集应避免占用产品 data 分区，或在采集前确认分区有充足空闲空间。
 
 ## Execution Method
 
@@ -470,4 +471,13 @@ Task 1–5 主机测试前确保 `build/host` 已按最新 CMake 重新配置（
 
 ## Verification Notes / Execution Results
 
-- 待用户确认计划后填写：RED/GREEN 证据、各任务提交、测试计数、目标构建、真机视觉/手势/熄屏/电源确认、资源数据、fresh review 结论、合并与 CI 结果、未完成项与 Rulings。
+- **Task 1–5 实现与提交**：`cf8afbc`（核心配置 v3: `display_brightness`/`screen_off_timeout`，R1）；`96dd71c`（`core_board` 共享 I²C、触摸活动、显示亮度/开关）；`6950496`（`core_power` + AXP2101 最小关机适配）；`ce4b7e0`（App Shell SYSTEM 三态/返回目标/来源/启动语义）；`2bad24c`（Shell UI、手势、熄屏唤醒、本地控制、共享字体）。每个任务先观察 RED 后 GREEN；计划 Task 1–5 复选框均已勾选。
+- **Task 6 真机验证（2027-01-01，ESP32-S3 `/dev/cu.usbmodem101`，未擦除 NVS/WiFi；data 分区按 R3 经用户批准格式化）**：
+  - 临时多 APP 固件（Today + 框架自检 Smoke + 会激活失败的 Fail Test；全部未提交并已删除）配合临时 framebuffer/RLE 采集，取得 16 张 466×466 视觉矩阵（`/private/tmp/shell-visual/00…15_*.png`）：多/单/空启动器（中/英）、系统首页（中/英）、控制中心（中/英）、设置、语言、自动熄屏、应用管理（启用/停用行）、电源、重启确认、关机确认、英文启动器错误提示（`Could not open app`）。用户确认视觉正常（可读性、安全圆、缺字、重叠、对比度无问题）。
+  - 真实触摸（用户逐项操作并确认全部通过）：Today 左右边缘手势、启动器/系统页手势与返回、普通点击/纵向滑动不误触、亮度五档、立即熄屏与触摸唤醒（唤醒手势不触发按钮）、自动熄屏 1 分钟与按住不熄屏、语言切换与 Today 约 1s 更新、临时多 APP 排序/启停/当前恢复、Fail Test 失败停留启动器并显示提示、权限/禁用目标回退、空启动器与系统入口。电源页：用户确认重启成功、USB 供电下关机成功断电并按 PWR 上电；串口仅捕获到一次重启序列（22:30:06，`AXP2101 ready`、`active=smoke (restored current)`；关机断电期间串口自然中断，无法留下启动日志）。重启后 `restored current` 与语言/APP 状态持久化按用户确认记录。
+  - 有界资源压力（临时 selftest，未提交并已删除，日志 `/private/tmp/nomi-shell-task6-stress.log`）：50 次熄屏/唤醒（`screen off`/`screen on` 各 50），50 个 Today→启动器→系统→Today 循环 = 150 次前台切换（Today `activate` 51 次含恢复、每次 `objects=42`）；`STRESS_BEGIN objects=47 heap_free=5707296 psram_free=5655908 flushes=7`；`OFF_DONE objects=47 heap_free=5706368 psram_free=5655908 flushes=64`；`FG_DONE objects=15 heap_free=5713292 psram_free=5655908 flushes=263`；`END objects=15 heap_free=5713300 psram_free=5655908 flushes=263`；`RESTORED objects=47 heap_free=5711772 psram_free=5655908 flushes=267`；`ui stats stack_hwm=3400`（开始/中间/结束），天气任务 `weather stats stack_hwm=3224–3492`；全程无 ERROR/panic/WDT。未声称 CPU/硬件功耗下降。
+  - 临时诊断确认天气抓取成功但缓存写入失败源于 `/data` 损坏（R3）；仅格式化 data 分区后天气缓存写入成功，`/data` 748/751 簇空闲。`Today`/`core_weather` 代码未在本分支改动。
+  - 临时代码全部移除（`git status` 干净，HEAD `2bad24c`；无 `shell_selftest`/`shell_stress`/`shell_diag`/`shellfail`/`shell_ui_test_`/临时分块残留）。最终干净固件 `build/target/nomi_display.bin` sha256 `ba67db252f35b148092295309625f68680db1eeb0d3d1e63ebdb8ee9c30ca0cf`，2,315,488 字节 / `0x2354e0`，factory 余量 `0x3cab20`（63%），bootloader `0x5240`（36% free），DIRAM `261297/341760`（76.46%），未擦除 NVS；干净构建无项目 warning/error。
+  - 格式化后最终干净启动/重启（日志 `/private/tmp/nomi-shell-task6-clean-boot-formatted.log`、`clean-boot.log`、`clean-reboot.log`、`clean-boot2.log`）：`nomi.board: shared i2c bus ready`、`nomi.power: AXP2101 ready`、`CO5300 panel ready 466x466`、`CST9217 touch ready`、`shell ready active=today (restored current)`、`nomi.app.today: activate ... objects=42`、`nomi.shell: shell ui started`；格式化后首启 `ui stats stack_hwm=3420 heap_free=5730168 psram_free=5678704 flushes=6`、`weather stats stack_hwm=3224 heap_free=5734460 psram_free=5678704`；SNTP 首轮超时后 `SNTP sync ok`；重启日志 `ui stack_hwm=3480–3488`；全程无 panic/WDT/ERROR。用户最终确认：Today 天气正常且不再显示“离线”，默认页、启动器/系统页面正常，干净固件通过。
+  - 共享字体影响：字形需求 223→274（新增 50 字符），5 个生成字体源文件字节增量：`caption_14 +67,203`、`body_16 +81,935`、`label_bold_16 +85,076`、`title_22 +150,099`、`h1_36 +366,681`。
+- **Task 7（进行中）**：待填写文档同步、全量验证、fresh review、ff-only 合并与 CI 结果。

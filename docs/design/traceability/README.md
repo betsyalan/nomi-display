@@ -1,6 +1,6 @@
 # 设计追溯表
 
-> **设计确认（2027-01-01，待实现）**：启动器/系统页面与本地控制首期设计 v1.0 已确认；新增 `T-INT-SHELL-01`（`planned`），并更新 `T-INT-APPSWITCH-01` 备注。未实现/未验收，不改变其它现有覆盖状态。
+> **实现/验证（2027-01-01）**：启动器/系统页面与本地控制首期已实现并完成 Task 6 真机验证；`T-INT-SHELL-01` 与 `T-INT-APPSWITCH-01` 更新为 `implemented`（证据见 07 §4 与计划 Execution Results），`T-TODAY-09` 因 Today 内容点击/长按与实体侧键未逐项验证保持 `planned`/部分，`T-TODAY-10/11/13`、`T-INT-UI-01` 保持未完成；不改变其它既有状态。
 
 > 状态：v0.1（随设计门禁计划建立；初始条目为 `planned`）
 > 依据：[09-开发流程与设计同步规范](../09-开发流程与设计同步规范.md)、[10-自动化门禁与追溯设计](../10-自动化门禁与追溯设计.md)
@@ -46,3 +46,5 @@ python3 -m unittest discover -s scripts/tests -v
 ```
 
 覆盖完整性（文档中所有 P0 ID 都入表）尚未由本脚本强制；脚本先保证结构、字段、路径与状态合法，不伪造覆盖。
+
+**Shell 首期（2027-01-01，计划 `docs/superpowers/plans/2027-01-01-launcher-system-pages.md`）**：`apps.csv` 的 `T-INT-SHELL-01`/`T-INT-APPSWITCH-01` 更新为 `implemented`（主机 34/34、ASan/UBSan 34/34、Python 47；16 张视觉矩阵、真实触摸清单与最终干净固件经用户确认；临时多 APP 固件已删除；电源重启/关机串口证据有限、关机以用户确认为据，R3 data 分区经批准仅格式化恢复）；`ui.csv` 补入共享字体 223→274 与 Shell 页面状态；`today.csv` 的 `T-TODAY-09` 保持 `planned` 并记录 Shell 部分已由用户确认，`10/11/13` 保持 `planned`。
