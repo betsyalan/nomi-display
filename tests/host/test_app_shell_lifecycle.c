@@ -183,6 +183,22 @@ static int read_saved_state(core_config_apps_state_t *state)
     return core_config_apps_state_load(state) == ESP_OK ? 0 : 1;
 }
 
+static int saved_state_is(const char *expected_current,
+                          uint32_t expected_generation)
+{
+    core_config_apps_state_t saved;
+    if (read_saved_state(&saved) != 0) {
+        return 1;
+    }
+    bool current_matches =
+        (saved.current == NULL && expected_current == NULL)
+        || (saved.current != NULL && expected_current != NULL
+            && strcmp(saved.current, expected_current) == 0);
+    bool matches = current_matches && saved.generation == expected_generation;
+    core_config_apps_state_free(&saved);
+    return matches ? 0 : 1;
+}
+
 static int test_activation_switch_and_launcher(void)
 {
     TEST_ASSERT(fresh_runtime() == 0);
@@ -706,6 +722,172 @@ static int test_on_config_scope_pending_and_coalesce(void)
     return 0;
 }
 
+static int test_repeated_activation_cycles(void)
+{
+    TEST_ASSERT(fresh_runtime() == 0);
+    TEST_ASSERT(shell_start_all() == 0);
+    test_app_t *alpha = state_for_id("alpha");
+    test_app_t *beta = state_for_id("beta");
+    TEST_ASSERT(alpha != NULL && beta != NULL);
+    uint32_t generation = 0;
+    int alpha_activations = 0;
+    int alpha_deactivations = 0;
+    int beta_activations = 0;
+    int beta_deactivations = 0;
+    TEST_ASSERT(saved_state_is(NULL, generation) == 0);
+
+    for (int i = 0; i < 50; ++i) {
+        TEST_ASSERT(app_shell_show_launcher() == ESP_OK);
+        if (i > 0) {
+            beta_deactivations += 1;
+            TEST_ASSERT(beta->deactivate_calls == beta_deactivations);
+        }
+        TEST_ASSERT(app_shell_active() == NULL);
+        TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_LAUNCHER);
+        TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_INACTIVE);
+        TEST_ASSERT(app_shell_app_state("beta") == APP_STATE_INACTIVE);
+        TEST_ASSERT(fake_ui_port_root_create_count()
+                    == fake_ui_port_root_destroy_count());
+        TEST_ASSERT(saved_state_is(i == 0 ? NULL : "beta", generation) == 0);
+
+        TEST_ASSERT(app_shell_activate("alpha") == ESP_OK);
+        generation += 1;
+        alpha_activations += 1;
+        TEST_ASSERT(alpha->activate_calls == alpha_activations);
+        TEST_ASSERT(app_shell_active() == &descriptors[0]);
+        TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_APP);
+        TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_ACTIVE);
+        TEST_ASSERT(app_shell_app_state("beta") == APP_STATE_INACTIVE);
+        TEST_ASSERT(alpha->ctx != NULL && alpha->ctx->scope == alpha->scope);
+        TEST_ASSERT(alpha->root != NULL && alpha->ctx->root == alpha->root);
+        TEST_ASSERT(app_ctx_root(alpha->ctx) == alpha->root);
+        TEST_ASSERT(fake_ui_port_root_create_count()
+                    == fake_ui_port_root_destroy_count() + 1);
+        TEST_ASSERT(saved_state_is("alpha", generation) == 0);
+        core_ui_scope_t *alpha_scope = alpha->scope;
+        ui_counter_t discarded_system = {0};
+        TEST_ASSERT(app_post_ui(alpha->ctx, count_ui_callback,
+                                &discarded_system) == ESP_OK);
+
+        TEST_ASSERT(app_shell_show_system_page() == ESP_OK);
+        alpha_deactivations += 1;
+        TEST_ASSERT(alpha->deactivate_calls == alpha_deactivations);
+        TEST_ASSERT(app_shell_active() == NULL);
+        TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_LAUNCHER);
+        TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_INACTIVE);
+        TEST_ASSERT(app_shell_app_state("beta") == APP_STATE_INACTIVE);
+        TEST_ASSERT(alpha->ctx->scope == NULL);
+        TEST_ASSERT(alpha->ctx->root == NULL);
+        TEST_ASSERT(app_ctx_root(alpha->ctx) == NULL);
+        TEST_ASSERT(core_ui_scope_process(alpha_scope)
+                    == ESP_ERR_NOMI_NOT_READY);
+        TEST_ASSERT(app_shell_process_ui() == ESP_OK);
+        TEST_ASSERT(discarded_system.calls == 0);
+        TEST_ASSERT(fake_ui_port_root_create_count()
+                    == fake_ui_port_root_destroy_count());
+        TEST_ASSERT(saved_state_is("alpha", generation) == 0);
+
+        TEST_ASSERT(app_shell_activate("alpha") == ESP_OK);
+        alpha_activations += 1;
+        TEST_ASSERT(alpha->activate_calls == alpha_activations);
+        TEST_ASSERT(app_shell_active() == &descriptors[0]);
+        TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_APP);
+        TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_ACTIVE);
+        TEST_ASSERT(alpha->root != NULL
+                    && alpha->ctx->root == alpha->root);
+        TEST_ASSERT(fake_ui_port_root_create_count()
+                    == fake_ui_port_root_destroy_count() + 1);
+        TEST_ASSERT(saved_state_is("alpha", generation) == 0);
+        core_ui_scope_t *reactivated_scope = alpha->scope;
+        ui_counter_t discarded_switch = {0};
+        TEST_ASSERT(app_post_ui(alpha->ctx, count_ui_callback,
+                                &discarded_switch) == ESP_OK);
+
+        TEST_ASSERT(app_shell_activate("beta") == ESP_OK);
+        alpha_deactivations += 1;
+        beta_activations += 1;
+        generation += 1;
+        TEST_ASSERT(alpha->deactivate_calls == alpha_deactivations);
+        TEST_ASSERT(beta->activate_calls == beta_activations);
+        TEST_ASSERT(app_shell_active() == &descriptors[1]);
+        TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_APP);
+        TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_INACTIVE);
+        TEST_ASSERT(app_shell_app_state("beta") == APP_STATE_ACTIVE);
+        TEST_ASSERT(core_ui_scope_process(reactivated_scope)
+                    == ESP_ERR_NOMI_NOT_READY);
+        TEST_ASSERT(app_shell_process_ui() == ESP_OK);
+        TEST_ASSERT(discarded_switch.calls == 0);
+        TEST_ASSERT(fake_ui_port_root_create_count()
+                    == fake_ui_port_root_destroy_count() + 1);
+        TEST_ASSERT(saved_state_is("beta", generation) == 0);
+    }
+
+    /* A failed activation clears persisted current per ADR-0004, so that
+       write also increments the apps-state generation counter. */
+    for (int i = 0; i < 10; ++i) {
+        TEST_ASSERT(app_shell_show_launcher() == ESP_OK);
+        beta_deactivations += 1;
+        TEST_ASSERT(beta->deactivate_calls == beta_deactivations);
+        TEST_ASSERT(app_shell_active() == NULL);
+        TEST_ASSERT(saved_state_is("beta", generation) == 0);
+        TEST_ASSERT(fake_ui_port_root_create_count()
+                    == fake_ui_port_root_destroy_count());
+
+        alpha->activate_result = ESP_ERR_NOMI_STORAGE_IO;
+        TEST_ASSERT(app_shell_activate("alpha") == ESP_ERR_NOMI_STORAGE_IO);
+        alpha_activations += 1;
+        alpha_deactivations += 1;
+        generation += 1;
+        TEST_ASSERT(alpha->activate_calls == alpha_activations);
+        TEST_ASSERT(alpha->deactivate_calls == alpha_deactivations);
+        TEST_ASSERT(app_shell_active() == NULL);
+        TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_LAUNCHER);
+        TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_FAILED);
+        TEST_ASSERT(alpha->ctx != NULL && alpha->ctx->scope == NULL);
+        TEST_ASSERT(alpha->ctx->root == NULL);
+        TEST_ASSERT(app_ctx_root(alpha->ctx) == NULL);
+        TEST_ASSERT(core_ui_scope_process(alpha->scope)
+                    == ESP_ERR_NOMI_NOT_READY);
+        TEST_ASSERT(app_shell_process_ui() == ESP_OK);
+        TEST_ASSERT(fake_ui_port_root_create_count()
+                    == fake_ui_port_root_destroy_count());
+        TEST_ASSERT(saved_state_is(NULL, generation) == 0);
+
+        alpha->activate_result = ESP_OK;
+        TEST_ASSERT(app_shell_activate("alpha") == ESP_OK);
+        alpha_activations += 1;
+        generation += 1;
+        TEST_ASSERT(alpha->activate_calls == alpha_activations);
+        TEST_ASSERT(app_shell_active() == &descriptors[0]);
+        TEST_ASSERT(app_shell_foreground() == APP_SHELL_FOREGROUND_APP);
+        TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_ACTIVE);
+        TEST_ASSERT(saved_state_is("alpha", generation) == 0);
+
+        TEST_ASSERT(app_shell_activate("beta") == ESP_OK);
+        alpha_deactivations += 1;
+        beta_activations += 1;
+        generation += 1;
+        TEST_ASSERT(alpha->deactivate_calls == alpha_deactivations);
+        TEST_ASSERT(beta->activate_calls == beta_activations);
+        TEST_ASSERT(app_shell_active() == &descriptors[1]);
+        TEST_ASSERT(app_shell_app_state("alpha") == APP_STATE_INACTIVE);
+        TEST_ASSERT(app_shell_app_state("beta") == APP_STATE_ACTIVE);
+        TEST_ASSERT(saved_state_is("beta", generation) == 0);
+        TEST_ASSERT(fake_ui_port_root_create_count()
+                    == fake_ui_port_root_destroy_count() + 1);
+    }
+
+    TEST_ASSERT(alpha_activations == 120);
+    TEST_ASSERT(alpha_deactivations == 120);
+    TEST_ASSERT(beta_activations == 60);
+    TEST_ASSERT(beta_deactivations == 59);
+    TEST_ASSERT(generation == 130);
+    TEST_ASSERT(fake_ui_port_root_create_count() == 180);
+    TEST_ASSERT(fake_ui_port_root_destroy_count() == 179);
+    TEST_ASSERT(saved_state_is("beta", generation) == 0);
+    return 0;
+}
+
 int main(void)
 {
     struct {
@@ -727,6 +909,8 @@ int main(void)
         {"test_scope_lifecycle_and_post_ui", test_scope_lifecycle_and_post_ui},
         {"test_on_config_scope_pending_and_coalesce",
          test_on_config_scope_pending_and_coalesce},
+        {"test_repeated_activation_cycles",
+         test_repeated_activation_cycles},
     };
     size_t failed = 0;
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {

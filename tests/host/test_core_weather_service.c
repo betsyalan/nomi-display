@@ -531,6 +531,52 @@ static int test_subscriptions_and_scope_cleanup(void)
     return 0;
 }
 
+static int test_repeated_subscription_cycles(void)
+{
+    core_weather_service_shutdown();
+    fake_weather_port_init(&fake);
+    fake.time_valid = true;
+    fake.now_epoch = TEST_EPOCH;
+    fake.network_ready = true;
+    fake_weather_port_set_http(&fake, 0, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    fake_weather_port_set_http(&fake, 1, WEATHER_OPEN_METEO_OK, 200, ESP_OK);
+    core_weather_settings_t settings = make_settings();
+    TEST_ASSERT(core_weather_service_init(&fake.port) == ESP_OK);
+    core_weather_service_apply_settings(&settings);
+    TEST_ASSERT(core_weather_service_start() == ESP_OK);
+    core_ui_scope_t *scope = (core_ui_scope_t *)0x1234;
+    g_weather_cb_calls = 0;
+
+    for (int i = 0; i < 50; ++i) {
+        core_weather_sub_t sub = {0};
+        TEST_ASSERT(core_weather_subscribe(scope, weather_callback, &fake,
+                                           &sub) == ESP_OK);
+        TEST_ASSERT(fake.post_count == 1 && fake.cleanup_count == 1);
+        TEST_ASSERT(core_weather_unsubscribe(&sub) == ESP_OK);
+        TEST_ASSERT(sub.node == NULL && sub.token == 0);
+        TEST_ASSERT(fake.post_count == 0 && fake.cleanup_count == 0);
+        TEST_ASSERT(core_weather_service_step() == ESP_OK);
+        TEST_ASSERT(g_weather_cb_calls == 0);
+    }
+
+    for (int i = 0; i < 50; ++i) {
+        core_weather_sub_t sub = {0};
+        TEST_ASSERT(core_weather_subscribe(scope, weather_callback, &fake,
+                                           &sub) == ESP_OK);
+        TEST_ASSERT(fake.post_count == 1 && fake.cleanup_count == 1);
+        fake_weather_scope_destroy(&fake, scope);
+        TEST_ASSERT(fake.post_count == 0 && fake.cleanup_count == 0);
+        TEST_ASSERT(fake_weather_scope_process(&fake));
+        TEST_ASSERT(g_weather_cb_calls == 0);
+        TEST_ASSERT(core_weather_unsubscribe(&sub) == ESP_OK);
+        TEST_ASSERT(sub.node == NULL && sub.token == 0);
+        TEST_ASSERT(core_weather_service_step() == ESP_OK);
+        TEST_ASSERT(g_weather_cb_calls == 0);
+        TEST_ASSERT(fake.post_count == 0 && fake.cleanup_count == 0);
+    }
+    return 0;
+}
+
 static int test_subscription_latest_snapshot_and_fresh(void)
 {
     core_weather_service_shutdown();
@@ -1316,6 +1362,8 @@ int main(void)
          test_missing_optional_fields_snapshot},
         {"test_subscriptions_and_scope_cleanup",
          test_subscriptions_and_scope_cleanup},
+        {"test_repeated_subscription_cycles",
+         test_repeated_subscription_cycles},
         {"test_subscription_latest_snapshot_and_fresh",
          test_subscription_latest_snapshot_and_fresh},
         {"test_subscription_queue_full_retries",
